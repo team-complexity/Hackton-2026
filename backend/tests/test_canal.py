@@ -28,7 +28,7 @@ def _consulta():
     return ConsultaDeRespaldo
 
 
-async def _mundo(gracia: int = 0, inicio: float = 1_794_700_000):
+async def _mundo(gracia: int = 0, inicio: float = 1_794_700_000, expiracion: int = 600):
     reloj = RelojFalso(inicio=inicio)
     repositorio = RepositorioCobros(AlmacenEnMemoria(reloj=reloj), reloj, gracia_segundos=gracia)
     difusor = Difusor()
@@ -36,7 +36,7 @@ async def _mundo(gracia: int = 0, inicio: float = 1_794_700_000):
     http = httpx.AsyncClient(transport=httpx.MockTransport(simulado))
     cliente_pey = ClientePey(BASE_PEY_DE_PRUEBA, "llave", http)
     consulta = _consulta()(cliente_pey, repositorio, difusor, reloj)
-    cobro = repositorio.nuevo(Decimal("10"), "Tacos", 600, ahora=reloj.ahora())
+    cobro = repositorio.nuevo(Decimal("10"), "Tacos", expiracion, ahora=reloj.ahora())
     await repositorio.guardar_nuevo(cobro)
     await repositorio.vincular_qr(cobro, "ab12cd34ef", "qr", None)
     return reloj, repositorio, difusor, simulado, cliente_pey, consulta, cobro
@@ -195,6 +195,34 @@ async def test_el_canal_manda_senal_de_vida_cada_15_segundos() -> None:
         await anext(gen)
         await _hasta(gen, ": sigo conectado")
         assert reloj.ahora() - inicio <= 15
+    finally:
+        await cliente_pey.cerrar()
+
+
+@pytest.mark.asyncio
+async def test_canal_cierra_al_terminar_ventana_de_duracion_elegida() -> None:
+    """Con 30 min emite vencido al vencer y fin al cerrar la gracia (spec 004, RF-004, RF-005)."""
+    reloj, _repo, difusor, _pey, cliente_pey, consulta, cobro = await _mundo(
+        gracia=600, expiracion=1800
+    )
+    try:
+        assert cobro.duracion_segundos == 1800
+        assert cobro.fin_ventana == cobro.expira_en + 600
+        gen = _flujo()(cobro, difusor, consulta, reloj)
+        vistos = await _hasta(gen, "event: vencido", maximo=2000)
+        assert cobro.expira_en <= reloj.ahora() < cobro.expira_en + 15
+        assert _datos(vistos[-1])["duracion_segundos"] == 1800
+        ultimo = ""
+        for _ in range(2000):
+            try:
+                ultimo = await anext(gen)
+            except StopAsyncIteration:
+                break
+        assert "event: fin" in ultimo
+        assert reloj.ahora() >= cobro.fin_ventana
+        datos_fin = _datos(ultimo)
+        assert datos_fin["duracion_segundos"] == 1800
+        assert datos_fin["fin_ventana"] == cobro.expira_en + 600
     finally:
         await cliente_pey.cerrar()
 

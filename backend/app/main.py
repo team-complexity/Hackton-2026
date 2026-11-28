@@ -39,7 +39,10 @@ MENSAJE_CONSULTAR = "No se pudo consultar el cobro. Intenta de nuevo."
 MENSAJE_CANCELAR = "No se pudo cancelar el cobro. Intenta de nuevo."
 MENSAJE_AVISO_PENDIENTE = "No se pudo registrar el aviso. Se reintentará."
 MENSAJE_AVISO_INVALIDO = "Aviso con datos no válidos"
+MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas"
 AVISO_SIN_BASE = "Sin DATABASE_URL: los cobros se guardan en memoria"
+DURACION_MINIMA_SEGUNDOS = 360
+DURACION_MAXIMA_SEGUNDOS = 86_400
 CACHE_SALUD_SEGUNDOS = 10
 
 
@@ -92,8 +95,38 @@ def validar_concepto(valor: object) -> str:
     return limpio
 
 
-async def leer_solicitud(request: Request, monto_maximo: Decimal) -> tuple[Decimal | None, str]:
-    """Lee el JSON y valida monto y concepto antes del límite por IP (spec 001, RF-004, RF-034)."""
+def validar_duracion(
+    valor: object,
+    *,
+    permitir_sin_vencimiento: bool = False,
+    por_defecto: int,
+) -> int:
+    """Duración del QR en segundos, o ``por_defecto`` si falta (spec 004, RF-001, RF-002, RF-006).
+
+    ``por_defecto`` es ``config.expiracion_segundos``. En el corte 1
+    ``permitir_sin_vencimiento`` es False: el 0 y lo demás fuera de 360..86400
+    se rechazan. F6 aceptará el 0; esta fase no lo habilita.
+    """
+    if valor is None:
+        return por_defecto
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        raise HTTPException(422, MENSAJE_DURACION)
+    fuera_de_rango = valor < DURACION_MINIMA_SEGUNDOS or valor > DURACION_MAXIMA_SEGUNDOS
+    if not permitir_sin_vencimiento and fuera_de_rango:
+        raise HTTPException(422, MENSAJE_DURACION)
+    # F6 aceptará el 0 con el flag en True. En esta fase sigue rechazado.
+    if permitir_sin_vencimiento and (valor == 0 or fuera_de_rango):
+        raise HTTPException(422, MENSAJE_DURACION)
+    return valor
+
+
+async def leer_solicitud(
+    request: Request, monto_maximo: Decimal, expiracion_por_defecto: int
+) -> tuple[Decimal | None, str, int]:
+    """Lee el JSON y valida monto, concepto y duración antes del límite por IP.
+
+    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006).
+    """
     try:
         bruto = await request.body()
         cuerpo = json.loads(bruto or b"{}", parse_float=Decimal)
@@ -102,7 +135,13 @@ async def leer_solicitud(request: Request, monto_maximo: Decimal) -> tuple[Decim
     if not isinstance(cuerpo, dict):
         raise HTTPException(422, MENSAJE_MONTO)
     monto = validar_monto(cuerpo.get("monto"), monto_maximo)
-    return monto, validar_concepto(cuerpo.get("concepto"))
+    concepto = validar_concepto(cuerpo.get("concepto"))
+    duracion = validar_duracion(
+        cuerpo.get("duracion_segundos"),
+        permitir_sin_vencimiento=False,
+        por_defecto=expiracion_por_defecto,
+    )
+    return monto, concepto, duracion
 
 
 def configurar_registros() -> None:
@@ -284,8 +323,13 @@ def crear_app(
 
     @app.post("/api/cobros", status_code=201)
     async def crear_cobro(request: Request) -> dict:
-        """Crea un cobro y su QR en pey (spec 001, RF-001, RF-003, RF-006, RF-009, RF-010)."""
-        monto, concepto = await leer_solicitud(request, config.monto_maximo)
+        """Crea un cobro y su QR en pey (spec 001, RF-001, RF-003, RF-006, RF-009, RF-010).
+
+        La duración sale de la solicitud o del defecto de 10 minutos (spec 004, RF-001, RF-003).
+        """
+        monto, concepto, duracion = await leer_solicitud(
+            request, config.monto_maximo, config.expiracion_segundos
+        )
         ip = request.client.host if request.client else "desconocida"
         if not limite.permitir(ip):
             raise HTTPException(429, "Demasiados cobros seguidos. Espera un minuto.")
@@ -293,7 +337,7 @@ def crear_app(
         cobro = cobros.nuevo(
             monto,
             concepto,
-            config.expiracion_segundos,
+            duracion,
             ahora=app.state.reloj.ahora(),
         )
         try:
@@ -306,7 +350,7 @@ def crear_app(
             qr = await app.state.pey.crear_qr(
                 monto=cobro.monto if cobro.monto is not None else Decimal(0),
                 concepto=cobro.concepto,
-                expiracion=config.expiracion_segundos,
+                expiracion=duracion,
                 num_ref=cobro.num_ref,
                 metadata={"cobroId": cobro.id},
             )
@@ -339,13 +383,19 @@ def crear_app(
             raise HTTPException(503, MENSAJE_GUARDAR) from None
         if qr.request_id:
             registro.info(
-                "QR creado cobro=%s codi_qr_id=%s requestId=%s",
+                "QR creado cobro=%s codi_qr_id=%s requestId=%s duracion_segundos=%s",
                 cobro.id,
                 qr.id,
                 qr.request_id,
+                cobro.duracion_segundos,
             )
         else:
-            registro.info("QR creado cobro=%s codi_qr_id=%s", cobro.id, qr.id)
+            registro.info(
+                "QR creado cobro=%s codi_qr_id=%s duracion_segundos=%s",
+                cobro.id,
+                qr.id,
+                cobro.duracion_segundos,
+            )
         return cobro.publico()
 
     @app.get("/api/cobros/{cobro_id}")

@@ -99,6 +99,13 @@ class Cobro:
             return None
         return self.pagos[-1].pagado_en
 
+    @property
+    def duracion_segundos(self) -> int:
+        """Segundos de vigencia, o 0 si el cobro no vence (spec 004, RF-007)."""
+        if self.expira_en is None:
+            return 0
+        return self.expira_en - self.creado_en
+
     def estado(self, ahora: float) -> str:
         """Pagos, luego cancelado, luego vencido, luego pendiente (spec 001, RF-017, RF-021)."""
         if self.pagos:
@@ -128,6 +135,7 @@ class Cobro:
             "qr": self.qr,
             "qr_imagen": self.qr_imagen,
             "creado_en": self.creado_en,
+            "duracion_segundos": self.duracion_segundos,
             "expira_en": self.expira_en,
             "fin_ventana": self.fin_ventana,
             "numero_de_pagos": self.numero_de_pagos,

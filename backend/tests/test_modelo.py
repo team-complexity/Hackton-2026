@@ -20,6 +20,7 @@ CAMPOS_COBRO = {
     "qr",
     "qr_imagen",
     "creado_en",
+    "duracion_segundos",
     "expira_en",
     "fin_ventana",
     "numero_de_pagos",
@@ -141,7 +142,7 @@ async def test_monto_distinto_compara_el_monto_base_o_el_recibido_con_el_pedido(
 
 @pytest.mark.asyncio
 async def test_el_objeto_publico_del_cobro_tiene_los_campos_del_contrato() -> None:
-    """El JSON público tiene los 16 campos y el pago no lleva transaccion_id (RF-008, C-2)."""
+    """El JSON público tiene los 17 campos y el pago no lleva transaccion_id (RF-008, C-2)."""
     _reloj, repo = _repositorio(1_794_700_000)
     cobro = repo.nuevo(Decimal("0.01"), "Tacos", 600, ahora=1_794_700_000)
     await repo.guardar_nuevo(cobro)
@@ -245,6 +246,29 @@ async def test_una_propina_no_cuenta_como_monto_distinto(caplog: pytest.LogCaptu
     assert [
         r for r in caplog.records if r.name == "pago_facil" and r.levelno >= logging.WARNING
     ] == []
+
+
+@pytest.mark.asyncio
+async def test_cobro_con_duracion_elegida_vence_a_su_hora_y_mantiene_diez_minutos_de_gracia() -> (
+    None
+):
+    """30 min: vence a los 1800 s y un pago en la gracia queda pagado (spec 004, RF-004, RF-005)."""
+    reloj, repo = _repositorio(1_794_700_000, gracia=600)
+    cobro = repo.nuevo(Decimal("50"), "Tacos", 1800, ahora=reloj.ahora())
+    await repo.guardar_nuevo(cobro)
+    assert cobro.duracion_segundos == 1800
+    assert cobro.expira_en == cobro.creado_en + 1800
+    assert cobro.fin_ventana == cobro.expira_en + 600
+    reloj.avanzar(1799)
+    assert cobro.estado(reloj.ahora()) == "pendiente"
+    reloj.avanzar(1)
+    assert cobro.estado(reloj.ahora()) == "vencido"
+    assert cobro.en_ventana(reloj.ahora()) is True
+    reloj.avanzar(1)
+    await repo.registrar_pago(cobro, "tx-tardio", Decimal("50"), None, int(reloj.ahora()), "aviso")
+    assert cobro.estado(reloj.ahora()) == "pagado"
+    assert cobro.en_ventana(cobro.fin_ventana - 1) is True
+    assert cobro.publico()["duracion_segundos"] == 1800
 
 
 def test_el_objeto_publico_trae_la_hora_actual_del_servidor_como_entero() -> None:
