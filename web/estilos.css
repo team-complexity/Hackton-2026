@@ -108,9 +108,21 @@ body:has([data-prueba="vista-pagado"]:not([hidden])) {
 
 .teclas {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.25rem;
   width: 100%;
+  min-height: 44px;
+}
+
+.tecla-limpiar {
+  grid-column: span 2;
+}
+
+.expresion {
+  margin: 0;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+  text-align: center;
 }
 
 .teclas button,
@@ -118,6 +130,7 @@ body:has([data-prueba="vista-pagado"]:not([hidden])) {
 [data-prueba="concepto"] {
   width: 100%;
   max-width: 100%;
+  min-height: 44px;
   font: inherit;
 }
 

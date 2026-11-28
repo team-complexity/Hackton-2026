@@ -205,3 +205,53 @@ def test_la_web_solo_pide_cosas_al_servidor_configurado(
 
     ajenas = [url for url in urls if not propia(url)]
     assert ajenas == []
+
+
+def test_la_expresion_y_el_monto_se_pintan_como_texto_sin_ejecutar_html(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """La expresión y el monto no ejecutan HTML ni disparan eval (spec 004, RF-031, RF-043)."""
+    pagina.add_init_script(
+        """
+        window.__violaciones = [];
+        window.__xss = 0;
+        document.addEventListener("securitypolicyviolation", (evento) => {
+          window.__violaciones.push(evento.violatedDirective || "");
+        });
+        """
+    )
+    abrir(pagina, servidor)
+    resultado = pagina.evaluate(
+        """async () => {
+          const { mostrar_teclado } = await import("/js/vistas.js");
+          const codigo = await (await fetch("/js/teclado.js")).text();
+          let evals = 0;
+          const evaluar = window.eval;
+          window.eval = function (...argumentos) {
+            evals += 1;
+            return evaluar.apply(this, argumentos);
+          };
+          const carga = '<img src=x onerror="window.__xss=1"> × 1';
+          mostrar_teclado({ expresion: carga, monto: carga, concepto: "", mensaje: "" });
+          const expresion = document.querySelector('[data-prueba="expresion"]');
+          const monto = document.querySelector('[data-prueba="monto"]');
+          return {
+            hay_expresion: expresion !== null,
+            texto_expresion: expresion ? expresion.textContent : "",
+            hijos_expresion: expresion ? expresion.childElementCount : -1,
+            hijos_monto: monto ? monto.childElementCount : -1,
+            xss: window.__xss,
+            evals,
+            violaciones: window.__violaciones,
+            evalua: codigo.includes("eval(") || codigo.includes("new Function"),
+          };
+        }"""
+    )
+    assert resultado["hay_expresion"] is True
+    assert resultado["texto_expresion"] == '<img src=x onerror="window.__xss=1"> × 1'
+    assert resultado["hijos_expresion"] == 0
+    assert resultado["hijos_monto"] == 0
+    assert resultado["xss"] == 0
+    assert resultado["evals"] == 0
+    assert resultado["violaciones"] == []
+    assert resultado["evalua"] is False
