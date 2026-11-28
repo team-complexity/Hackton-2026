@@ -61,3 +61,55 @@ feat(004): duración configurable del QR de 6 min a 24 h en el servidor (F1)
 ```
 
 El pull request de este corte lleva `Refs #120`. No usa `Closes #120`: el issue se cierra en F6 (`T032`).
+
+## F2 Calculadora exacta en el teclado de cobro
+
+Fecha: 2026-11-28. Hecha por Grok en `feature/100-calculadora-teclado` (Corte 1 del issue `#100`).
+
+El teclado arma sumas y multiplicaciones (`+`, `×`, `⌫`, `C`) con precedencia de `×`, aritmética de centavos en `BigInt` y redondeo mitad hacia arriba. La expresión se ve encima del total cuando hay operadores. Sin operadores, el monto grande sigue el texto escrito (`$`, `$0.`, `$25.`). El total que no cabe muestra `El total es demasiado grande`. `Cobrar` envía solo el total y deja el concepto aparte. Un error al crear, *Nuevo cobro* y una cancelación confirmada se comportan como pide la spec. No hay selector de duración ni botón de descarga: eso es F3 y F4.
+
+### Línea base y pruebas primero
+
+Con el entorno ya sincronizado, las pruebas nuevas de `test_teclado.py` y `test_seguridad.py` se escribieron antes del motor. Fallaron 18 y siguieron pasando 32 (6 omitidas por navegador):
+
+- `evaluar_expresion` no existía.
+- `aplicar_tecla("25.", "mas")` devolvía `"25."` en lugar de `"25 + "`.
+- No había `[data-prueba="expresion"]` ni las teclas `tecla-mas`, `tecla-por` y `tecla-limpiar`. El borrar seguía diciendo `Borrar`.
+
+Las pruebas ya existentes de monto simple (`test_teclado.py`, incluido el caso de `25.`) y de monto libre (`test_monto_libre_y_reuso.py`) no se reescribieron.
+
+### Cierre
+
+```bash
+uv run --directory backend pytest -q
+```
+
+`219 passed, 32 skipped, 1 warning` en 3.32 s. F2 no toca el servidor: la suite queda como después de F1. El aviso de Starlette ya estaba.
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+`All checks passed!` y `39 files already formatted`.
+
+```bash
+uv run --directory backend pytest ../web -q
+```
+
+`284 passed, 34 skipped, 1 warning` en 2 min 22 s. Chromium y WebKit. El aviso de pytest sobre fixtures de clase ya estaba.
+
+```bash
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+`All checks passed!` y `12 files already formatted`.
+
+### Commit sugerido
+
+```text
+feat(004): calculadora exacta con suma y multiplicación en el teclado de cobro (F2)
+```
+
+El pull request de este corte usa `Closes #100`. `docs/qa/` todavía no existe en el repositorio. En «Qué quedó pendiente» hay que anotar que la guía QA de pantalla la arma Miguel (`#87`) con `quickstart.md` y esta guía, en el cierre de Corte 1 (`T027`, `QT-6`).

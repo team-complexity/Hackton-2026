@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002; sigue `Aprobado · sin aplicar`— y `C-14` aprobados y pendientes de aplicar)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-27 (`DP-1`–`DP-9`, `QP-1`–`QP-7`)
 - **Fecha**: 2026-11-27
-- **Estado**: `F1 terminada (Grok, 2026-11-28)` (aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27. Hugo pidió `/speckit-implement` de F1 el 2026-11-28.)
+- **Estado**: `F2 terminada (Grok, 2026-11-28)` (F1 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
 - **Entrada**: los documentos de `specs/004-cobro-rapido/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -156,14 +156,14 @@
 
 ### Pruebas de F2 (primero, deben fallar antes de implementar)
 
-- [ ] T007 [P] [US2] Agregar pruebas unitarias del motor de calculadora (`@pytest.mark.only_browser("chromium")`) y pruebas de pantalla (Chromium y WebKit) en `web/tests/test_teclado.py`
+- [X] T007 [P] [US2] Agregar pruebas unitarias del motor de calculadora (`@pytest.mark.only_browser("chromium")`) y pruebas de pantalla (Chromium y WebKit) en `web/tests/test_teclado.py`
   - Conservar intactas las pruebas existentes `web/tests/test_teclado.py:97-116` y `web/tests/test_monto_libre_y_reuso.py:43-45` (`QP-1`).
   - Pruebas unitarias de `web/js/teclado.js`: cubrir la tabla completa de `contracts/calculadora-y-descarga.md §3` (`""`, `"0"`, `"0."`, `"0.00"`, `"25.50"`, `"15 + 22.50 + 8"` → `$45.50`, `"3 × 25 + 20"` → `$95.00`, `"20 + 3 × 25"` → `$95.00`, `"1.25 × 1.25"` → `$1.56`, `"1.25 × 1.30"` → `$1.63`, `"0.1 + 0.2"` → `$0.30`, `"25 + "` → parcial `$25.00` y `incompleta: true`, `"3 × 25 + "` → parcial `$75.00`, `"25 + 0."` → `$25.00` `cobrar_activo: true` [`QP-5`], `"25 + 10."` → `$35.00` `cobrar_activo: true` [`QP-5`], `"25 + 0"` + `"7"` → `"25 + 7"` [`QP-5`], `"0 × 25"` → `$0.00` ambos desactivados, `"0 × 25 + 10"` → `$10.00` `cobrar_activo: true`, `"99999 × 99"` → `"El total es demasiado grande"` con `desbordado: true` y sin notación científica), `aplicar_tecla("", "mas"|"por") === ""`, `"25."` + `"mas"` → `"25 + "`, `"25 + "` + `"punto"` → `"25 + 0."`, `"25 + "` + `"por"` → `"25 × "`, `borrar` en operador y dígito, `limpiar` → `""` y tope de 20 operandos ignorando `"mas"`/`"por"`.
   - Pruebas de pantalla: `[data-prueba="expresion"]` oculto para monto simple (`25.50`) y visible con operadores (`3 × 25 + 20`); botones `tecla-mas` (`aria-label="Sumar"`), `tecla-por` (`aria-label="Multiplicar"`), `tecla-borrar` (texto visible `"⌫"` conservando `data-prueba="tecla-borrar"` y `aria-label="Borrar último carácter"`, `QP-5`) y `tecla-limpiar` (`aria-label="Limpiar todo"`); `Cobrar` envía únicamente el total calculado y conserva el campo concepto independiente; doble toque a `Cobrar` crea 1 solo cobro; error `422` o falta de conexión conserva `"60 + 50"` en Teclado; `Nuevo cobro` y cancelación confirmada limpian expresión y concepto; a `320 × 640 px` con `6` o más importes no hay scroll horizontal (`document.documentElement.scrollWidth <= window.innerWidth`, `CE-008`).
   - **RF**: RF-028 a RF-042, RF-045 a RF-048 (CE-002, CE-008)
   - **Dep.**: ninguna (rama propia de `#100` desde `main`, con `uv sync --directory backend --locked` corrido en local, `QT-3`)
   - **Hecho cuando**: las pruebas nuevas existen en `web/tests/test_teclado.py` y fallan porque `evaluar_expresion`, las teclas nuevas y la vista de 4 columnas aún no existen.
-- [ ] T008 [P] [US2] Agregar prueba de renderizado seguro (`textContent` y cero violaciones de CSP / `eval`) para la expresión de calculadora en `web/tests/test_seguridad.py`
+- [X] T008 [P] [US2] Agregar prueba de renderizado seguro (`textContent` y cero violaciones de CSP / `eval`) para la expresión de calculadora en `web/tests/test_seguridad.py`
   - Comprobar que ni `[data-prueba="expresion"]` ni `[data-prueba="monto"]` ejecutan HTML ni disparan `securitypolicyviolation` o `eval`.
   - **RF**: RF-031, RF-043
   - **Dep.**: ninguna (rama propia de `#100` desde `main`, con `uv sync --directory backend --locked` corrido en local, `QT-3`)
@@ -171,7 +171,7 @@
 
 ### Implementación de F2
 
-- [ ] T009 [US2] Implementar el motor de calculadora exacta con `BigInt` en `web/js/teclado.js`
+- [X] T009 [US2] Implementar el motor de calculadora exacta con `BigInt` en `web/js/teclado.js`
   - Exportar `aplicar_tecla(expresion, tecla)`, `evaluar_expresion(expresion)`, `cobrar_activo(expresion)` y `monto_libre_activo(expresion)` cumpliendo `contracts/calculadora-y-descarga.md §3` y `data-model.md §2`:
     - Operando individual: máx. `5` dígitos enteros, máx. `2` decimales, un solo `.`, `.` inicial → `"0."`, `"0"` + dígito → reemplaza `"0"` (incluido tras operador: `"25 + 0"` + `"7"` → `"25 + 7"`, `QP-5`).
     - Operadores `" + "` y `" × "`: máximo `20` operandos (ignorar `+`/`×` al llegar a 20); quitar `.` final al pulsar operador (`"25."` + `"mas"` → `"25 + "`); operador sobre expresión vacía se ignora; operador sobre operador final lo reemplaza; `"borrar"` quita `" + "` / `" × "` (3 chars) o último carácter del operando; `"limpiar"` → `""`.
@@ -181,14 +181,14 @@
   - **RF**: RF-028, RF-029, RF-030, RF-033, RF-034, RF-035, RF-036, RF-037, RF-038, RF-045, RF-046, RF-047
   - **Dep.**: T007
   - **Hecho cuando**: todas las pruebas unitarias de `teclado.js` en T007 pasan y `web/tests/test_teclado.py:97-116` sigue en verde sin haberse modificado.
-- [ ] T010 [US2] Actualizar la vista Teclado (4 columnas, expresión secundaria, `aria-label`, limpieza y conservación en error) en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css`
+- [X] T010 [US2] Actualizar la vista Teclado (4 columnas, expresión secundaria, `aria-label`, limpieza y conservación en error) en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css`
   - `web/js/vistas.js`: agregar `<div data-prueba="expresion" class="expresion" hidden>` encima de `[data-prueba="monto"]` (asignado solo por `textContent`); cuadrícula de 4 columnas manteniendo orden `1–9` (`1 2 3 +`, `4 5 6 ×`, `7 8 9 ⌫`, `. 0 C` con `C` en 2 columnas); cambiar texto visible de `tecla-borrar` de `"Borrar"` a `"⌫"` conservando `data-prueba="tecla-borrar"` (`QP-5`); agregar `aria-label` en español (`"Sumar"`, `"Multiplicar"`, `"Borrar último carácter"`, `"Limpiar todo"`, `RF-048`). **Regla de pintado de `[data-prueba="monto"]` (`QT-2`)**: cuando `!evaluacion.tiene_operadores`, seguir pintando el texto crudo `` `$${expresion}` `` (`"$"`, `"$0."`, `"$7"`, `"$25."`, exigido por 10+ pruebas existentes y `contracts/vistas-cobro-rapido.md:18`); usar `evaluacion.texto_total` únicamente cuando haya operadores o desbordamiento (`"El total es demasiado grande"`, sin anteponer un segundo `$`).
   - `web/js/app.js`: manejar `expresion` en el estado de Teclado; en `al_cobrar()` añadir la guarda explícita `if (!cobrar_activo(expresion) || monto_envio === null) return;` (`QT-2`) para impedir invocar `pedir_cobro(null)` (Monto libre accidental, `web/js/app.js:167`), enviar `evaluar_expresion(expresion).monto_envio` manteniendo `concepto` independiente (`RF-039`); si falla `crear_cobro` o llega sin `qr_imagen`, volver a Teclado conservando la expresión completa (`RF-040`); limpiar expresión y concepto en `Nuevo cobro` y cancelación confirmada (`RF-041`).
   - `web/estilos.css`: `.teclas` en `grid-template-columns: repeat(4, minmax(0, 1fr))` con `min-height: 44px`, `.tecla-limpiar { grid-column: span 2; }`, y `.expresion` con `overflow-wrap: anywhere` / `overflow-x: auto` sin provocar desplazamiento horizontal en `320 px` (`RF-042`, `CE-008`).
   - **RF**: RF-028, RF-031, RF-032, RF-035 a RF-042, RF-047, RF-048 (CE-008)
   - **Dep.**: T007, T008, T009
   - **Hecho cuando**: T007, T008 y toda la suite web en Chromium y WebKit pasan en verde.
-- [ ] T011 [US2] Cierre de F2: pruebas y ruff en verde, sección F2 en `specs/004-cobro-rapido/verification-guide.md` y commit sugerido
+- [X] T011 [US2] Cierre de F2: pruebas y ruff en verde, sección F2 en `specs/004-cobro-rapido/verification-guide.md` y commit sugerido
   - Commit sugerido (PR del issue `#100` — usar `Closes #100` en el PR y anotar el estado de `docs/qa/` en «Qué quedó pendiente» de `.github/pull_request_template.md`, `QT-6`): `feat(004): calculadora exacta con suma y multiplicación en el teclado de cobro (F2)`.
   - **RF**: RF-028 a RF-042, RF-045 a RF-048
   - **Dep.**: T010

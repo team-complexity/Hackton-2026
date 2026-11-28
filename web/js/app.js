@@ -3,7 +3,7 @@ import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
 import { cancelar_cobro, crear_cobro } from "./servidor.js";
-import { aplicar_tecla } from "./teclado.js";
+import { aplicar_tecla, cobrar_activo, evaluar_expresion } from "./teclado.js";
 import {
   fijar_mostrar_qr,
   mostrar_activar_sonido,
@@ -24,6 +24,7 @@ const servidor = window.PAGO_FACIL.servidor;
 const estado = {
   vista: "teclado",
   monto: "",
+  expresion: "",
   concepto: "",
   mensaje: "",
   en_pantalla: null,
@@ -201,6 +202,7 @@ function volver_al_teclado() {
   cobro_actual = null;
   estado.vista = "teclado";
   estado.monto = "";
+  estado.expresion = "";
   estado.concepto = "";
   estado.mensaje = "";
   estado.en_pantalla = null;
@@ -253,7 +255,10 @@ function al_tecla(evento) {
     return;
   }
   const nombre = boton.getAttribute("data-prueba") ?? "";
-  estado.monto = aplicar_tecla(estado.monto, nombre.slice("tecla-".length));
+  const actual = estado.expresion ?? estado.monto ?? "";
+  const siguiente = aplicar_tecla(actual, nombre.slice("tecla-".length));
+  estado.expresion = siguiente;
+  estado.monto = siguiente;
   estado.mensaje = "";
   estado.vista = "teclado";
   mostrar_teclado(estado);
@@ -266,7 +271,13 @@ function al_tecla(evento) {
  * @returns {void}
  */
 function al_cobrar() {
-  void pedir_cobro(Number(estado.monto));
+  const expresion = estado.expresion ?? estado.monto ?? "";
+  const { monto_envio } = evaluar_expresion(expresion);
+  // Cobrar no debe disparar Monto libre: pedir_cobro(null) es solo ese botón (QT-2).
+  if (!cobrar_activo(expresion) || monto_envio === null) {
+    return;
+  }
+  void pedir_cobro(monto_envio);
 }
 
 /**

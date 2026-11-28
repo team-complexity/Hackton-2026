@@ -1,4 +1,4 @@
-import { cobrar_activo, monto_libre_activo } from "./teclado.js";
+import { cobrar_activo, evaluar_expresion, monto_libre_activo } from "./teclado.js";
 
 const TEXTO_GENERANDO = "Generando QR…";
 const TEXTO_CODI = "Escanéalo desde la app de tu banco, en la opción CoDi";
@@ -38,18 +38,32 @@ function crear_teclado() {
   vista.setAttribute("data-prueba", "vista-teclado");
   vista.hidden = true;
 
+  const expresion = document.createElement("div");
+  expresion.setAttribute("data-prueba", "expresion");
+  expresion.className = "expresion";
+  expresion.hidden = true;
+
   const monto = document.createElement("p");
   monto.setAttribute("data-prueba", "monto");
-  vista.append(monto);
+  vista.append(expresion, monto);
 
   const teclas = document.createElement("div");
   teclas.className = "teclas";
-  for (const digito of ["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
+  for (const digito of ["1", "2", "3"]) {
     teclas.append(crear_tecla(`tecla-${digito}`, digito));
   }
+  teclas.append(crear_tecla("tecla-mas", "+", "Sumar"));
+  for (const digito of ["4", "5", "6"]) {
+    teclas.append(crear_tecla(`tecla-${digito}`, digito));
+  }
+  teclas.append(crear_tecla("tecla-por", "×", "Multiplicar"));
+  for (const digito of ["7", "8", "9"]) {
+    teclas.append(crear_tecla(`tecla-${digito}`, digito));
+  }
+  teclas.append(crear_tecla("tecla-borrar", "⌫", "Borrar último carácter"));
   teclas.append(crear_tecla("tecla-punto", "."));
   teclas.append(crear_tecla("tecla-0", "0"));
-  teclas.append(crear_tecla("tecla-borrar", "Borrar"));
+  teclas.append(crear_tecla("tecla-limpiar", "C", "Limpiar todo", "tecla-limpiar"));
   vista.append(teclas);
 
   const concepto = document.createElement("input");
@@ -79,13 +93,21 @@ function crear_teclado() {
 /**
  * @param {string} nombre
  * @param {string} texto
+ * @param {string} [etiqueta]
+ * @param {string} [clase]
  * @returns {HTMLButtonElement}
  */
-function crear_tecla(nombre, texto) {
+function crear_tecla(nombre, texto, etiqueta, clase) {
   const boton = document.createElement("button");
   boton.type = "button";
   boton.setAttribute("data-prueba", nombre);
   boton.textContent = texto;
+  if (etiqueta) {
+    boton.setAttribute("aria-label", etiqueta);
+  }
+  if (clase) {
+    boton.className = clase;
+  }
   return boton;
 }
 
@@ -297,29 +319,43 @@ export function mostrar_recuperando() {
 
 /**
  * Pinta la vista Teclado solo con texto y atributos fijos
- * (spec 002, RF-001, RF-002, RF-005, RF-006, RF-060, RF-077).
+ * (spec 002, RF-001, RF-002, RF-005, RF-006, RF-060, RF-077; spec 004, RF-031).
  *
- * @param {{ monto?: string, concepto?: string, mensaje?: string }} estado
+ * Sin operadores el monto sigue el texto escrito. Con operadores, o si el total
+ * no cabe, muestra el resultado ya calculado.
+ *
+ * @param {{ expresion?: string, monto?: string, concepto?: string, mensaje?: string }} estado
  * @returns {void}
  */
 export function mostrar_teclado(estado) {
   asegurar();
+  const expresion = estado.expresion ?? estado.monto ?? "";
+  const evaluacion = evaluar_expresion(expresion);
+  const nodo_expresion = document.querySelector('[data-prueba="expresion"]');
   const monto = document.querySelector('[data-prueba="monto"]');
   const concepto = document.querySelector('[data-prueba="concepto"]');
   const cobrar = document.querySelector('[data-prueba="cobrar"]');
   const mensaje = document.querySelector('[data-prueba="mensaje"]');
+  if (nodo_expresion) {
+    nodo_expresion.textContent = expresion;
+    nodo_expresion.hidden = !evaluacion.tiene_operadores;
+  }
   if (monto) {
-    monto.textContent = `$${estado.monto ?? ""}`;
+    if (evaluacion.desbordado || evaluacion.tiene_operadores) {
+      monto.textContent = evaluacion.texto_total;
+    } else {
+      monto.textContent = `$${expresion}`;
+    }
   }
   if (concepto instanceof HTMLInputElement) {
     concepto.value = estado.concepto ?? "";
   }
   if (cobrar instanceof HTMLButtonElement) {
-    cobrar.disabled = !cobrar_activo(estado.monto ?? "");
+    cobrar.disabled = !cobrar_activo(expresion);
   }
   const libre = document.querySelector('[data-prueba="monto-libre"]');
   if (libre instanceof HTMLButtonElement) {
-    libre.disabled = !monto_libre_activo(estado.monto ?? "");
+    libre.disabled = !monto_libre_activo(expresion);
   }
   if (mensaje) {
     mensaje.textContent = estado.mensaje ?? "";

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from conftest import abrir, tocar
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, expect
 from servidor_simulado import ServidorSimulado
 
 _ESTADO = {
@@ -240,3 +242,274 @@ def test_cobrar_esta_desactivado_sin_monto(pagina: Page, servidor: ServidorSimul
     _teclear(pagina, "01")
     expect(monto).to_have_text("$0.01")
     expect(cobrar).to_be_enabled()
+
+
+# expresion, texto, monto, incompleta, desbordado, cobrar, libre, centavos
+_CASOS = [
+    ("", "", None, False, False, False, True, None),
+    ("0", "$0.00", 0, False, False, False, True, "0"),
+    ("0.", "$0.00", 0, False, False, False, True, "0"),
+    ("0.0", "$0.00", 0, False, False, False, True, "0"),
+    ("0.00", "$0.00", 0, False, False, False, True, "0"),
+    ("25.50", "$25.50", 25.5, False, False, True, False, "2550"),
+    ("15 + 22.50 + 8", "$45.50", 45.5, False, False, True, False, "4550"),
+    ("3 × 25 + 20", "$95.00", 95, False, False, True, False, "9500"),
+    ("20 + 3 × 25", "$95.00", 95, False, False, True, False, "9500"),
+    ("1.25 × 1.25", "$1.56", 1.56, False, False, True, False, "156"),
+    ("1.25 × 1.30", "$1.63", 1.63, False, False, True, False, "163"),
+    ("0.1 + 0.2", "$0.30", 0.3, False, False, True, False, "30"),
+    ("25 + ", "$25.00", None, True, False, False, False, "2500"),
+    ("3 × 25 + ", "$75.00", None, True, False, False, False, "7500"),
+    ("25 + 0.", "$25.00", 25, False, False, True, False, "2500"),
+    ("25 + 10.", "$35.00", 35, False, False, True, False, "3500"),
+    ("0 × 25", "$0.00", 0, False, False, False, False, "0"),
+    ("0 × 25 + 10", "$10.00", 10, False, False, True, False, "1000"),
+    (
+        "99999 × 99",
+        "El total es demasiado grande",
+        None,
+        False,
+        True,
+        False,
+        False,
+        None,
+    ),
+]
+_MENSAJE_RECHAZO = "Revisa el monto e intenta de nuevo."
+_MENSAJE_SIN_CONEXION = "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo."
+
+
+def _posts(servidor: ServidorSimulado) -> list[tuple[str, str, object]]:
+    return [item for item in servidor.peticiones if item[0] == "POST" and item[1] == "/api/cobros"]
+
+
+def _esperar_posts(servidor: ServidorSimulado, cantidad: int) -> None:
+    limite = time.monotonic() + 5
+    while time.monotonic() < limite and len(_posts(servidor)) < cantidad:
+        time.sleep(0.05)
+
+
+def _abortar(ruta: Route) -> None:
+    ruta.abort()
+
+
+def _visible(pagina: Page, nombre: str):
+    return pagina.locator(f'[data-prueba="{nombre}"]').locator("visible=true")
+
+
+def _noventa_y_cinco(pagina: Page) -> None:
+    expect(pagina.locator('[data-prueba="tecla-por"]')).to_be_visible(timeout=3_000)
+    tocar(pagina, "tecla-3", "tecla-por", "tecla-2", "tecla-5", "tecla-mas", "tecla-2", "tecla-0")
+
+
+@pytest.mark.only_browser("chromium")
+def test_evaluar_expresion_cubre_sumas_productos_y_el_tope(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """La tabla de la calculadora sale exacta, sin notación científica (spec 004, RF-029)."""
+    abrir(pagina, servidor)
+    filas = pagina.evaluate(
+        """async (expresiones) => {
+          const modulo = await import("/js/teclado.js");
+          return expresiones.map((expresion) => {
+            const resultado = modulo.evaluar_expresion(expresion);
+            const texto = String(resultado.texto_total);
+            const centavos = resultado.total_centavos;
+            return {
+              tiene_operadores: resultado.tiene_operadores,
+              incompleta: resultado.incompleta,
+              desbordado: resultado.desbordado,
+              centavos: centavos === null ? null : centavos.toString(),
+              texto,
+              monto: resultado.monto_envio,
+              cobrar: modulo.cobrar_activo(expresion),
+              libre: modulo.monto_libre_activo(expresion),
+              cientifica: /e[+-]/i.test(texto),
+            };
+          });
+        }""",
+        [caso[0] for caso in _CASOS],
+    )
+    for caso, fila in zip(_CASOS, filas, strict=True):
+        expresion, texto, monto, incompleta, desbordado, cobrar, libre, centavos = caso
+        assert fila["texto"] == texto, expresion
+        assert fila["monto"] == monto, expresion
+        assert fila["incompleta"] is incompleta, expresion
+        assert fila["desbordado"] is desbordado, expresion
+        assert fila["cobrar"] is cobrar, expresion
+        assert fila["libre"] is libre, expresion
+        assert fila["centavos"] == centavos, expresion
+        assert fila["cientifica"] is False, expresion
+        con_operador = " + " in expresion or " × " in expresion
+        assert fila["tiene_operadores"] is con_operador, expresion
+
+
+@pytest.mark.only_browser("chromium")
+def test_aplicar_tecla_arma_operadores_borra_y_respeta_el_tope(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """+, ×, ⌫ y C arman la expresión y se detienen en 20 operandos (spec 004, RF-030, RF-046)."""
+    abrir(pagina, servidor)
+    diecinueve = " + ".join(["1"] * 19)
+    veinte = " + ".join(["1"] * 20)
+    resultado = pagina.evaluate(
+        """async ({ diecinueve, veinte }) => {
+          const { aplicar_tecla } = await import("/js/teclado.js");
+          return {
+            mas_vacio: aplicar_tecla("", "mas"),
+            por_vacio: aplicar_tecla("", "por"),
+            punto_final: aplicar_tecla("25.", "mas"),
+            punto_tras_operador: aplicar_tecla("25 + ", "punto"),
+            reemplaza_cero: aplicar_tecla("25 + 0", "7"),
+            cambia_operador: aplicar_tecla("25 + ", "por"),
+            borra_operador: aplicar_tecla("25 + ", "borrar"),
+            borra_digito: aplicar_tecla("3 × 25 + 20", "borrar"),
+            limpia: aplicar_tecla("3 × 25 + 20", "limpiar"),
+            sigue_en_19: aplicar_tecla(diecinueve, "mas"),
+            tope_mas: aplicar_tecla(veinte, "mas"),
+            tope_por: aplicar_tecla(veinte, "por"),
+          };
+        }""",
+        {"diecinueve": diecinueve, "veinte": veinte},
+    )
+    assert resultado["mas_vacio"] == ""
+    assert resultado["por_vacio"] == ""
+    assert resultado["punto_final"] == "25 + "
+    assert resultado["punto_tras_operador"] == "25 + 0."
+    assert resultado["reemplaza_cero"] == "25 + 7"
+    assert resultado["cambia_operador"] == "25 × "
+    assert resultado["borra_operador"] == "25"
+    assert resultado["borra_digito"] == "3 × 25 + 2"
+    assert resultado["limpia"] == ""
+    assert resultado["sigue_en_19"] == f"{diecinueve} + "
+    assert resultado["tope_mas"] == veinte
+    assert resultado["tope_por"] == veinte
+
+
+def test_la_expresion_esta_oculta_sin_operadores_y_visible_al_operar(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Sin + ni × la expresión se oculta; con ellos se ve el total (spec 004, RF-031, RF-032)."""
+    abrir(pagina, servidor)
+    expresion = pagina.locator('[data-prueba="expresion"]')
+    expect(expresion).to_have_count(1)
+    _teclear(pagina, "25.50")
+    expect(expresion).to_be_hidden()
+    expect(pagina.locator('[data-prueba="monto"]')).to_have_text("$25.50")
+    pagina.reload()
+    _noventa_y_cinco(pagina)
+    expect(expresion).to_be_visible()
+    expect(expresion).to_have_text("3 × 25 + 20")
+    expect(pagina.locator('[data-prueba="monto"]')).to_have_text("$95.00")
+    expect(pagina.locator('[data-prueba="cobrar"]')).to_be_enabled()
+    expect(pagina.locator('[data-prueba="monto-libre"]')).to_be_disabled()
+
+
+def test_las_teclas_de_la_calculadora_tienen_nombre_accesible(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """+, ×, ⌫ y C se nombran en español y ⌫ conserva su data-prueba (spec 004, RF-048, QP-5)."""
+    abrir(pagina, servidor)
+    mas = pagina.locator('[data-prueba="tecla-mas"]')
+    por = pagina.locator('[data-prueba="tecla-por"]')
+    expect(mas).to_have_attribute("aria-label", "Sumar")
+    expect(por).to_have_attribute("aria-label", "Multiplicar")
+    borrar = pagina.locator('[data-prueba="tecla-borrar"]')
+    expect(borrar).to_have_text("⌫")
+    expect(borrar).to_have_attribute("aria-label", "Borrar último carácter")
+    expect(pagina.locator('[data-prueba="tecla-limpiar"]')).to_have_attribute(
+        "aria-label", "Limpiar todo"
+    )
+
+
+def test_cobrar_envia_el_total_calculado_y_conserva_el_concepto(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Cobrar manda solo el total y deja el concepto aparte (spec 004, RF-039)."""
+    abrir(pagina, servidor)
+    _noventa_y_cinco(pagina)
+    pagina.locator('[data-prueba="concepto"]').fill("Nota aparte")
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    assert _posts(servidor)[-1][2] == {"monto": 95, "concepto": "Nota aparte"}
+
+
+def test_un_doble_toque_a_cobrar_crea_un_solo_cobro(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """El segundo toque a Cobrar no pide otro cobro (spec 004, RF-037)."""
+    abrir(pagina, servidor)
+    _noventa_y_cinco(pagina)
+    servidor.responder_crear(demora=2)
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="vista-generando"]')).to_be_visible()
+    pagina.locator('[data-prueba="cobrar"]').evaluate("nodo => nodo.click()")
+    _esperar_posts(servidor, 1)
+    assert len(_posts(servidor)) == 1
+    time.sleep(0.3)
+    assert len(_posts(servidor)) == 1
+
+
+def test_un_error_al_crear_conserva_la_expresion_en_el_teclado(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Un 422 o la red cortada dejan 60 + 50 en el teclado (spec 004, RF-040)."""
+    servidor.responder_crear(codigo=422, cuerpo={"detail": _MENSAJE_RECHAZO})
+    abrir(pagina, servidor)
+    expect(pagina.locator('[data-prueba="tecla-mas"]')).to_be_visible(timeout=3_000)
+    tocar(pagina, "tecla-6", "tecla-0", "tecla-mas", "tecla-5", "tecla-0")
+    pagina.locator('[data-prueba="concepto"]').fill("Tacos")
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="vista-teclado"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="mensaje"]')).to_have_text(_MENSAJE_RECHAZO)
+    expect(pagina.locator('[data-prueba="expresion"]')).to_have_text("60 + 50")
+    expect(pagina.locator('[data-prueba="monto"]')).to_have_text("$110.00")
+    expect(pagina.locator('[data-prueba="concepto"]')).to_have_value("Tacos")
+
+    pagina.route("**/api/cobros", _abortar)
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="mensaje"]')).to_have_text(_MENSAJE_SIN_CONEXION)
+    expect(pagina.locator('[data-prueba="expresion"]')).to_have_text("60 + 50")
+    expect(pagina.locator('[data-prueba="concepto"]')).to_have_value("Tacos")
+
+
+def test_nuevo_cobro_y_cancelar_limpian_la_expresion_y_el_concepto(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Nuevo cobro y cancelar confirmado vacían expresión y concepto (spec 004, RF-041)."""
+    abrir(pagina, servidor)
+    _noventa_y_cinco(pagina)
+    pagina.locator('[data-prueba="concepto"]').fill("Tacos")
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    _visible(pagina, "nuevo-cobro").click()
+    expect(pagina.locator('[data-prueba="vista-teclado"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="monto"]')).to_have_text("$")
+    expect(pagina.locator('[data-prueba="concepto"]')).to_have_value("")
+    expect(pagina.locator('[data-prueba="expresion"]')).to_be_hidden()
+
+    _noventa_y_cinco(pagina)
+    pagina.locator('[data-prueba="concepto"]').fill("Tacos")
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    tocar(pagina, "cancelar")
+    expect(pagina.locator('[data-prueba="vista-teclado"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="monto"]')).to_have_text("$")
+    expect(pagina.locator('[data-prueba="concepto"]')).to_have_value("")
+    expect(pagina.locator('[data-prueba="expresion"]')).to_be_hidden()
+
+
+def test_seis_importes_no_desplazan_la_pantalla_en_320_px(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Seis importes de 5 dígitos no generan scroll horizontal (spec 004, RF-042, CE-008)."""
+    abrir(pagina, servidor)
+    pagina.set_viewport_size({"width": 320, "height": 640})
+    expect(pagina.locator('[data-prueba="tecla-mas"]')).to_be_visible(timeout=3_000)
+    for indice, digitos in enumerate(("12345", "23456", "34567", "45678", "56789", "67890")):
+        if indice:
+            tocar(pagina, "tecla-mas")
+        _teclear(pagina, digitos)
+    ancho = pagina.evaluate("() => document.documentElement.scrollWidth")
+    alto_visible = pagina.evaluate("() => window.innerWidth")
+    assert ancho <= alto_visible
