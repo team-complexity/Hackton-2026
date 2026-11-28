@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002; sigue `Aprobado · sin aplicar`— y `C-14` aprobados y pendientes de aplicar)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-27 (`DP-1`–`DP-9`, `QP-1`–`QP-7`)
 - **Fecha**: 2026-11-27
-- **Estado**: `Aprobado` (2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27. Aprobar no autoriza empezar F1: se espera a que Hugo pida `/speckit-implement`.)
+- **Estado**: `F1 terminada (Grok, 2026-11-28)` (aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27. Hugo pidió `/speckit-implement` de F1 el 2026-11-28.)
 - **Entrada**: los documentos de `specs/004-cobro-rapido/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -97,7 +97,7 @@
 
 **Prueba independiente**: enviar a `POST /api/cobros` una duración omitida (`600` s), duraciones finitas (`360`, `1800`, `86400` s) y duraciones inválidas (`0` en C1, `359`, `86401`, `-600`, `600.5`, `true`, `"600"`), comprobando con `PeySimulado` y `RelojFalso` que las válidas fijan `expira_en` y `fin_ventana` exactos y las inválidas devuelven `422` en español con cero llamadas a pey.
 
-- [ ] T001 Sincronizar el entorno virtual del backend con `uv sync --directory backend --locked` desde `backend/pyproject.toml` y `backend/uv.lock` (preparación local previa a `F1` y `F2`, `QP-7`, `QT-3`)
+- [X] T001 Sincronizar el entorno virtual del backend con `uv sync --directory backend --locked` desde `backend/pyproject.toml` y `backend/uv.lock` (preparación local previa a `F1` y `F2`, `QP-7`, `QT-3`)
   - Preparación/setup de entorno local que cada autor corre en su propia copia local (Hugo antes de `F1` en `#120` y Leonel antes de `F2` en `#100`) para comprobar la línea base antes de modificar código.
   - **RF**: — (prerrequisito de entorno para TDD, principio V, `QP-7`, `QT-3`)
   - **Dep.**: ninguna
@@ -105,7 +105,7 @@
 
 ### Pruebas de F1 (primero, deben fallar antes de implementar)
 
-- [ ] T002 [P] [US1] Actualizar `CAMPOS_COBRO` (16 → 17 claves con `"duracion_segundos"`, `C-12`, `QP-3`) y agregar pruebas de duración por defecto, finita válida y rechazos 422 en `backend/tests/test_crear_cobro.py`
+- [X] T002 [P] [US1] Actualizar `CAMPOS_COBRO` (16 → 17 claves con `"duracion_segundos"`, `C-12`, `QP-3`) y agregar pruebas de duración por defecto, finita válida y rechazos 422 en `backend/tests/test_crear_cobro.py`
   - Actualizar `CAMPOS_COBRO` en `backend/tests/test_crear_cobro.py:23-40` agregando `"duracion_segundos"`.
   - `test_sin_duracion_usa_diez_minutos_por_defecto`: omitir o mandar `null` envía `"expiration": 600` a pey y devuelve `duracion_segundos: 600` (`CE-004`).
   - `test_duracion_finita_valida_se_envia_a_pey_y_fija_vencimiento`: probar `360`, `1800` y `86400` (tanto monto fijo como monto libre), verificando `"expiration": duracion` en `PeySimulado`, `expira_en == creado_en + duracion`, `fin_ventana == expira_en + 600`, `duracion_segundos == duracion` y registro en log con `duracion_segundos` (sin secretos ni datos bancarios, Principio X).
@@ -113,7 +113,7 @@
   - **RF**: RF-001, RF-002, RF-003, RF-006, RF-007, RF-043 (CE-003, CE-004)
   - **Dep.**: T001
   - **Hecho cuando**: las pruebas nuevas y el aserto actualizado de `CAMPOS_COBRO` existen en `backend/tests/test_crear_cobro.py` y fallan porque el servidor aún ignora `duracion_segundos` y no lo incluye en `publico()`.
-- [ ] T003 [P] [US1] Actualizar `CAMPOS_COBRO` (16 → 17 claves con `"duracion_segundos"`, `C-12`, `QP-3`, `QT-1`) y agregar pruebas unitarias de `Cobro.duracion_segundos`, vencimiento con duración elegida y ventana de escucha en `backend/tests/test_modelo.py` y `backend/tests/test_canal.py`
+- [X] T003 [P] [US1] Actualizar `CAMPOS_COBRO` (16 → 17 claves con `"duracion_segundos"`, `C-12`, `QP-3`, `QT-1`) y agregar pruebas unitarias de `Cobro.duracion_segundos`, vencimiento con duración elegida y ventana de escucha en `backend/tests/test_modelo.py` y `backend/tests/test_canal.py`
   - En `backend/tests/test_modelo.py`: actualizar `CAMPOS_COBRO` en `backend/tests/test_modelo.py:13-30` (16 → 17 claves añadiendo `"duracion_segundos"`, y actualizar el docstring en `:144`, `QT-1`) para que `test_el_objeto_publico_del_cobro_tiene_los_campos_del_contrato` quede alineado al completar `T004`; agregar `test_cobro_con_duracion_elegida_vence_a_su_hora_y_mantiene_diez_minutos_de_gracia` (`creado_en + 1800` para `expira_en`, `expira_en + 600` para `fin_ventana`, `duracion_segundos == 1800`, transición a `vencido` al cumplir los 1800 s con `RelojFalso` y pago tardío dentro de gracia pasa a `pagado`).
   - En `backend/tests/test_canal.py`: `test_canal_cierra_al_terminar_ventana_de_duracion_elegida` (emite `vencido` al cumplirse `expira_en` y `fin` al cumplirse `expira_en + 600`).
   - **RF**: RF-003, RF-004, RF-005, RF-007
@@ -122,13 +122,13 @@
 
 ### Implementación de F1
 
-- [ ] T004 [US1] Agregar la propiedad derivada `duracion_segundos` y exponerla en `Cobro.publico()` en `backend/app/cobros.py`
+- [X] T004 [US1] Agregar la propiedad derivada `duracion_segundos` y exponerla en `Cobro.publico()` en `backend/app/cobros.py`
   - Definir propiedad `duracion_segundos -> int`: `0 if self.expira_en is None else self.expira_en - self.creado_en` (`data-model.md §1.1`).
   - Incluir `"duracion_segundos": self.duracion_segundos` en `Cobro.publico()` manteniendo `expira_en = creado_en + expiracion` y `fin_ventana = creado_en + expiracion + self._gracia` en `RepositorioCobros.nuevo`.
   - **RF**: RF-003, RF-004, RF-005, RF-007
   - **Dep.**: T003
   - **Hecho cuando**: las pruebas de T003 pasan en verde.
-- [ ] T005 [US1] Implementar `validar_duracion`, leer `duracion_segundos` antes del límite por IP, pasarlo a `cobros.nuevo` y `pey.crear_qr`, y registrarlo en el log en `backend/app/main.py`
+- [X] T005 [US1] Implementar `validar_duracion`, leer `duracion_segundos` antes del límite por IP, pasarlo a `cobros.nuevo` y `pey.crear_qr`, y registrarlo en el log en `backend/app/main.py`
   - Reglas literales (`data-model.md §1.2`, `contracts/crear-cobro-duracion.md`):
     - Si `valor is None` o falta la clave → `config.expiracion_segundos` (`600`).
     - Si `isinstance(valor, bool)` o `not isinstance(valor, int)` → HTTP `422` con `"Elige una duración entre 6 minutos y 24 horas"`.
@@ -138,7 +138,7 @@
   - **RF**: RF-001, RF-002, RF-003, RF-006, RF-007, RF-043 (CE-003, CE-004)
   - **Dep.**: T002, T004
   - **Hecho cuando**: T002 y toda la suite `uv run --directory backend pytest -q` pasan en verde.
-- [ ] T006 [US1] Cierre de F1: pruebas y ruff en verde, crear `specs/004-cobro-rapido/verification-guide.md` con la sección F1 y commit sugerido
+- [X] T006 [US1] Cierre de F1: pruebas y ruff en verde, crear `specs/004-cobro-rapido/verification-guide.md` con la sección F1 y commit sugerido
   - Commit sugerido (PR del issue `#120`, Corte 1 — usar `Refs #120` en el PR y **no** `Closes #120`, porque `#120` cierra en `F6`/`T032`, `QT-6`): `feat(004): duración configurable del QR de 6 min a 24 h en el servidor (F1)`.
   - **RF**: RF-001, RF-002, RF-003, RF-004, RF-005, RF-006, RF-007, RF-043
   - **Dep.**: T005
