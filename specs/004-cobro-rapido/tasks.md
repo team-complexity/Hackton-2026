@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002; sigue `Aprobado · sin aplicar`— y `C-14` aprobados y pendientes de aplicar)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-27 (`DP-1`–`DP-9`, `QP-1`–`QP-7`)
 - **Fecha**: 2026-11-27
-- **Estado**: `F2 terminada (Grok, 2026-11-28)` (F1 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
+- **Estado**: `F3 terminada (Grok, 2026-11-28)` (F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
 - **Entrada**: los documentos de `specs/004-cobro-rapido/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -206,14 +206,14 @@
 
 ### Pruebas de F3 (primero, deben fallar antes de implementar)
 
-- [ ] T012 [US1] Ampliar `web/tests/servidor_simulado.py` para aceptar y validar `duracion_segundos` (defecto `600`, rango `360..86400` en C1), calcular `expira_en`/`fin_ventana` por cobro y registrar las peticiones (`R-9`, `QT-3`)
+- [X] T012 [US1] Ampliar `web/tests/servidor_simulado.py` para aceptar y validar `duracion_segundos` (defecto `600`, rango `360..86400` en C1), calcular `expira_en`/`fin_ventana` por cobro y registrar las peticiones (`R-9`, `QT-3`)
   - Aceptar parámetro configurable `permitir_sin_vencimiento: bool = False` (en F3 en `False`; en F7 pasará a `True`) y exponer el método `fijar_sin_vencimiento(activo: bool)`, restableciendo `permitir_sin_vencimiento` a su valor por defecto dentro de `reiniciar()` (instancia única de alcance de sesión en `web/tests/conftest.py:92-105`, `QT-3`).
   - Si `duracion_segundos` falta o es `None` → `600`; rechazar con `422` (`"Elige una duración entre 6 minutos y 24 horas"`) booleanos, decimales, texto, `< 360`, `> 86400` y `0` en modo C1.
   - Actualizar `_Cobro`, `_desde_dict()` (con defecto `600` cuando un dict parcial de `responder_crear(cuerpo=...)` omita `duracion_segundos`, `QT-3`) y `_estado` para leer `cobro.expira_en` (permitiendo `int | None` para F7) en lugar de una constante fija de 600 s; incluir `"duracion_segundos"` en el objeto cobro devuelto.
   - **RF**: RF-016, RF-019, RF-020, RF-024 (R-9)
   - **Dep.**: T011 (rama propia de `#121` basada tras unir `#100`; independiente de F1 backend al probar contra `servidor_simulado.py`, `QT-3`)
   - **Hecho cuando**: todas las pruebas existentes de `web/tests/` siguen pasando contra el simulado actualizado y éste valida y registra `duracion_segundos`.
-- [ ] T013 [P] [US1] Actualizar los 2 asertos de pantalla existentes (`web/tests/test_crear_y_mostrar_qr.py:313` y `web/tests/test_monto_libre_y_reuso.py:54` esperando `"duracion_segundos": 600`, `C-13`, `QP-2`) y crear `web/tests/test_duracion_y_descarga.py` con las pruebas C1 de selector, cuenta `H:MM:SS`, helpers de `cuenta.js`, recuperación y tope de 20 min
+- [X] T013 [P] [US1] Actualizar los 2 asertos de pantalla existentes (`web/tests/test_crear_y_mostrar_qr.py:313` y `web/tests/test_monto_libre_y_reuso.py:54` esperando `"duracion_segundos": 600`, `C-13`, `QP-2`) y crear `web/tests/test_duracion_y_descarga.py` con las pruebas C1 de selector, cuenta `H:MM:SS`, helpers de `cuenta.js`, recuperación y tope de 20 min
   - Conservar intactas la prueba unitaria `web/tests/test_crear_y_mostrar_qr.py:128` (`QP-2`) y toda la suite `web/tests/test_recuperar.py` (`QP-3`).
   - Casos en `web/tests/test_duracion_y_descarga.py`:
     - `test_selector_de_duracion_muestra_atajos_c1_con_diez_minutos_por_defecto`: `role="radiogroup"` + `aria-label="Duración del QR"`, opciones `duracion-360`, `duracion-600` (`aria-checked="true"`), `duracion-1800`, `duracion-3600`, `duracion-86400`; `duracion-0` ausente en C1.
@@ -227,7 +227,7 @@
   - **RF**: RF-013, RF-015, RF-016, RF-017, RF-018, RF-019, RF-020, RF-021, RF-022, RF-024, RF-042, RF-044, RF-048 (CE-005, CE-008)
   - **Dep.**: T012
   - **Hecho cuando**: los 2 asertos actualizados y las pruebas nuevas de `web/tests/test_duracion_y_descarga.py` fallan por la razón esperada antes de implementar.
-- [ ] T014 [P] [US5] Agregar pruebas de validación estricta y descarte de `topes_anteriores` malformados en `localStorage` dentro de `web/tests/test_seguridad.py`
+- [X] T014 [P] [US5] Agregar pruebas de validación estricta y descarte de `topes_anteriores` malformados en `localStorage` dentro de `web/tests/test_seguridad.py`
   - Probar claves extrañas en `pago_facil_escucha`, IDs inválidos según `/^[A-Za-z0-9_-]{1,32}$/`, IDs que no figuran en `anteriores`, topes `<= 0`, negativos, flotantes, booleanos o texto, así como rechazo de claves reservadas (`"__proto__"`, `"constructor"`, `"prototype"`) y prototipos no planos en `topes_anteriores` (`QT-7`) → el registro entero devuelve `null` al leer (`RF-077` spec 002, `data-model.md §3.2`).
   - **RF**: RF-024, RF-043, RF-044
   - **Dep.**: T012
@@ -235,7 +235,7 @@
 
 ### Implementación de F3
 
-- [ ] T015 [P] [US1] Actualizar `web/js/cuenta.js` con formato `H:MM:SS` / `M:SS`, `es_sin_vencimiento`, `restante_ventana` y `puede_reabrir_qr` (`DP-5`, `QP-4`)
+- [X] T015 [P] [US1] Actualizar `web/js/cuenta.js` con formato `H:MM:SS` / `M:SS`, `es_sin_vencimiento`, `restante_ventana` y `puede_reabrir_qr` (`DP-5`, `QP-4`)
   - `formato(segundos)`: devuelve `H:MM:SS` si `segundos >= 3600` (minutos y segundos de 2 dígitos) y `M:SS` si `segundos < 3600`.
   - `es_sin_vencimiento(cobro)`: `cobro.expira_en == null || cobro.duracion_segundos === 0`.
   - `restante(cobro, desfase, ahora)`: devuelve `null` si `es_sin_vencimiento(cobro)`, o `cobro.expira_en - (ahora + desfase)` en finitos.
@@ -244,25 +244,25 @@
   - **RF**: RF-019, RF-020, RF-021, RF-022
   - **Dep.**: T013
   - **Hecho cuando**: las pruebas unitarias de `cuenta.js` en T013 y las pruebas existentes de `test_vencido_y_nuevo.py` pasan en verde.
-- [ ] T016 [P] [US1] Ampliar `crear_cobro(monto, concepto, duracion_segundos)` en `web/js/servidor.js` dejando `duracion_segundos` opcional (`QP-2`)
+- [X] T016 [P] [US1] Ampliar `crear_cobro(monto, concepto, duracion_segundos)` en `web/js/servidor.js` dejando `duracion_segundos` opcional (`QP-2`)
   - Construir el cuerpo `{ monto, concepto }` y asignar `cuerpo.duracion_segundos = duracion_segundos` únicamente cuando `duracion_segundos !== undefined` (conservando intacta `web/tests/test_crear_y_mostrar_qr.py:128`).
   - **RF**: RF-016, RF-043
   - **Dep.**: T013
   - **Hecho cuando**: `crear_cobro` incluye `duracion_segundos` cuando se pasa y omite la clave cuando es `undefined`, pasando `test_crear_y_mostrar_qr.py:128`.
-- [ ] T017 [P] [US5] Implementar `topes_anteriores` validado estrictamente en `web/js/memoria.js`, el tope local de 20 min (con cálculo diferido) y `cerrar_en_pantalla()` en `web/js/escucha.js` (`DP-7`, `QP-3`, `QP-4`, `QT-1`, `QT-2`, `QT-7`)
+- [X] T017 [P] [US5] Implementar `topes_anteriores` validado estrictamente en `web/js/memoria.js`, el tope local de 20 min (con cálculo diferido) y `cerrar_en_pantalla()` en `web/js/escucha.js` (`DP-7`, `QP-3`, `QP-4`, `QT-1`, `QT-2`, `QT-7`)
   - En `web/js/memoria.js`: aceptar `topes_anteriores` opcional en `forma_valida` con endurecimiento (`QT-7`): validar `Object.getPrototypeOf(topes) === Object.prototype`, rechazar claves reservadas (`"__proto__"`, `"constructor"`, `"prototype"`) o construir el mapa con `Object.create(null)`, comprobar que cada clave pasa `ID_VALIDO` (`/^[A-Za-z0-9_-]{1,32}$/`) y existe en `anteriores`, y exigir `typeof v === "number" && Number.isSafeInteger(v) && v > 0`; tanto `guardar()` como `leer()` omiten la clave `"topes_anteriores"` cuando está ausente o vacía (`web/tests/test_recuperar.py:109-112,314`, `QP-3`, `QT-1`), manteniendo intacto `web/tests/test_recuperar.py`.
   - En `web/js/escucha.js`: constantes `TOPE_ANTERIOR_LARGO_SEGUNDOS = 1200` y `UMBRAL_COBRO_LARGO_SEGUNDOS = 3600`; definir `es_cobro_largo(cobro)` (`duracion_segundos === 0 || duracion_segundos > 3600 || expira_en == null || (expira_en - creado_en) > 3600`); al llamar a `pasar_a_anterior()` sobre cobro largo, fijar `this.tope_local = Math.min(fin_ventana, ahora_servidor_estimado + 1200)`; si `this.cobro === null` al pasar a anterior, diferir el cálculo de `this.tope_local` a la primera respuesta de recuperación si `es_anterior && tope_local === null` (`QP-4`); cerrar la escucha con `{ tipo: "fin", escucha: this }` y `this.terminar()` cuando `ahora_servidor_estimado >= this.tope_local`, y descartar en recarga los anteriores cuyo `tope_local` ya venció. Además, exponer el método público `cerrar_en_pantalla()` en `Escuchas` (`QT-2`, delegando a `_cerrar(this._en_pantalla, "fin")` para cerrar `EventSource`, detener polling, soltar Wake Lock y limpiar `en_pantalla` en `localStorage`) para que `empezar_cuenta` en `T035` pueda invocarlo limpiamente.
   - **RF**: RF-023, RF-024, RF-043, RF-044
   - **Dep.**: T013, T014
   - **Hecho cuando**: T014 y las pruebas de recuperación y tope de 20 min pasan sin romper `web/tests/test_recuperar.py`.
-- [ ] T018 [US1] Integrar el selector de duración C1, el reinicio/conservación en error y `puede_reabrir_qr()` en los 4 sitios de vigencia/reapertura de `web/js/app.js`, junto con `web/js/vistas.js` y `web/estilos.css` (`DP-8`, `QP-2`, `QP-4`, `QT-2`)
+- [X] T018 [US1] Integrar el selector de duración C1, el reinicio/conservación en error y `puede_reabrir_qr()` en los 4 sitios de vigencia/reapertura de `web/js/app.js`, junto con `web/js/vistas.js` y `web/estilos.css` (`DP-8`, `QP-2`, `QP-4`, `QT-2`)
   - `web/js/vistas.js`: agregar `[data-prueba="selector-duracion"]` (`role="radiogroup"`, `aria-label="Duración del QR"`) con los 5 chips C1: `duracion-360` ("6 min"), `duracion-600` ("10 min"), `duracion-1800` ("30 min"), `duracion-3600` ("1 h"), `duracion-86400` ("24 h"), cada uno con `role="radio"` y `aria-checked="true|false"`.
   - `web/js/app.js`: estado inicial `duracion_segundos = 600`; enviarlo siempre en `Cobrar` y `Monto libre` (`QP-2`); reiniciar a `600` en `Nuevo cobro`, cancelación confirmada y recarga volviendo a Teclado (`RF-017`); conservarlo ante rechazo, falta de red o llegada sin `qr_imagen` (`RF-018`); reemplazar con `puede_reabrir_qr()` exactamente los 4 chequeos de vigencia/reapertura (`web/js/app.js:88-89`, `:314-315`, `:398` y `:424-425`, `QP-4`, `QT-2`), dejando las guardas de vencimiento de `empezar_cuenta` (`web/js/app.js:382` y `:388`) protegidas bajo `!es_sin_vencimiento(actual)` (evitando que `null < 1 === true` en JS rompa QR sin vencimiento en C2, `QT-2`); persistir y restaurar `topes_anteriores` vía `memoria.js` y `escucha.js`.
   - `web/estilos.css`: `.selector-duracion` con `display: flex; flex-wrap: wrap; gap: 0.25rem; min-height: 44px`, sin desplazamiento horizontal en `320 px` (`RF-042`, `CE-008`).
   - **RF**: RF-013, RF-015, RF-016, RF-017, RF-018, RF-019, RF-020, RF-024, RF-042, RF-044, RF-048 (CE-005, CE-008)
   - **Dep.**: T015, T016, T017
   - **Hecho cuando**: T013, T014 y toda la suite web en Chromium y WebKit pasan en verde.
-- [ ] T019 [US1] Cierre de F3: pruebas y ruff en verde, sección F3 en `specs/004-cobro-rapido/verification-guide.md` y commit sugerido
+- [X] T019 [US1] Cierre de F3: pruebas y ruff en verde, sección F3 en `specs/004-cobro-rapido/verification-guide.md` y commit sugerido
   - Commit sugerido (en la rama del issue `#121`, Corte 1): `feat(004): selector de duración, cuenta H:MM:SS y tope de 20 min en anteriores largos (F3)`.
   - **RF**: RF-013, RF-015, RF-016, RF-017, RF-018, RF-019, RF-020, RF-024, RF-042, RF-044, RF-048
   - **Dep.**: T018

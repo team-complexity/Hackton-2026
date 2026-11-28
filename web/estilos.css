@@ -125,6 +125,17 @@ body:has([data-prueba="vista-pagado"]:not([hidden])) {
   text-align: center;
 }
 
+.selector-duracion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-height: 44px;
+}
+
+.selector-duracion button {
+  min-height: 44px;
+}
+
 .teclas button,
 [data-prueba="cobrar"],
 [data-prueba="concepto"] {

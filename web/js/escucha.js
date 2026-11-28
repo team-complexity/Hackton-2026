@@ -8,6 +8,26 @@ import { vibrar } from "./sonido.js";
 const CONSULTA_MS = 3_000;
 const CONSULTA_CON_CANAL_MS = 8_000;
 const REINTENTO_MS = 15_000;
+const TOPE_ANTERIOR_LARGO_SEGUNDOS = 1200;
+const UMBRAL_COBRO_LARGO_SEGUNDOS = 3600;
+
+/**
+ * Un cobro de más de una hora, o sin vencimiento, no se escucha 24 h como anterior.
+ *
+ * @param {object | null | undefined} cobro
+ * @returns {boolean}
+ */
+function es_cobro_largo(cobro) {
+  if (!cobro) {
+    return false;
+  }
+  return (
+    cobro.duracion_segundos === 0 ||
+    cobro.duracion_segundos > UMBRAL_COBRO_LARGO_SEGUNDOS ||
+    cobro.expira_en == null ||
+    cobro.expira_en - cobro.creado_en > UMBRAL_COBRO_LARGO_SEGUNDOS
+  );
+}
 
 /**
  * Un cobro en escucha: consulta cada 8 s con canal abierto o cada 3 s sin él
@@ -35,6 +55,64 @@ export class Escucha {
     /** @type {number} */
     this._reintento = 0;
     this._terminada = false;
+    /** @type {number | null} */
+    this.tope_local = null;
+    /** @type {number} */
+    this._tope = 0;
+  }
+
+  /**
+   * @param {object} cobro
+   * @returns {void}
+   */
+  _fijar_tope(cobro) {
+    const ahora = Date.now() / 1000 + this.desfase;
+    const fin = typeof cobro.fin_ventana === "number" ? cobro.fin_ventana : ahora + 86_400;
+    this.tope_local = Math.min(fin, ahora + TOPE_ANTERIOR_LARGO_SEGUNDOS);
+  }
+
+  /**
+   * @returns {boolean}
+   */
+  _ya_paso_el_tope() {
+    if (this.tope_local == null) {
+      return false;
+    }
+    return Date.now() / 1000 + this.desfase >= this.tope_local;
+  }
+
+  /**
+   * @returns {void}
+   */
+  _parar_tope() {
+    window.clearTimeout(this._tope);
+    this._tope = 0;
+  }
+
+  /**
+   * Cierra la escucha cuando se cumple el tope de 20 min de un anterior largo.
+   *
+   * @returns {void}
+   */
+  _programar_tope() {
+    this._parar_tope();
+    if (this.tope_local == null || this._terminada || !this.es_anterior) {
+      return;
+    }
+    const falta_ms = (this.tope_local - (Date.now() / 1000 + this.desfase)) * 1000;
+    if (falta_ms <= 0) {
+      this._al_recibir({ tipo: "fin", escucha: this });
+      this.terminar();
+      return;
+    }
+    this._tope = window.setTimeout(() => {
+      this._tope = 0;
+      if (this._terminada) {
+        return;
+      }
+      this._al_recibir({ tipo: "fin", escucha: this });
+      this.terminar();
+    }, falta_ms);
   }
 
   /**
@@ -181,6 +259,15 @@ export class Escucha {
     }
     this.cobro = cobro;
     this.desfase = desfase(cobro, Date.now() / 1000);
+    if (this.es_anterior && this.tope_local == null && es_cobro_largo(cobro)) {
+      this._fijar_tope(cobro);
+    }
+    if (this.tope_local != null) {
+      this._programar_tope();
+    }
+    if (this._terminada) {
+      return;
+    }
     this._al_recibir({ tipo, escucha: this, cobro });
   }
 
@@ -203,6 +290,11 @@ export class Escucha {
    */
   async _consultar() {
     if (this._terminada || this._consulta_en_curso) {
+      return;
+    }
+    if (this._ya_paso_el_tope()) {
+      this._al_recibir({ tipo: "fin", escucha: this });
+      this.terminar();
       return;
     }
     this._parar_consulta();
@@ -294,6 +386,7 @@ export class Escucha {
     this.canal = "cerrado";
     this._parar_consulta();
     this._parar_reintento();
+    this._parar_tope();
     if (this._fuente) {
       const fuente = this._fuente;
       this._fuente = null;
@@ -364,18 +457,42 @@ export class Escuchas {
    * @returns {void}
    */
   recuperar(recordado) {
+    const ahora = Date.now() / 1000;
+    const topes = recordado.topes_anteriores || {};
     this._en_pantalla = recordado.en_pantalla;
-    this._anteriores = [...new Set(recordado.anteriores)].filter((id) => id !== this._en_pantalla);
+    const anteriores = [...new Set(recordado.anteriores)].filter((id) => id !== this._en_pantalla);
+    this._anteriores = anteriores.filter((id) => {
+      const tope = topes[id];
+      return !(typeof tope === "number" && tope <= ahora);
+    });
     if (this._en_pantalla) {
       this._agregar(this._en_pantalla, null);
     }
     for (const id of this._anteriores) {
-      this._agregar(id, null).es_anterior = true;
+      const escucha = this._agregar(id, null);
+      escucha.es_anterior = true;
+      if (typeof topes[id] === "number") {
+        escucha.tope_local = topes[id];
+        escucha._programar_tope();
+      }
     }
     this._recordar();
     for (const escucha of this._por_id.values()) {
       escucha.recuperar();
     }
+  }
+
+  /**
+   * Cierra el canal, la consulta y el Wake Lock del cobro que está en pantalla
+   * (spec 004, QT-2).
+   *
+   * @returns {void}
+   */
+  cerrar_en_pantalla() {
+    if (!this._en_pantalla) {
+      return;
+    }
+    this._cerrar(this._en_pantalla, "fin");
   }
 
   /**
@@ -407,6 +524,10 @@ export class Escuchas {
     if (escucha) {
       escucha.es_anterior = true;
       this._anteriores.push(id);
+      if (escucha.cobro && es_cobro_largo(escucha.cobro)) {
+        escucha._fijar_tope(escucha.cobro);
+        escucha._programar_tope();
+      }
     }
     this._vistas.reconectando(false);
     this._repartir();
@@ -473,7 +594,15 @@ export class Escuchas {
    * @returns {void}
    */
   _recordar() {
-    guardar(this._en_pantalla, this._anteriores.slice());
+    /** @type {Record<string, number>} */
+    const topes = {};
+    for (const id of this._anteriores) {
+      const escucha = this._por_id.get(id);
+      if (escucha && typeof escucha.tope_local === "number") {
+        topes[id] = Math.round(escucha.tope_local);
+      }
+    }
+    guardar(this._en_pantalla, this._anteriores.slice(), topes);
   }
 
   /** @returns {void} */
@@ -535,6 +664,7 @@ export class Escuchas {
         }
       }
       this._repartir();
+      this._recordar();
       return;
     }
     if (aviso.tipo !== "cobro" || !aviso.cobro) {

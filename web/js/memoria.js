@@ -1,20 +1,28 @@
 const CLAVE = "pago_facil_escucha";
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,32}$/;
 
+const RESERVADAS = new Set(["__proto__", "constructor", "prototype"]);
+
 /**
  * Guarda qué cobro está en pantalla y cuáles son anteriores.
  * Si el celular no deja escribir, no pasa nada (spec 002, RF-051, RF-076).
  *
+ * El mapa de topes solo se escribe si tiene al menos un cobro largo (spec 004, QP-3).
+ *
  * @param {string | null} en_pantalla
  * @param {string[]} anteriores
+ * @param {Record<string, number>} [topes_anteriores]
  * @returns {void}
  */
-export function guardar(en_pantalla, anteriores) {
+export function guardar(en_pantalla, anteriores, topes_anteriores) {
   try {
     const datos = {
       en_pantalla: en_pantalla ?? null,
       anteriores: Array.isArray(anteriores) ? anteriores : [],
     };
+    if (topes_anteriores && Object.keys(topes_anteriores).length > 0) {
+      datos.topes_anteriores = topes_anteriores;
+    }
     localStorage.setItem(CLAVE, JSON.stringify(datos));
   } catch {
     try {
@@ -29,7 +37,11 @@ export function guardar(en_pantalla, anteriores) {
  * Lee lo guardado. Si no tiene la forma exigida, devuelve null
  * (spec 002, RF-051, RF-076, RF-077).
  *
- * @returns {{ en_pantalla: string | null, anteriores: string[] } | null}
+ * @returns {{
+ *   en_pantalla: string | null,
+ *   anteriores: string[],
+ *   topes_anteriores?: Record<string, number>,
+ * } | null}
  */
 export function leer() {
   try {
@@ -41,27 +53,37 @@ export function leer() {
     if (!forma_valida(datos)) {
       return null;
     }
-    return {
+    const leido = {
       en_pantalla: datos.en_pantalla,
       anteriores: datos.anteriores.slice(),
     };
+    const topes = datos.topes_anteriores;
+    if (topes && Object.keys(topes).length > 0) {
+      leido.topes_anteriores = { ...topes };
+    }
+    return leido;
   } catch {
     return null;
   }
 }
 
+const CLAVES = new Set(["en_pantalla", "anteriores", "topes_anteriores"]);
+
 /**
- * Solo se aceptan las dos claves y los ids. Lo demás se ignora entero (RF-077).
+ * Solo se aceptan las claves conocidas y los ids. Lo demás se ignora entero (RF-077).
  *
  * @param {object} datos
  * @returns {boolean}
  */
 function forma_valida(datos) {
-  if (!datos || typeof datos !== "object" || Array.isArray(datos)) {
+  if (!es_plano(datos)) {
     return false;
   }
   const claves = Object.keys(datos);
-  if (claves.length !== 2 || !claves.includes("en_pantalla") || !claves.includes("anteriores")) {
+  if (!claves.includes("en_pantalla") || !claves.includes("anteriores")) {
+    return false;
+  }
+  if (claves.some((clave) => !CLAVES.has(clave))) {
     return false;
   }
   if (!(datos.en_pantalla === null || es_id(datos.en_pantalla))) {
@@ -69,6 +91,41 @@ function forma_valida(datos) {
   }
   if (!Array.isArray(datos.anteriores) || !datos.anteriores.every(es_id)) {
     return false;
+  }
+  if ("topes_anteriores" in datos && !topes_validos(datos.topes_anteriores, datos.anteriores)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * @param {object} valor
+ * @returns {boolean}
+ */
+function es_plano(valor) {
+  return Boolean(valor) && typeof valor === "object" && Object.getPrototypeOf(valor) === Object.prototype;
+}
+
+/**
+ * Un mapa vacío se acepta y luego se omite. Cualquier tope malo descarta el recuerdo.
+ *
+ * @param {object} topes
+ * @param {string[]} anteriores
+ * @returns {boolean}
+ */
+function topes_validos(topes, anteriores) {
+  if (!es_plano(topes) || Array.isArray(topes)) {
+    return false;
+  }
+  const presentes = new Set(anteriores);
+  for (const clave of Object.keys(topes)) {
+    if (RESERVADAS.has(clave) || !es_id(clave) || !presentes.has(clave)) {
+      return false;
+    }
+    const valor = topes[clave];
+    if (typeof valor !== "number" || !Number.isSafeInteger(valor) || valor <= 0) {
+      return false;
+    }
   }
   return true;
 }

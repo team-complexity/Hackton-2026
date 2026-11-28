@@ -4,6 +4,7 @@ import http.client
 from html.parser import HTMLParser
 from pathlib import Path
 
+import pytest
 from conftest import abrir, reloj, tocar
 from playwright.sync_api import ConsoleMessage, Page, expect
 from servidor_simulado import ServidorSimulado
@@ -255,3 +256,87 @@ def test_la_expresion_y_el_monto_se_pintan_como_texto_sin_ejecutar_html(
     assert resultado["evals"] == 0
     assert resultado["violaciones"] == []
     assert resultado["evalua"] is False
+
+
+@pytest.mark.only_browser("chromium")
+def test_topes_anteriores_malformados_descartan_el_recuerdo(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Un tope inválido tira el recuerdo entero; uno válido se conserva (spec 004, RF-044)."""
+    abrir(pagina, servidor)
+    resultado = pagina.evaluate(
+        """async () => {
+          const { guardar, leer } = await import("/js/memoria.js");
+          const id_pantalla = "Xk3vQ9aZ1bNc";
+          const id_anterior = "Ab12Cd34Ef56";
+          const base = {
+            en_pantalla: id_pantalla,
+            anteriores: [id_anterior],
+          };
+          const poner = (topes) => {
+            localStorage.setItem(
+              "pago_facil_escucha",
+              JSON.stringify({ ...base, topes_anteriores: topes }),
+            );
+            return leer();
+          };
+          guardar(id_pantalla, [id_anterior], {});
+          const vacio = JSON.parse(localStorage.getItem("pago_facil_escucha"));
+          guardar(id_pantalla, [id_anterior], { [id_anterior]: 1794701200 });
+          const guardado = leer();
+          const reservadas = ["__proto__", "constructor", "prototype"].map((clave) => {
+            const texto =
+              '{"en_pantalla":"Xk3vQ9aZ1bNc","anteriores":["Ab12Cd34Ef56"],' +
+              '"topes_anteriores":{"' + clave + '":1794701200}}';
+            localStorage.setItem("pago_facil_escucha", texto);
+            return leer();
+          });
+          localStorage.setItem(
+            "pago_facil_escucha",
+            JSON.stringify({ ...base, topes_anteriores: { [id_anterior]: 10 }, sobra: 1 }),
+          );
+          const extra = leer();
+          const original = JSON.parse;
+          JSON.parse = (texto) => {
+            const datos = original(texto);
+            if (datos && datos.topes_anteriores && datos.topes_anteriores.forzar_proto) {
+              const topes = Object.create({ inyectado: true });
+              topes[id_anterior] = 1794701200;
+              datos.topes_anteriores = topes;
+            }
+            return datos;
+          };
+          const proto = poner({ forzar_proto: 1, [id_anterior]: 1794701200 });
+          JSON.parse = original;
+          return {
+            vacio_sin_clave: !("topes_anteriores" in vacio),
+            guardado,
+            extra,
+            reservadas,
+            proto,
+            ajeno: poner({ NoEstaEnAnteriores12: 1794701200 }),
+            cero: poner({ [id_anterior]: 0 }),
+            negativo: poner({ [id_anterior]: -5 }),
+            decimal: poner({ [id_anterior]: 1.5 }),
+            booleano: poner({ [id_anterior]: true }),
+            texto: poner({ [id_anterior]: "1794701200" }),
+            id_raro: poner({ "id con espacio": 1794701200 }),
+          };
+        }"""
+    )
+    assert resultado["vacio_sin_clave"] is True
+    assert resultado["guardado"] == {
+        "en_pantalla": "Xk3vQ9aZ1bNc",
+        "anteriores": ["Ab12Cd34Ef56"],
+        "topes_anteriores": {"Ab12Cd34Ef56": 1794701200},
+    }
+    assert resultado["extra"] is None
+    assert resultado["reservadas"] == [None, None, None]
+    assert resultado["proto"] is None
+    assert resultado["ajeno"] is None
+    assert resultado["cero"] is None
+    assert resultado["negativo"] is None
+    assert resultado["decimal"] is None
+    assert resultado["booleano"] is None
+    assert resultado["texto"] is None
+    assert resultado["id_raro"] is None

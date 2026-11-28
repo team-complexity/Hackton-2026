@@ -64,7 +64,28 @@ function crear_teclado() {
   teclas.append(crear_tecla("tecla-punto", "."));
   teclas.append(crear_tecla("tecla-0", "0"));
   teclas.append(crear_tecla("tecla-limpiar", "C", "Limpiar todo", "tecla-limpiar"));
-  vista.append(teclas);
+
+  const selector = document.createElement("div");
+  selector.setAttribute("data-prueba", "selector-duracion");
+  selector.className = "selector-duracion";
+  selector.setAttribute("role", "radiogroup");
+  selector.setAttribute("aria-label", "Duración del QR");
+  for (const [segundos, texto] of [
+    [360, "6 min"],
+    [600, "10 min"],
+    [1800, "30 min"],
+    [3600, "1 h"],
+    [86400, "24 h"],
+  ]) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.setAttribute("data-prueba", `duracion-${segundos}`);
+    chip.setAttribute("role", "radio");
+    chip.setAttribute("aria-checked", segundos === 600 ? "true" : "false");
+    chip.textContent = texto;
+    selector.append(chip);
+  }
+  vista.append(teclas, selector);
 
   const concepto = document.createElement("input");
   concepto.type = "text";
@@ -359,6 +380,12 @@ export function mostrar_teclado(estado) {
   }
   if (mensaje) {
     mensaje.textContent = estado.mensaje ?? "";
+  }
+  const duracion = estado.duracion_segundos ?? 600;
+  for (const chip of document.querySelectorAll('[data-prueba^="duracion-"]')) {
+    const nombre = chip.getAttribute("data-prueba") ?? "";
+    const valor = Number(nombre.slice("duracion-".length));
+    chip.setAttribute("aria-checked", valor === duracion ? "true" : "false");
   }
   mostrar_solo("vista-teclado");
 }
