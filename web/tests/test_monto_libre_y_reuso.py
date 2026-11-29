@@ -51,7 +51,11 @@ def test_monto_libre_solo_esta_activo_sin_monto_y_crea_un_cobro_sin_monto(
     tocar(pagina, "monto-libre")
     expect(pagina.locator('[data-prueba="qr-monto"]')).to_have_text("Monto libre")
     expect(pagina.locator('[data-prueba="qr-concepto"]')).to_have_text("Propina")
-    assert ("POST", "/api/cobros", {"monto": None, "concepto": "Propina"}) in _posts(servidor)
+    assert (
+        "POST",
+        "/api/cobros",
+        {"monto": None, "concepto": "Propina", "duracion_segundos": 600},
+    ) in _posts(servidor)
 
 
 def test_mientras_se_crea_un_monto_libre_se_ignoran_otros_toques(

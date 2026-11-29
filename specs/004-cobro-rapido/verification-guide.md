@@ -113,3 +113,106 @@ feat(004): calculadora exacta con suma y multiplicación en el teclado de cobro 
 ```
 
 El pull request de este corte usa `Closes #100`. `docs/qa/` todavía no existe en el repositorio. En «Qué quedó pendiente» hay que anotar que la guía QA de pantalla la arma Miguel (`#87`) con `quickstart.md` y esta guía, en el cierre de Corte 1 (`T027`, `QT-6`).
+
+## F3 Selector de duración, cuenta H:MM:SS y tope de 20 min
+
+Fecha: 2026-11-28. Hecha por Grok en `feature/121-duracion-y-descarga-web` (Corte 1 del issue `#121`, después de unir F1 y F2).
+
+El teclado ofrece 6 min, 10 min, 30 min, 1 h y 24 h. 10 min viene elegido y es lo que se envía si no se toca otro. `Cobrar` y `Monto libre` mandan esa duración. Un error la conserva; *Nuevo cobro*, cancelar y recargar vuelven a 10 min. Desde una hora la cuenta se ve `H:MM:SS` y aguanta un reloj del celular desfasado 5 min. Un cobro anterior de más de una hora se escucha 20 min y ese tope se guarda. No hay opción Sin vencimiento ni botón Descargar QR: eso es F7 y F4.
+
+### Línea base y pruebas primero
+
+Tras ampliar `servidor_simulado.py` (defecto 600, rechazo 422 en Corte 1, `reiniciar` deja el modo sin vencimiento en falso), la suite web seguía en `284 passed, 34 skipped`.
+
+Después se escribieron las pruebas de T013 y T014, sin la pantalla. Fallaron por la razón esperada:
+
+- no existía `[data-prueba="selector-duracion"]`;
+- `formato(86400)` seguía en `1440:00` y `formato(3600)` en `60:00`;
+- `es_sin_vencimiento` no existía;
+- `memoria.js` no guardaba `topes_anteriores`;
+- los tres `POST /api/cobros` de pantalla seguían sin `duracion_segundos` (el de `crear_cobro(25.5, "Tacos")` sin tercer argumento no se tocó).
+
+### Cierre
+
+```bash
+uv run --directory backend pytest -q
+```
+
+`219 passed, 32 skipped, 1 warning` en 3.30 s. F3 no cambia el backend. El aviso de Starlette ya estaba.
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+`All checks passed!` y `39 files already formatted`.
+
+```bash
+uv run --directory backend pytest ../web -q
+```
+
+`302 passed, 36 skipped, 1 warning` en 3 min 38 s. Chromium y WebKit. El aviso de fixtures de clase ya estaba.
+
+```bash
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+`All checks passed!` y `13 files already formatted`.
+
+### Commit sugerido
+
+```text
+feat(004): selector de duración, cuenta H:MM:SS y tope de 20 min en anteriores largos (F3)
+```
+
+Este corte es parte del issue `#121`. El pull request que junte F3 y F4 usa `Refs #121`; `#121` se cierra en F7. `docs/qa/` sigue sin existir: la guía de pantalla la arma Miguel en `T027`.
+
+## F4 Descargar imagen PNG del QR
+
+Fecha: 2026-11-28. Hecha por Grok en `feature/121-duracion-y-descarga-web` (Corte 1 del issue `#121`, después de F3).
+
+La vista QR muestra **Descargar QR** siempre que hay imagen: al crear el cobro, al recargar y al pulsar *Mostrar QR otra vez*. El archivo es un PNG cuyo nombre sale del monto y del concepto (`pago-facil-25-50-tacos-al-pastor.png`, `pago-facil-monto-libre-propina-cafe.png`). Va en minúsculas, sin acentos, barras ni símbolos, y el concepto queda en 30 caracteres. La vista no se cierra y el canal sigue abierto: un pago posterior pasa a Pago recibido. Si el navegador no puede guardar, se lee "No se pudo descargar el QR. Intenta de nuevo." y el QR sigue a la vista. En 320 px no hay scroll horizontal. No hay opción Sin vencimiento ni aviso de fin de escucha: eso es F7.
+
+### Línea base y pruebas primero
+
+Sobre la suite de F3 (`302 passed, 36 skipped`), se escribieron las pruebas de T020 y T021 sin `web/js/descarga.js` ni el botón. Fallaron 10 y se omitieron 2 (las unitarias marcadas solo para Chromium, al pasar por WebKit):
+
+- `import("/js/descarga.js")` no encontraba el módulo (Chromium: *Failed to fetch dynamically imported module*; WebKit: *Importing a module script failed*).
+- En la vista QR no existía `[data-prueba="descargar-qr"]`. Seguían la imagen, el monto, el concepto, la indicación CoDi, la cuenta, Cancelar cobro y Nuevo cobro.
+
+### Cierre
+
+```bash
+uv run --directory backend pytest -q
+```
+
+`219 passed, 32 skipped, 1 warning` en 3.08 s. F4 no cambia el backend. El aviso de Starlette ya estaba.
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+`All checks passed!` y `39 files already formatted`.
+
+```bash
+uv run --directory backend pytest ../web -q
+```
+
+`312 passed, 38 skipped, 1 warning` en 3 min 45 s. Chromium y WebKit. Las 10 pruebas nuevas cubren el nombre del archivo, la descarga del PNG, la recarga, *Mostrar QR otra vez*, el fallo al guardar y que el `blob:` no dispara `securitypolicyviolation`. El aviso de fixtures de clase ya estaba.
+
+```bash
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+`All checks passed!` y `13 files already formatted`.
+
+### Commit sugerido
+
+```text
+feat(004): descarga local de la imagen PNG del QR con nombre descriptivo (F4)
+```
+
+Este corte, junto con F3, es la parte de pantalla del issue `#121`. El pull request usa `Refs #121`. No usa `Closes #121`: el issue se cierra en F7 (`T036`). `docs/qa/` sigue sin existir. En «Qué quedó pendiente» hay que anotar que la guía QA de pantalla la arma Miguel (`#87`) con `quickstart.md` y esta guía, en el cierre de Corte 1 (`T027`, `QT-6`).

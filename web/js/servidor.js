@@ -22,18 +22,23 @@ function direccion(ruta) {
  *
  * @param {number | null} monto
  * @param {string} concepto
+ * @param {number} [duracion_segundos] solo entra al JSON si el llamador la pasa (spec 004, QP-2)
  * @returns {Promise<{ cobro?: object, mensaje?: string }>}
  */
-export async function crear_cobro(monto, concepto) {
+export async function crear_cobro(monto, concepto, duracion_segundos) {
   const controlador = new AbortController();
   const espera = setTimeout(() => {
     controlador.abort();
   }, ESPERA_CREAR_MS);
+  const cuerpo = { monto, concepto };
+  if (duracion_segundos !== undefined) {
+    cuerpo.duracion_segundos = duracion_segundos;
+  }
   try {
     const respuesta = await fetch(direccion("/api/cobros"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ monto, concepto }),
+      body: JSON.stringify(cuerpo),
       signal: controlador.signal,
     });
     if (respuesta.status === 201) {

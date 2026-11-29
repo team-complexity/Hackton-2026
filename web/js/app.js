@@ -1,10 +1,12 @@
-import { desfase, formato, restante } from "./cuenta.js";
+import { desfase, es_sin_vencimiento, formato, puede_reabrir_qr, restante } from "./cuenta.js";
+import { descargar_qr } from "./descarga.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
 import { cancelar_cobro, crear_cobro } from "./servidor.js";
 import { aplicar_tecla, cobrar_activo, evaluar_expresion } from "./teclado.js";
 import {
+  fijar_mensaje_descarga,
   fijar_mostrar_qr,
   mostrar_activar_sonido,
   mostrar_aviso_anterior,
@@ -31,6 +33,7 @@ const estado = {
   accion_en_curso: null,
   sonido_desbloqueado: false,
   qr_reabierto: false,
+  duracion_segundos: 600,
 };
 
 /** @type {number} */
@@ -86,8 +89,8 @@ const escuchas = new Escuchas({
     ultimo_pago = pago;
     estado.vista = "pago_recibido";
     estado.qr_reabierto = false;
-    const segundos = restante(cobro, diferencia_cuenta, Date.now() / 1000);
-    pintar_pagado(cobro, pago, segundos >= 1);
+    const ahora = Date.now() / 1000;
+    pintar_pagado(cobro, pago, puede_reabrir_qr(cobro, diferencia_cuenta, ahora));
   },
   anterior(pago, cobro) {
     mostrar_aviso_anterior(
@@ -147,6 +150,17 @@ function conectar() {
   for (const boton of raiz.querySelectorAll('[data-prueba^="tecla-"]')) {
     boton.addEventListener("click", al_tecla);
   }
+  for (const chip of raiz.querySelectorAll('[data-prueba^="duracion-"]')) {
+    chip.addEventListener("click", () => {
+      const nombre = chip.getAttribute("data-prueba") ?? "";
+      const valor = Number(nombre.slice("duracion-".length));
+      if (!Number.isInteger(valor)) {
+        return;
+      }
+      estado.duracion_segundos = valor;
+      mostrar_teclado(estado);
+    });
+  }
   const concepto = raiz.querySelector('[data-prueba="concepto"]');
   if (concepto instanceof HTMLInputElement) {
     concepto.addEventListener("input", () => {
@@ -171,6 +185,10 @@ function conectar() {
   const otra_vez = raiz.querySelector('[data-prueba="mostrar-qr"]');
   if (otra_vez) {
     otra_vez.addEventListener("click", al_mostrar_qr);
+  }
+  const descargar = raiz.querySelector('[data-prueba="descargar-qr"]');
+  if (descargar) {
+    descargar.addEventListener("click", al_descargar_qr);
   }
   const cancelar = raiz.querySelector('[data-prueba="cancelar"]');
   if (cancelar) {
@@ -204,12 +222,14 @@ function volver_al_teclado() {
   estado.monto = "";
   estado.expresion = "";
   estado.concepto = "";
+  estado.duracion_segundos = 600;
   estado.mensaje = "";
   estado.en_pantalla = null;
   estado.qr_reabierto = false;
   ultimo_pago = null;
   mensaje_cancelar = "";
   mostrar_reconectando(false);
+  fijar_mensaje_descarga("");
   mostrar_teclado(estado);
 }
 
@@ -297,7 +317,7 @@ async function pedir_cobro(monto) {
   estado.accion_en_curso = "creando";
   estado.vista = "generando";
   mostrar_generando(estado);
-  const resultado = await crear_cobro(monto, estado.concepto);
+  const resultado = await crear_cobro(monto, estado.concepto, estado.duracion_segundos);
   estado.accion_en_curso = null;
   if (resultado.cobro) {
     estado.en_pantalla = resultado.cobro.id;
@@ -313,6 +333,21 @@ async function pedir_cobro(monto) {
 }
 
 /**
+ * Guarda el PNG sin cerrar el QR ni la escucha (spec 004, RF-026, RF-027).
+ *
+ * @returns {void}
+ */
+function al_descargar_qr() {
+  const actual = cobro_actual;
+  if (!actual || estado.vista !== "qr") {
+    return;
+  }
+  const imagen = typeof actual.qr_imagen === "string" ? actual.qr_imagen : "";
+  const resultado = descargar_qr(imagen, actual);
+  fijar_mensaje_descarga(resultado.ok ? "" : resultado.mensaje);
+}
+
+/**
  * Vuelve a la vista QR del mismo cobro mientras siga vigente (spec 002, RF-069, RF-070).
  *
  * @returns {void}
@@ -322,8 +357,8 @@ function al_mostrar_qr() {
   if (!actual || !ultimo_pago || estado.vista !== "pago_recibido") {
     return;
   }
-  const segundos = restante(actual, diferencia_cuenta, Date.now() / 1000);
-  if (segundos < 1) {
+  const ahora = Date.now() / 1000;
+  if (!puede_reabrir_qr(actual, diferencia_cuenta, ahora)) {
     return;
   }
   estado.qr_reabierto = true;
@@ -352,12 +387,14 @@ function pintar_qr_actual() {
   if (!actual) {
     return;
   }
-  const segundos = restante(actual, diferencia_cuenta, Date.now() / 1000);
+  const segundos = es_sin_vencimiento(actual)
+    ? null
+    : restante(actual, diferencia_cuenta, Date.now() / 1000);
   mostrar_qr({
     qr_imagen: typeof actual.qr_imagen === "string" ? actual.qr_imagen : "",
     monto: actual.monto,
     concepto: typeof actual.concepto === "string" ? actual.concepto : "",
-    cuenta: formato(segundos),
+    cuenta: segundos == null ? "" : formato(segundos),
     pendiente: actual.estado === "pendiente",
     cancelando: estado.accion_en_curso === "cancelando",
     mensaje_cancelar,
@@ -383,20 +420,24 @@ function empezar_cuenta(cobro) {
   parar_cuenta();
   cobro_actual = cobro;
   diferencia_cuenta = desfase(cobro, Date.now() / 1000);
+  fijar_mensaje_descarga("");
   const pintar = () => {
     const actual = cobro_actual;
     if (!actual) {
       return;
     }
-    const segundos = restante(actual, diferencia_cuenta, Date.now() / 1000);
+    const ahora = Date.now() / 1000;
+    const segundos = restante(actual, diferencia_cuenta, ahora);
+    const finito = !es_sin_vencimiento(actual);
     // 0:00 es lo que se ve cuando queda menos de un segundo (RF-035, RF-071).
-    if (segundos < 1 && estado.qr_reabierto && ultimo_pago) {
+    // null < 1 es true en JS: un QR sin vencimiento no debe caer en estas ramas.
+    if (finito && segundos < 1 && estado.qr_reabierto && ultimo_pago) {
       estado.qr_reabierto = false;
       estado.vista = "pago_recibido";
       pintar_pagado(actual, ultimo_pago, false);
       return;
     }
-    if (segundos < 1 && !tiene_pagos(actual) && estado.vista === "qr") {
+    if (finito && segundos < 1 && !tiene_pagos(actual) && estado.vista === "qr") {
       parar_cuenta();
       estado.vista = "qr_vencido";
       mostrar_vencido(actual, true);
@@ -406,7 +447,7 @@ function empezar_cuenta(cobro) {
       pintar_qr_actual();
     }
     if (estado.vista === "pago_recibido") {
-      fijar_mostrar_qr(segundos >= 1);
+      fijar_mostrar_qr(puede_reabrir_qr(actual, diferencia_cuenta, ahora));
     }
   };
   pintar();
@@ -432,8 +473,8 @@ function mostrar_cobro_recuperado(cobro) {
     ultimo_pago = pago;
     estado.vista = "pago_recibido";
     empezar_cuenta(cobro);
-    const segundos = restante(cobro, diferencia_cuenta, Date.now() / 1000);
-    pintar_pagado(cobro, pago, segundos >= 1);
+    const ahora = Date.now() / 1000;
+    pintar_pagado(cobro, pago, puede_reabrir_qr(cobro, diferencia_cuenta, ahora));
     return;
   }
   if (cobro.estado === "vencido") {

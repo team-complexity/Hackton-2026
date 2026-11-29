@@ -431,7 +431,11 @@ def test_cobrar_envia_el_total_calculado_y_conserva_el_concepto(
     pagina.locator('[data-prueba="concepto"]').fill("Nota aparte")
     tocar(pagina, "cobrar")
     expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
-    assert _posts(servidor)[-1][2] == {"monto": 95, "concepto": "Nota aparte"}
+    assert _posts(servidor)[-1][2] == {
+        "monto": 95,
+        "concepto": "Nota aparte",
+        "duracion_segundos": 600,
+    }
 
 
 def test_un_doble_toque_a_cobrar_crea_un_solo_cobro(

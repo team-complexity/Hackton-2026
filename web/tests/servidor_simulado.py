@@ -23,6 +23,10 @@ _WEB = Path(__file__).resolve().parent.parent
 _ALFABETO = string.ascii_letters + string.digits
 _EXPIRACION = 600
 _GRACIA = 600
+_DURACION_MINIMA = 360
+_DURACION_MAXIMA = 86_400
+_VENTANA_SIN_VENCIMIENTO = 86_400
+_MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas"
 _PNG_1X1 = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8"
     "z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -64,6 +68,7 @@ class _Cobro:
     cancelado: bool = False
     codi_qr_id: str = ""
     qr: str = "qr-de-prueba"
+    duracion_segundos: int = _EXPIRACION
 
 
 @dataclass
@@ -81,13 +86,42 @@ def _evento(nombre: str, datos: dict[str, object]) -> str:
     return f"event: {nombre}\ndata: {json.dumps(datos, ensure_ascii=False)}\n\n"
 
 
+def _expira_en(cobro: _Cobro) -> int | None:
+    """Vencimiento del QR, o None si no vence (spec 004, RF-003, RF-008)."""
+    if cobro.duracion_segundos == 0:
+        return None
+    return cobro.creado_en + cobro.duracion_segundos
+
+
+def _fin_ventana(cobro: _Cobro) -> int:
+    """Fin de la escucha: vencimiento más gracia, o 24 h si no vence (spec 004, RF-005)."""
+    expira = _expira_en(cobro)
+    if expira is None:
+        return cobro.creado_en + _VENTANA_SIN_VENCIMIENTO
+    return expira + _GRACIA
+
+
+def _interpretar_duracion(valor: object, *, permitir_sin_vencimiento: bool) -> int | None:
+    """Duración válida, 600 si falta, o None si hay que rechazarla (spec 004, RF-001, RF-006)."""
+    if valor is None:
+        return _EXPIRACION
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        return None
+    if permitir_sin_vencimiento and valor == 0:
+        return 0
+    if valor < _DURACION_MINIMA or valor > _DURACION_MAXIMA:
+        return None
+    return valor
+
+
 def _estado(cobro: _Cobro, hora: int) -> str:
     """Pagos, luego cancelado, luego vencido, luego pendiente (spec 001, RF-017)."""
     if cobro.pagos:
         return "pagado"
     if cobro.cancelado:
         return "cancelado"
-    if hora >= cobro.creado_en + _EXPIRACION:
+    expira = _expira_en(cobro)
+    if expira is not None and hora >= expira:
         return "vencido"
     return "pendiente"
 
@@ -154,6 +188,7 @@ class ServidorSimulado:
         self._config_js: str | None = None
         self._rechazos: dict[str, int] = {}
         self._canales_mudos: set[str] = set()
+        self._permitir_sin_vencimiento = False
         self._suscriptores: dict[str, list[asyncio.Queue[_Mensaje]]] = {}
         self._candado = threading.Lock()
         self._bucle: asyncio.AbstractEventLoop | None = None
@@ -220,6 +255,7 @@ class ServidorSimulado:
             self._config_js = None
             self._rechazos.clear()
             self._canales_mudos.clear()
+            self._permitir_sin_vencimiento = False
             self._hora = int(time.time())
             self.retry_ms = 3000
         self._en_bucle(self._cerrar_todos)
@@ -242,7 +278,7 @@ class ServidorSimulado:
     ) -> dict[str, object]:
         """Arma un objeto cobro de la spec 001 más hora_servidor (spec 002, R-2).
 
-        No lo guarda. `expira_en` es `creado_en + 600` y `fin_ventana` suma otros 600.
+        No lo guarda. Sin duración, `expira_en` es `creado_en + 600` y `fin_ventana` suma otros 600.
         """
         datos: dict[str, object] = {
             "id": id,
@@ -263,6 +299,11 @@ class ServidorSimulado:
         """El próximo POST …/cancelar espera antes de responder (spec 002, T050)."""
         with self._candado:
             self._demora_cancelar = float(segundos)
+
+    def fijar_sin_vencimiento(self, activo: bool) -> None:
+        """Permite duración 0 en el próximo POST. `reiniciar` vuelve a Corte 1 (spec 004, QT-3)."""
+        with self._candado:
+            self._permitir_sin_vencimiento = bool(activo)
 
     def responder_crear(
         self,
@@ -391,8 +432,24 @@ class ServidorSimulado:
                 return JSONResponse({"detail": _DETALLE_CREAR[422]}, status_code=422)
             monto = datos["monto"] if "monto" in datos else None
             concepto = datos.get("concepto", "")
+            if "duracion_segundos" in datos:
+                bruto_duracion = datos.get("duracion_segundos")
+            else:
+                bruto_duracion = None
             with self._candado:
-                cobro = self._desde_dict({"monto": monto, "concepto": str(concepto)})
+                duracion = _interpretar_duracion(
+                    bruto_duracion,
+                    permitir_sin_vencimiento=self._permitir_sin_vencimiento,
+                )
+                if duracion is None:
+                    return JSONResponse({"detail": _MENSAJE_DURACION}, status_code=422)
+                cobro = self._desde_dict(
+                    {
+                        "monto": monto,
+                        "concepto": str(concepto),
+                        "duracion_segundos": duracion,
+                    }
+                )
                 self._guardados[cobro.id] = cobro
                 return JSONResponse(self._publico(cobro), status_code=201)
 
@@ -546,6 +603,14 @@ class ServidorSimulado:
         else:
             imagen = _PNG_1X1
         identificador = datos.get("id")
+        if "duracion_segundos" not in datos or datos["duracion_segundos"] is None:
+            duracion = _EXPIRACION
+        else:
+            interpretada = _interpretar_duracion(
+                datos["duracion_segundos"],
+                permitir_sin_vencimiento=True,
+            )
+            duracion = _EXPIRACION if interpretada is None else interpretada
         return _Cobro(
             id=str(identificador) if identificador else self._nuevo_id(),
             monto=datos.get("monto", 25.5),
@@ -556,6 +621,7 @@ class ServidorSimulado:
             cancelado=datos.get("estado") == "cancelado",
             codi_qr_id=str(datos.get("codi_qr_id") or _codigo(10)),
             qr=str(datos.get("qr") or "qr-de-prueba"),
+            duracion_segundos=duracion,
         )
 
     def _publico(self, cobro: _Cobro, hora: int | None = None) -> dict[str, object]:
@@ -573,8 +639,9 @@ class ServidorSimulado:
             "qr": cobro.qr,
             "qr_imagen": cobro.qr_imagen,
             "creado_en": cobro.creado_en,
-            "expira_en": cobro.creado_en + _EXPIRACION,
-            "fin_ventana": cobro.creado_en + _EXPIRACION + _GRACIA,
+            "duracion_segundos": cobro.duracion_segundos,
+            "expira_en": _expira_en(cobro),
+            "fin_ventana": _fin_ventana(cobro),
             "numero_de_pagos": len(cobro.pagos),
             "total_recibido": total,
             "pagado_en": None if not cobro.pagos else cobro.pagos[-1]["pagado_en"],

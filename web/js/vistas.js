@@ -64,7 +64,28 @@ function crear_teclado() {
   teclas.append(crear_tecla("tecla-punto", "."));
   teclas.append(crear_tecla("tecla-0", "0"));
   teclas.append(crear_tecla("tecla-limpiar", "C", "Limpiar todo", "tecla-limpiar"));
-  vista.append(teclas);
+
+  const selector = document.createElement("div");
+  selector.setAttribute("data-prueba", "selector-duracion");
+  selector.className = "selector-duracion";
+  selector.setAttribute("role", "radiogroup");
+  selector.setAttribute("aria-label", "Duración del QR");
+  for (const [segundos, texto] of [
+    [360, "6 min"],
+    [600, "10 min"],
+    [1800, "30 min"],
+    [3600, "1 h"],
+    [86400, "24 h"],
+  ]) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.setAttribute("data-prueba", `duracion-${segundos}`);
+    chip.setAttribute("role", "radio");
+    chip.setAttribute("aria-checked", segundos === 600 ? "true" : "false");
+    chip.textContent = texto;
+    selector.append(chip);
+  }
+  vista.append(teclas, selector);
 
   const concepto = document.createElement("input");
   concepto.type = "text";
@@ -155,6 +176,16 @@ function crear_qr() {
   const cuenta = document.createElement("p");
   cuenta.setAttribute("data-prueba", "cuenta");
 
+  const descargar = document.createElement("button");
+  descargar.type = "button";
+  descargar.setAttribute("data-prueba", "descargar-qr");
+  descargar.setAttribute("aria-label", "Descargar imagen del QR");
+  descargar.textContent = "Descargar QR";
+
+  const mensaje_descarga = document.createElement("p");
+  mensaje_descarga.setAttribute("data-prueba", "mensaje-descarga");
+  mensaje_descarga.hidden = true;
+
   const cancelar = document.createElement("button");
   cancelar.type = "button";
   cancelar.setAttribute("data-prueba", "cancelar");
@@ -171,6 +202,8 @@ function crear_qr() {
     concepto,
     indicacion,
     cuenta,
+    descargar,
+    mensaje_descarga,
     cancelar,
     mensaje,
     crear_nuevo_cobro(),
@@ -360,6 +393,12 @@ export function mostrar_teclado(estado) {
   if (mensaje) {
     mensaje.textContent = estado.mensaje ?? "";
   }
+  const duracion = estado.duracion_segundos ?? 600;
+  for (const chip of document.querySelectorAll('[data-prueba^="duracion-"]')) {
+    const nombre = chip.getAttribute("data-prueba") ?? "";
+    const valor = Number(nombre.slice("duracion-".length));
+    chip.setAttribute("aria-checked", valor === duracion ? "true" : "false");
+  }
   mostrar_solo("vista-teclado");
 }
 
@@ -380,7 +419,7 @@ export function mostrar_generando(_estado) {
 
 /**
  * Pinta la vista QR. La imagen solo usa el prefijo data de un PNG
- * (spec 002, RF-015, RF-016, RF-017, RF-018, RF-077).
+ * (spec 002, RF-015, RF-016, RF-017, RF-018, RF-077; spec 004, RF-025).
  *
  * @param {{
  *   qr_imagen?: string,
@@ -402,6 +441,12 @@ export function mostrar_qr(datos) {
       imagen.setAttribute("src", src);
     }
   }
+  const descargar = document.querySelector('[data-prueba="descargar-qr"]');
+  if (descargar instanceof HTMLButtonElement) {
+    const hay_imagen = typeof datos.qr_imagen === "string" && datos.qr_imagen !== "";
+    descargar.hidden = !hay_imagen;
+  }
+  // La cuenta repinta el QR cada instante. El aviso de descarga se deja como está (RF-027).
   const monto = document.querySelector('[data-prueba="qr-monto"]');
   if (monto) {
     monto.textContent = texto_monto(datos.monto);
@@ -486,6 +531,23 @@ export function mostrar_pagado(datos) {
     otra_vez.hidden = !datos.vigente;
   }
   mostrar_solo("vista-pagado");
+}
+
+/**
+ * Muestra el aviso si la descarga falló, o lo quita si el texto va vacío
+ * (spec 004, RF-027).
+ *
+ * @param {string} texto
+ * @returns {void}
+ */
+export function fijar_mensaje_descarga(texto) {
+  const aviso = document.querySelector('[data-prueba="mensaje-descarga"]');
+  if (!(aviso instanceof HTMLElement)) {
+    return;
+  }
+  const mensaje = typeof texto === "string" ? texto : "";
+  aviso.textContent = mensaje;
+  aviso.hidden = mensaje === "";
 }
 
 /**

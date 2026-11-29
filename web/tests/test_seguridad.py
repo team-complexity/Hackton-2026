@@ -1,9 +1,11 @@
-"""Arranque de la web: la marca y la política de seguridad (spec 002, RF-060, RF-077)."""
+"""Arranque de la web: la marca, la política de seguridad y el nombre del PNG (spec 002 y 004)."""
 
 import http.client
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
+import pytest
 from conftest import abrir, reloj, tocar
 from playwright.sync_api import ConsoleMessage, Page, expect
 from servidor_simulado import ServidorSimulado
@@ -255,3 +257,148 @@ def test_la_expresion_y_el_monto_se_pintan_como_texto_sin_ejecutar_html(
     assert resultado["evals"] == 0
     assert resultado["violaciones"] == []
     assert resultado["evalua"] is False
+
+
+@pytest.mark.only_browser("chromium")
+def test_topes_anteriores_malformados_descartan_el_recuerdo(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Un tope inválido tira el recuerdo entero; uno válido se conserva (spec 004, RF-044)."""
+    abrir(pagina, servidor)
+    resultado = pagina.evaluate(
+        """async () => {
+          const { guardar, leer } = await import("/js/memoria.js");
+          const id_pantalla = "Xk3vQ9aZ1bNc";
+          const id_anterior = "Ab12Cd34Ef56";
+          const base = {
+            en_pantalla: id_pantalla,
+            anteriores: [id_anterior],
+          };
+          const poner = (topes) => {
+            localStorage.setItem(
+              "pago_facil_escucha",
+              JSON.stringify({ ...base, topes_anteriores: topes }),
+            );
+            return leer();
+          };
+          guardar(id_pantalla, [id_anterior], {});
+          const vacio = JSON.parse(localStorage.getItem("pago_facil_escucha"));
+          guardar(id_pantalla, [id_anterior], { [id_anterior]: 1794701200 });
+          const guardado = leer();
+          const reservadas = ["__proto__", "constructor", "prototype"].map((clave) => {
+            const texto =
+              '{"en_pantalla":"Xk3vQ9aZ1bNc","anteriores":["Ab12Cd34Ef56"],' +
+              '"topes_anteriores":{"' + clave + '":1794701200}}';
+            localStorage.setItem("pago_facil_escucha", texto);
+            return leer();
+          });
+          localStorage.setItem(
+            "pago_facil_escucha",
+            JSON.stringify({ ...base, topes_anteriores: { [id_anterior]: 10 }, sobra: 1 }),
+          );
+          const extra = leer();
+          const original = JSON.parse;
+          JSON.parse = (texto) => {
+            const datos = original(texto);
+            if (datos && datos.topes_anteriores && datos.topes_anteriores.forzar_proto) {
+              const topes = Object.create({ inyectado: true });
+              topes[id_anterior] = 1794701200;
+              datos.topes_anteriores = topes;
+            }
+            return datos;
+          };
+          const proto = poner({ forzar_proto: 1, [id_anterior]: 1794701200 });
+          JSON.parse = original;
+          return {
+            vacio_sin_clave: !("topes_anteriores" in vacio),
+            guardado,
+            extra,
+            reservadas,
+            proto,
+            ajeno: poner({ NoEstaEnAnteriores12: 1794701200 }),
+            cero: poner({ [id_anterior]: 0 }),
+            negativo: poner({ [id_anterior]: -5 }),
+            decimal: poner({ [id_anterior]: 1.5 }),
+            booleano: poner({ [id_anterior]: true }),
+            texto: poner({ [id_anterior]: "1794701200" }),
+            id_raro: poner({ "id con espacio": 1794701200 }),
+          };
+        }"""
+    )
+    assert resultado["vacio_sin_clave"] is True
+    assert resultado["guardado"] == {
+        "en_pantalla": "Xk3vQ9aZ1bNc",
+        "anteriores": ["Ab12Cd34Ef56"],
+        "topes_anteriores": {"Ab12Cd34Ef56": 1794701200},
+    }
+    assert resultado["extra"] is None
+    assert resultado["reservadas"] == [None, None, None]
+    assert resultado["proto"] is None
+    assert resultado["ajeno"] is None
+    assert resultado["cero"] is None
+    assert resultado["negativo"] is None
+    assert resultado["decimal"] is None
+    assert resultado["booleano"] is None
+    assert resultado["texto"] is None
+    assert resultado["id_raro"] is None
+
+
+_PATRON_NOMBRE = re.compile(r"[a-z0-9-]+\.png\Z")
+
+
+@pytest.mark.only_browser("chromium")
+def test_nombre_archivo_qr_deja_fuera_rutas_scripts_acentos_y_simbolos(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Rutas, HTML, acentos y símbolos no llegan al nombre del PNG (spec 004, RF-026, RF-043)."""
+    abrir(pagina, servidor)
+    conceptos = [
+        "../etc/passwd",
+        "..\\..\\windows",
+        "<script>alert(1)</script>",
+        "José Niño",
+        "¡¿Café!!",
+    ]
+    nombres = pagina.evaluate(
+        """async (conceptos) => {
+          const { nombre_archivo_qr } = await import("/js/descarga.js");
+          return conceptos.map((concepto) => nombre_archivo_qr({ monto: 10, concepto }));
+        }""",
+        conceptos,
+    )
+    assert nombres == [
+        "pago-facil-10-00-etc-passwd.png",
+        "pago-facil-10-00-windows.png",
+        "pago-facil-10-00-script-alert-1-script.png",
+        "pago-facil-10-00-jose-nino.png",
+        "pago-facil-10-00-cafe.png",
+    ]
+    for nombre in nombres:
+        assert _PATRON_NOMBRE.fullmatch(nombre)
+        assert ".." not in nombre
+        assert "/" not in nombre
+        assert "\\" not in nombre
+
+
+def test_descargar_el_qr_no_dispara_violaciones_de_la_politica(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Guardar el PNG no dispara securitypolicyviolation (spec 004, RF-026, RF-043)."""
+    pagina.add_init_script(
+        """
+        window.__violaciones = [];
+        document.addEventListener("securitypolicyviolation", (evento) => {
+          window.__violaciones.push(evento.violatedDirective || "");
+        });
+        """
+    )
+    abrir(pagina, servidor)
+    pagina.evaluate("""async () => { await import("/js/descarga.js"); }""")
+    _teclear(pagina, "25.50")
+    pagina.locator('[data-prueba="concepto"]').fill("Tacos")
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    pagina.evaluate("() => { window.__violaciones = []; }")
+    with pagina.expect_download():
+        pagina.locator('[data-prueba="descargar-qr"]').click()
+    assert pagina.evaluate("() => window.__violaciones") == []
