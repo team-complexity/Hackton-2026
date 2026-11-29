@@ -322,3 +322,54 @@ feat(004): soporte de cobros sin vencimiento en el servidor y almacén (F6)
 ```
 
 El pull request de este corte lleva `Closes #120`. La migración `0004` ya quedó unida en el PR `#152` (`Closes #119`).
+
+## F7 Opción Sin vencimiento en la web
+
+Fecha: 2026-11-29. Hecha por Grok en `feature/121-sin-vencimiento-web` (Corte 2 del issue `#121`, T033–T036).
+
+El teclado muestra **Sin vencimiento** (`duracion-0`) junto a 6 min, 10 min, 30 min, 1 h y 24 h. 10 min sigue elegido al abrir, al pulsar Nuevo cobro, al cancelar y al recargar en Teclado. Cobrar y Monto libre envían `duracion_segundos: 0`. En el QR la cuenta dice "Sin vencimiento" y Descargar QR sigue a la vista. Pasados más de 10 minutos la pantalla no pasa a QR vencido.
+
+Al cumplirse las 24 horas —por el evento `fin` o porque el reloj de la página cruza la ventana con el canal cortado— el QR permanece, también si antes se pulsó Mostrar QR otra vez. Aparece el aviso "Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla." como texto, sin HTML dentro. Se oculta Cancelar cobro. Siguen el QR, la etiqueta "Sin vencimiento", Descargar QR y Nuevo cobro. En Pago recibido, dentro de las 24 h se puede mostrar el QR otra vez; al cumplirlas ese botón se oculta y Nuevo cobro permanece. Un 422 o un 502 al crear deja Sin vencimiento elegido. Cancelar un QR pendiente, o pulsar Nuevo cobro, vuelve el selector a 10 min y acota la escucha de ese cobro como anterior a 20 minutos. Recargar dentro de las 24 h recupera el QR con la misma etiqueta. En 320 × 640 px las seis opciones y el aviso caben sin desplazamiento horizontal.
+
+`servidor_simulado.py` acepta duración 0 por defecto: `expira_en` queda vacío, `fin_ventana` es `creado_en + 86400` y el estado sigue `pendiente` a los 10 minutos, a las 24 h y a las 48 h. Un valor inválido responde 422 con "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento". `fijar_sin_vencimiento(False)` conserva el mensaje corto del Corte 1. `reiniciar()` vuelve a dejar la duración 0 encendida.
+
+### Línea base y pruebas primero
+
+Con el simulado ya en Corte 2, y antes de cambiar la pantalla, la suite web seguía igual que al cerrar F6: `312 passed, 38 skipped, 1 warning` en 3 min 50 s.
+
+Después se actualizó el aserto del selector y se agregaron las 7 pruebas de T034, sin la opción en la página. `web/tests/test_duracion_y_descarga.py` dio `16 failed, 22 passed, 2 skipped, 1 warning` en 6 min 56 s.
+
+- El grupo de duración seguía con cinco radios: 6 min, 10 min (elegido), 30 min, 1 h y 24 h. No existía `[data-prueba="duracion-0"]`.
+- La prueba del selector falló al pedirlo visible. Las que lo pulsan esperaron 30 s y agotaron el tiempo.
+
+### Cierre
+
+```bash
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+uv run --directory backend pytest ../web -q
+```
+
+`All checks passed!` y `13 files already formatted`.
+
+`326 passed, 38 skipped, 1 warning` en 3 min 54 s. Chromium y WebKit. Respecto de F6 (`312 passed, 38 skipped`) entraron 14 resultados: las 7 pruebas nuevas, cada una en los dos navegadores. El aviso de pytest sobre fixtures de clase ya estaba.
+
+El backend no cambió en este corte.
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+uv run --directory backend pytest -q
+```
+
+`All checks passed!` y `39 files already formatted`.
+
+`227 passed, 35 skipped, 1 warning` en 3.43 s. Mismos conteos que F6. El aviso es el de Starlette sobre `TestClient` y httpx.
+
+### Commit sugerido
+
+```text
+feat(004): opción Sin vencimiento y aviso de fin de escucha de 24 h en la web (F7)
+```
+
+El pull request de este corte lleva `Closes #121`. `docs/qa/` sigue sin existir: la guía de pantalla la arma Miguel (`#87`) en el cierre FN. En «Qué quedó pendiente» de la plantilla del pull request hay que anotar ese estado.

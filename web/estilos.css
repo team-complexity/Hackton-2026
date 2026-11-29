@@ -129,11 +129,22 @@ body:has([data-prueba="vista-pagado"]:not([hidden])) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+  width: 100%;
+  max-width: 100%;
   min-height: 44px;
 }
 
 .selector-duracion button {
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-prueba="aviso-fin-escucha"] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .teclas button,

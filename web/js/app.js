@@ -1,4 +1,11 @@
-import { desfase, es_sin_vencimiento, formato, puede_reabrir_qr, restante } from "./cuenta.js";
+import {
+  desfase,
+  es_sin_vencimiento,
+  formato,
+  puede_reabrir_qr,
+  restante,
+  restante_ventana,
+} from "./cuenta.js";
 import { descargar_qr } from "./descarga.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
@@ -22,6 +29,8 @@ import {
 } from "./vistas.js";
 
 const servidor = window.PAGO_FACIL.servidor;
+const AVISO_FIN_ESCUCHA =
+  "Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla.";
 
 const estado = {
   vista: "teclado",
@@ -38,6 +47,9 @@ const estado = {
 
 /** @type {number} */
 let cuenta_id = 0;
+
+/** La escucha de 24 h de un QR sin vencimiento ya se cerró en esta pantalla. */
+let escucha_sin_vencimiento_terminada = false;
 
 /** @type {object | null} */
 let cobro_actual = null;
@@ -122,6 +134,8 @@ const escuchas = new Escuchas({
   fin() {
     if (estado.vista === "recuperando") {
       volver_al_teclado();
+    } else if (cobro_actual && es_sin_vencimiento(cobro_actual)) {
+      terminar_escucha_sin_vencimiento();
     } else {
       ocultar_espera();
     }
@@ -228,6 +242,7 @@ function volver_al_teclado() {
   estado.qr_reabierto = false;
   ultimo_pago = null;
   mensaje_cancelar = "";
+  escucha_sin_vencimiento_terminada = false;
   mostrar_reconectando(false);
   fijar_mensaje_descarga("");
   mostrar_teclado(estado);
@@ -240,6 +255,9 @@ function volver_al_teclado() {
  * @returns {Promise<void>}
  */
 async function al_cancelar() {
+  if (escucha_sin_vencimiento_terminada) {
+    return;
+  }
   if (estado.accion_en_curso || estado.vista !== "qr" || !cobro_actual) {
     return;
   }
@@ -387,18 +405,49 @@ function pintar_qr_actual() {
   if (!actual) {
     return;
   }
-  const segundos = es_sin_vencimiento(actual)
-    ? null
-    : restante(actual, diferencia_cuenta, Date.now() / 1000);
+  const sin_vencimiento = es_sin_vencimiento(actual);
+  const terminada = sin_vencimiento && escucha_sin_vencimiento_terminada;
+  let cuenta = "";
+  if (sin_vencimiento) {
+    cuenta = "Sin vencimiento";
+  } else {
+    const segundos = restante(actual, diferencia_cuenta, Date.now() / 1000);
+    cuenta = segundos == null ? "" : formato(segundos);
+  }
   mostrar_qr({
     qr_imagen: typeof actual.qr_imagen === "string" ? actual.qr_imagen : "",
     monto: actual.monto,
     concepto: typeof actual.concepto === "string" ? actual.concepto : "",
-    cuenta: segundos == null ? "" : formato(segundos),
-    pendiente: actual.estado === "pendiente",
+    cuenta,
+    pendiente: terminada ? false : actual.estado === "pendiente",
+    aviso_fin_escucha: terminada ? AVISO_FIN_ESCUCHA : "",
     cancelando: estado.accion_en_curso === "cancelando",
     mensaje_cancelar,
   });
+}
+
+/**
+ * Cierra una sola vez la escucha de 24 h de un QR sin vencimiento
+ * (spec 004, RF-022, RF-023).
+ *
+ * La bandera se marca antes de cerrar el canal: ese cierre vuelve a llamar a fin.
+ *
+ * @returns {void}
+ */
+function terminar_escucha_sin_vencimiento() {
+  if (escucha_sin_vencimiento_terminada) {
+    return;
+  }
+  escucha_sin_vencimiento_terminada = true;
+  parar_cuenta();
+  escuchas.cerrar_en_pantalla();
+  if (estado.vista === "qr") {
+    pintar_qr_actual();
+    return;
+  }
+  if (estado.vista === "pago_recibido") {
+    fijar_mostrar_qr(false);
+  }
 }
 
 /**
@@ -418,6 +467,7 @@ function tiene_pagos(cobro) {
  */
 function empezar_cuenta(cobro) {
   parar_cuenta();
+  escucha_sin_vencimiento_terminada = false;
   cobro_actual = cobro;
   diferencia_cuenta = desfase(cobro, Date.now() / 1000);
   fijar_mensaje_descarga("");
@@ -427,17 +477,29 @@ function empezar_cuenta(cobro) {
       return;
     }
     const ahora = Date.now() / 1000;
+    if (es_sin_vencimiento(actual)) {
+      // null < 1 es true en JS: la ventana decide, no expira_en (spec 004, QT-2, QP-4).
+      if (restante_ventana(actual, diferencia_cuenta, ahora) < 1) {
+        terminar_escucha_sin_vencimiento();
+        return;
+      }
+      if (estado.vista === "qr") {
+        pintar_qr_actual();
+      }
+      if (estado.vista === "pago_recibido") {
+        fijar_mostrar_qr(puede_reabrir_qr(actual, diferencia_cuenta, ahora));
+      }
+      return;
+    }
     const segundos = restante(actual, diferencia_cuenta, ahora);
-    const finito = !es_sin_vencimiento(actual);
     // 0:00 es lo que se ve cuando queda menos de un segundo (RF-035, RF-071).
-    // null < 1 es true en JS: un QR sin vencimiento no debe caer en estas ramas.
-    if (finito && segundos < 1 && estado.qr_reabierto && ultimo_pago) {
+    if (segundos < 1 && estado.qr_reabierto && ultimo_pago) {
       estado.qr_reabierto = false;
       estado.vista = "pago_recibido";
       pintar_pagado(actual, ultimo_pago, false);
       return;
     }
-    if (finito && segundos < 1 && !tiene_pagos(actual) && estado.vista === "qr") {
+    if (segundos < 1 && !tiene_pagos(actual) && estado.vista === "qr") {
       parar_cuenta();
       estado.vista = "qr_vencido";
       mostrar_vencido(actual, true);

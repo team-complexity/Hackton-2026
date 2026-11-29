@@ -76,6 +76,7 @@ function crear_teclado() {
     [1800, "30 min"],
     [3600, "1 h"],
     [86400, "24 h"],
+    [0, "Sin vencimiento"],
   ]) {
     const chip = document.createElement("button");
     chip.type = "button";
@@ -176,6 +177,10 @@ function crear_qr() {
   const cuenta = document.createElement("p");
   cuenta.setAttribute("data-prueba", "cuenta");
 
+  const aviso = document.createElement("p");
+  aviso.setAttribute("data-prueba", "aviso-fin-escucha");
+  aviso.hidden = true;
+
   const descargar = document.createElement("button");
   descargar.type = "button";
   descargar.setAttribute("data-prueba", "descargar-qr");
@@ -202,6 +207,7 @@ function crear_qr() {
     concepto,
     indicacion,
     cuenta,
+    aviso,
     descargar,
     mensaje_descarga,
     cancelar,
@@ -419,7 +425,7 @@ export function mostrar_generando(_estado) {
 
 /**
  * Pinta la vista QR. La imagen solo usa el prefijo data de un PNG
- * (spec 002, RF-015, RF-016, RF-017, RF-018, RF-077; spec 004, RF-025).
+ * (spec 002, RF-015, RF-016, RF-017, RF-018, RF-077; spec 004, RF-023, RF-025).
  *
  * @param {{
  *   qr_imagen?: string,
@@ -427,6 +433,7 @@ export function mostrar_generando(_estado) {
  *   concepto?: string,
  *   cuenta?: string,
  *   pendiente?: boolean,
+ *   aviso_fin_escucha?: string,
  *   cancelando?: boolean,
  *   mensaje_cancelar?: string,
  * }} datos
@@ -463,9 +470,16 @@ export function mostrar_qr(datos) {
   if (cuenta) {
     cuenta.textContent = datos.cuenta ?? "";
   }
+  const texto_aviso =
+    typeof datos.aviso_fin_escucha === "string" ? datos.aviso_fin_escucha : "";
+  const aviso = document.querySelector('[data-prueba="aviso-fin-escucha"]');
+  if (aviso) {
+    aviso.textContent = texto_aviso;
+    aviso.hidden = texto_aviso === "";
+  }
   const cancelar = document.querySelector('[data-prueba="cancelar"]');
   if (cancelar instanceof HTMLButtonElement) {
-    cancelar.hidden = !datos.pendiente;
+    cancelar.hidden = !datos.pendiente || texto_aviso !== "";
     cancelar.textContent = datos.cancelando ? "Cancelando…" : "Cancelar cobro";
   }
   const mensaje = document.querySelector('[data-prueba="mensaje-cancelar"]');

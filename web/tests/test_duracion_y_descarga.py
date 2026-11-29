@@ -16,6 +16,18 @@ _HORA = 1_700_000_000
 _MENSAJE_RECHAZO = "Revisa el monto e intenta de nuevo."
 _MENSAJE_502 = "No se pudo crear el cobro con pey. Intenta de nuevo."
 _MENSAJE_SIN_QR = "No se pudo mostrar el QR. Intenta de nuevo."
+_ETIQUETA_SIN_VENCIMIENTO = "Sin vencimiento"
+_AVISO_FIN_ESCUCHA = (
+    "Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla."
+)
+_OPCIONES_DURACION = (
+    (360, "6 min"),
+    (600, "10 min"),
+    (1800, "30 min"),
+    (3600, "1 h"),
+    (86400, "24 h"),
+    (0, _ETIQUETA_SIN_VENCIMIENTO),
+)
 
 
 def _posts(servidor: ServidorSimulado) -> list[tuple[str, str, object]]:
@@ -74,25 +86,19 @@ def _crear_en_servidor(servidor: ServidorSimulado, duracion: int) -> str:
 def test_selector_de_duracion_muestra_atajos_c1_con_diez_minutos_por_defecto(
     pagina: Page, servidor: ServidorSimulado
 ) -> None:
-    """El selector de Corte 1 ofrece 5 atajos y 10 min viene elegido (spec 004, RF-013, RF-015)."""
+    """En Corte 2 hay 6 opciones y 10 min viene elegido (spec 004, RF-013, RF-014, RF-015)."""
     abrir(pagina, servidor)
     selector = pagina.locator('[data-prueba="selector-duracion"]')
     expect(selector).to_be_visible(timeout=3_000)
     expect(selector).to_have_attribute("role", "radiogroup")
     expect(selector).to_have_attribute("aria-label", "Duración del QR")
-    for segundos, texto in (
-        (360, "6 min"),
-        (600, "10 min"),
-        (1800, "30 min"),
-        (3600, "1 h"),
-        (86400, "24 h"),
-    ):
+    for segundos, texto in _OPCIONES_DURACION:
         chip = _chip(pagina, segundos)
         expect(chip).to_be_visible()
         expect(chip).to_have_attribute("role", "radio")
         expect(chip).to_have_text(texto)
     expect(_chip(pagina, 600)).to_have_attribute("aria-checked", "true")
-    expect(pagina.locator('[data-prueba="duracion-0"]')).to_have_count(0)
+    expect(_chip(pagina, 0)).to_have_attribute("aria-checked", "false")
 
 
 def test_crear_cobro_y_monto_libre_envian_duracion_elegida(
@@ -367,11 +373,77 @@ def _esperar_abierto(pagina: Page, id_cobro: str) -> None:
     )
 
 
+def _esperar_cerrado(pagina: Page, id_cobro: str) -> None:
+    pagina.wait_for_function(
+        """(id) => {
+          const del_cobro = window.__canales.filter((canal) => canal.url.includes(id));
+          return del_cobro.length > 0 && del_cobro.every((canal) => canal.readyState === 2);
+        }""",
+        arg=id_cobro,
+        timeout=5_000,
+    )
+
+
 def _canal_abierto(pagina: Page, id_cobro: str) -> None:
     abiertos = [
         canal for canal in canales(pagina) if id_cobro in canal["url"] and canal["estado"] == "OPEN"
     ]
     assert abiertos
+
+
+def _saltar_reloj(pagina: Page, segundos: int) -> None:
+    """Adelanta la hora de pared y corre un tick de la cuenta (spec 004, QP-4)."""
+    # fast_forward corre el tick antes de mover Date.now; primero se fija la hora.
+    ahora = float(pagina.evaluate("() => Date.now() / 1000"))
+    pagina.clock.set_system_time(ahora + segundos)
+    pagina.clock.fast_forward(300)
+
+
+def _cumplir_ventana_de_escucha(pagina: Page) -> None:
+    """Cruza las 24 h en el reloj de la página (spec 004, QP-4)."""
+    _saltar_reloj(pagina, 86_401)
+
+
+def _cortar_escucha(servidor: ServidorSimulado, id_cobro: str) -> None:
+    servidor.dejar_canal_mudo(id_cobro)
+    servidor.cortar_canal(id_cobro)
+
+
+def _comprobar_qr_vigente_sin_escucha(pagina: Page, id_cobro: str) -> None:
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_hidden()
+    expect(pagina.locator('[data-prueba="vista-vencido"]')).to_be_hidden()
+    aviso = pagina.locator('[data-prueba="aviso-fin-escucha"]')
+    expect(aviso).to_be_visible()
+    expect(aviso).to_have_text(_AVISO_FIN_ESCUCHA)
+    assert aviso.evaluate("nodo => nodo.childElementCount") == 0
+    expect(pagina.locator('[data-prueba="cancelar"]')).to_be_hidden()
+    expect(pagina.locator('[data-prueba="qr"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="cuenta"]')).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+    expect(pagina.locator('[data-prueba="descargar-qr"]')).to_be_visible()
+    visible = pagina.locator('[data-prueba="nuevo-cobro"]').locator("visible=true")
+    expect(visible).to_be_visible()
+    _esperar_cerrado(pagina, id_cobro)
+
+
+def _reabrir_qr(pagina: Page, servidor: ServidorSimulado, id_cobro: str) -> None:
+    servidor.agregar_pago(id_cobro, 1)
+    expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
+    pagina.locator('[data-prueba="mostrar-qr"]').click()
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="cuenta"]')).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+
+
+def _preparar_sin_vencimiento(pagina: Page, servidor: ServidorSimulado, *, reabrir: bool) -> str:
+    if not pagina.locator('[data-prueba="vista-teclado"]').is_visible():
+        _nuevo(pagina)
+    _elegir(pagina, 0)
+    _cobrar_un_peso(pagina)
+    id_cobro = _ultimo_id(servidor)
+    _esperar_abierto(pagina, id_cobro)
+    if reabrir:
+        _reabrir_qr(pagina, servidor, id_cobro)
+    return id_cobro
 
 
 def _cabe_en_ancho(pagina: Page) -> None:
@@ -558,3 +630,207 @@ def test_error_al_descargar_qr_muestra_mensaje_sin_ocultar_qr(
     _canal_abierto(pagina, id_malo)
     servidor.agregar_pago(id_malo, 10)
     expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
+
+
+def test_selector_incluye_sin_vencimiento_y_crea_cobro_con_etiqueta_sin_vencimiento(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Sin vencimiento se envía como 0 y no vence a 10 min (spec 004, RF-014, RF-016, RF-021)."""
+    servidor.fijar_hora(_HORA)
+    reloj(pagina, _HORA)
+    abrir(pagina, servidor)
+    opcion = _chip(pagina, 0)
+    expect(opcion).to_be_visible()
+    expect(opcion).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+    _elegir(pagina, 0)
+    pagina.locator('[data-prueba="concepto"]').fill("Tacos")
+    _cobrar_un_peso(pagina)
+    assert _posts(servidor)[-1][2] == {
+        "monto": 1,
+        "concepto": "Tacos",
+        "duracion_segundos": 0,
+    }
+    id_cobro = _ultimo_id(servidor)
+    cobro = servidor.cobros[id_cobro]
+    assert cobro["expira_en"] is None
+    assert cobro["fin_ventana"] == int(cobro["creado_en"]) + 86_400
+    assert cobro["estado"] == "pendiente"
+    expect(pagina.locator('[data-prueba="cuenta"]')).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+    expect(pagina.locator('[data-prueba="descargar-qr"]')).to_be_visible()
+    _saltar_reloj(pagina, 11 * 60)
+    expect(pagina.locator('[data-prueba="vista-vencido"]')).to_be_hidden()
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="cuenta"]')).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+    servidor.fijar_hora(_HORA + 11 * 60)
+    assert servidor.cobros[id_cobro]["estado"] == "pendiente"
+
+    _nuevo(pagina)
+    _elegir(pagina, 0)
+    pagina.locator('[data-prueba="concepto"]').fill("Propina")
+    tocar(pagina, "monto-libre")
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    assert _posts(servidor)[-1][2] == {
+        "monto": None,
+        "concepto": "Propina",
+        "duracion_segundos": 0,
+    }
+    expect(pagina.locator('[data-prueba="cuenta"]')).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+    expect(pagina.locator('[data-prueba="descargar-qr"]')).to_be_visible()
+    _saltar_reloj(pagina, 11 * 60)
+    expect(pagina.locator('[data-prueba="vista-vencido"]')).to_be_hidden()
+    expect(pagina.locator('[data-prueba="cuenta"]')).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+
+
+def test_sin_vencimiento_al_terminar_24_horas_en_vista_qr_oculta_cancelar_y_muestra_aviso(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """A las 24 h el QR sigue, sin Cancelar y con el aviso (spec 004, RF-023, QP-4)."""
+    servidor.fijar_hora(_HORA)
+    reloj(pagina, _HORA)
+    abrir(pagina, servidor)
+
+    id_cobro = _preparar_sin_vencimiento(pagina, servidor, reabrir=False)
+    aviso = pagina.locator('[data-prueba="aviso-fin-escucha"]')
+    expect(aviso).to_have_count(1)
+    expect(aviso).to_be_hidden()
+    servidor.emitir(id_cobro, "fin", dict(servidor.cobros[id_cobro]))
+    _comprobar_qr_vigente_sin_escucha(pagina, id_cobro)
+
+    id_cobro = _preparar_sin_vencimiento(pagina, servidor, reabrir=True)
+    servidor.emitir(id_cobro, "fin", dict(servidor.cobros[id_cobro]))
+    _comprobar_qr_vigente_sin_escucha(pagina, id_cobro)
+
+    id_cobro = _preparar_sin_vencimiento(pagina, servidor, reabrir=False)
+    _cortar_escucha(servidor, id_cobro)
+    _cumplir_ventana_de_escucha(pagina)
+    _comprobar_qr_vigente_sin_escucha(pagina, id_cobro)
+
+    id_cobro = _preparar_sin_vencimiento(pagina, servidor, reabrir=True)
+    _cortar_escucha(servidor, id_cobro)
+    _cumplir_ventana_de_escucha(pagina)
+    _comprobar_qr_vigente_sin_escucha(pagina, id_cobro)
+
+
+def test_sin_vencimiento_en_pago_recibido_oculta_mostrar_qr_al_cumplir_24_horas(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Dentro de 24 h se reabre el QR; al cumplirlas, ya no (spec 004, RF-022)."""
+    servidor.fijar_hora(_HORA)
+    reloj(pagina, _HORA)
+    abrir(pagina, servidor)
+
+    def cobrar_y_pagar() -> str:
+        if not pagina.locator('[data-prueba="vista-teclado"]').is_visible():
+            _nuevo(pagina)
+        _elegir(pagina, 0)
+        _cobrar_un_peso(pagina)
+        identificador = _ultimo_id(servidor)
+        _esperar_abierto(pagina, identificador)
+        servidor.agregar_pago(identificador, 1)
+        expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
+        expect(pagina.locator('[data-prueba="mostrar-qr"]')).to_be_visible()
+        nuevo = pagina.locator('[data-prueba="nuevo-cobro"]').locator("visible=true")
+        expect(nuevo).to_be_visible()
+        return identificador
+
+    id_cobro = cobrar_y_pagar()
+    servidor.emitir(id_cobro, "fin", dict(servidor.cobros[id_cobro]))
+    expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_hidden()
+    expect(pagina.locator('[data-prueba="vista-vencido"]')).to_be_hidden()
+    expect(pagina.locator('[data-prueba="mostrar-qr"]')).to_be_hidden()
+    expect(pagina.locator('[data-prueba="nuevo-cobro"]').locator("visible=true")).to_be_visible()
+
+    id_cobro = cobrar_y_pagar()
+    _cortar_escucha(servidor, id_cobro)
+    _cumplir_ventana_de_escucha(pagina)
+    expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="mostrar-qr"]')).to_be_hidden()
+    expect(pagina.locator('[data-prueba="nuevo-cobro"]').locator("visible=true")).to_be_visible()
+
+
+def test_cancelar_qr_sin_vencimiento_pendiente_reinicia_selector_y_acota_escucha_a_20_min(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Cancelar Sin vencimiento vuelve a 10 min y acota el anterior (spec 004, RF-017, RF-044)."""
+    servidor.fijar_hora(_HORA)
+    reloj(pagina, _HORA)
+    abrir(pagina, servidor)
+    _elegir(pagina, 0)
+    _cobrar_un_peso(pagina)
+    id_cobro = _ultimo_id(servidor)
+    _esperar_abierto(pagina, id_cobro)
+    tocar(pagina, "cancelar")
+    expect(pagina.locator('[data-prueba="vista-teclado"]')).to_be_visible()
+    expect(_chip(pagina, 600)).to_have_attribute("aria-checked", "true")
+    expect(_chip(pagina, 0)).to_have_attribute("aria-checked", "false")
+    guardado = pagina.evaluate("() => JSON.parse(localStorage.getItem('pago_facil_escucha'))")
+    assert guardado["topes_anteriores"][id_cobro] == _HORA + 1200
+    _esperar_abierto(pagina, id_cobro)
+    pagina.clock.fast_forward(20 * 60 * 1_000 + 1_000)
+    _esperar_cerrado(pagina, id_cobro)
+
+
+def test_error_al_crear_cobro_sin_vencimiento_conserva_duracion_cero_seleccionada(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Un 422 o un 502 al crear deja elegida Sin vencimiento (spec 004, RF-018)."""
+    abrir(pagina, servidor)
+    _elegir(pagina, 0)
+    servidor.responder_crear(codigo=422, cuerpo={"detail": _MENSAJE_RECHAZO})
+    tocar(pagina, "tecla-1", "cobrar")
+    expect(pagina.locator('[data-prueba="vista-teclado"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="mensaje"]')).to_have_text(_MENSAJE_RECHAZO)
+    expect(_chip(pagina, 0)).to_have_attribute("aria-checked", "true")
+
+    servidor.responder_crear(codigo=502)
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="mensaje"]')).to_have_text(_MENSAJE_502)
+    expect(_chip(pagina, 0)).to_have_attribute("aria-checked", "true")
+
+
+def test_sin_vencimiento_recupera_tras_recarga_y_acota_a_20_min_como_anterior(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Tras recargar sigue Sin vencimiento; como anterior, 20 min (spec 004, RF-024, RF-044)."""
+    servidor.fijar_hora(_HORA)
+    reloj(pagina, _HORA)
+    abrir(pagina, servidor)
+    _elegir(pagina, 0)
+    _cobrar_un_peso(pagina)
+    id_cobro = _ultimo_id(servidor)
+    expect(pagina.locator('[data-prueba="cuenta"]')).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+    pagina.reload()
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="cuenta"]')).to_have_text(_ETIQUETA_SIN_VENCIMIENTO)
+    expect(pagina.locator('[data-prueba="descargar-qr"]')).to_be_visible()
+    _nuevo(pagina)
+    guardado = pagina.evaluate("() => JSON.parse(localStorage.getItem('pago_facil_escucha'))")
+    assert guardado["topes_anteriores"][id_cobro] == _HORA + 1200
+    _esperar_abierto(pagina, id_cobro)
+    pagina.clock.fast_forward(20 * 60 * 1_000 + 1_000)
+    _esperar_cerrado(pagina, id_cobro)
+
+
+def test_selector_con_sin_vencimiento_sin_desplazamiento_horizontal_en_320px(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Seis duraciones y el aviso de 24 h caben en 320 px (spec 004, RF-042, CE-008, RF-048)."""
+    abrir(pagina, servidor)
+    pagina.set_viewport_size({"width": 320, "height": 640})
+    selector = pagina.locator('[data-prueba="selector-duracion"]')
+    expect(selector).to_be_visible(timeout=3_000)
+    for segundos, texto in _OPCIONES_DURACION:
+        chip = _chip(pagina, segundos)
+        expect(chip).to_be_visible()
+        expect(chip).to_have_text(texto)
+    _cabe_en_ancho(pagina)
+    _elegir(pagina, 0)
+    _cobrar_un_peso(pagina)
+    id_cobro = _ultimo_id(servidor)
+    _esperar_abierto(pagina, id_cobro)
+    servidor.emitir(id_cobro, "fin", dict(servidor.cobros[id_cobro]))
+    aviso = pagina.locator('[data-prueba="aviso-fin-escucha"]')
+    expect(aviso).to_be_visible()
+    expect(aviso).to_have_text(_AVISO_FIN_ESCUCHA)
+    _cabe_en_ancho(pagina)
