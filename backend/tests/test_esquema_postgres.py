@@ -106,3 +106,30 @@ def test_un_transaccion_id_repetido_sin_on_conflict_lo_rechaza_la_base(
     conexion.rollback()
 
     assert _pagos_del_cobro(conexion, "prueba-pagado") == antes
+
+
+def test_vista_cobros_con_estado_no_vence_cobro_sin_expira_en(
+    conexion: psycopg.Connection,
+) -> None:
+    """Un cobro con expira_en null sigue pendiente aunque lleve 48 h (spec 004, RF-009)."""
+    conexion.execute(
+        """
+        insert into cobros (
+            id, concepto, num_ref, creado_en, expira_en, fin_ventana, cancelado_en
+        )
+        values (
+            'sin-vence', 'Tacos', '7654321',
+            now() - interval '48 hours',
+            null,
+            now() - interval '24 hours',
+            null
+        )
+        """
+    )
+    conexion.commit()
+    fila = conexion.execute(
+        "select estado from cobros_con_estado where id = %s",
+        ("sin-vence",),
+    ).fetchone()
+    assert fila is not None
+    assert fila[0] == "pendiente"
