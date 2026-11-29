@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002; sigue `Aprobado · sin aplicar`— y `C-14` aprobados y pendientes de aplicar)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-27 (`DP-1`–`DP-9`, `QP-1`–`QP-7`)
 - **Fecha**: 2026-11-27
-- **Estado**: `F5 terminada (Hugo y Antigravity, 2026-11-28)` (F4 terminada el 2026-11-28; F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
+- **Estado**: `F6 terminada (Hugo y Grok, 2026-11-28)` (F5 terminada el 2026-11-28; F4 terminada el 2026-11-28; F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
 - **Entrada**: los documentos de `specs/004-cobro-rapido/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -361,7 +361,7 @@
   - **RF**: RF-008, RF-009
   - **Dep.**: T027
   - **Hecho cuando**: las pruebas SQL nuevas existen y fallan porque todavía no existe `supabase/migraciones/0004_cobros_sin_vencimiento.sql`.
-- [ ] T029 [P] [US4] Agregar pruebas de `duracion_segundos = 0`, persistencia en almacén (`AlmacenEnMemoria`/`AlmacenPostgres`), no vencimiento, cancelación pendiente, cierre/conciliación a 24 h y aviso firmado a 48 h en `backend/tests/test_crear_cobro.py`, `backend/tests/test_modelo.py`, `backend/tests/test_canal.py`, `backend/tests/test_conciliacion.py` y `backend/tests/test_almacen.py` (`QT-1`, `QT-3`, `QT-4`)
+- [X] T029 [P] [US4] Agregar pruebas de `duracion_segundos = 0`, persistencia en almacén (`AlmacenEnMemoria`/`AlmacenPostgres`), no vencimiento, cancelación pendiente, cierre/conciliación a 24 h y aviso firmado a 48 h en `backend/tests/test_crear_cobro.py`, `backend/tests/test_modelo.py`, `backend/tests/test_canal.py`, `backend/tests/test_conciliacion.py` y `backend/tests/test_almacen.py` (`QT-1`, `QT-3`, `QT-4`)
   - En `backend/tests/test_almacen.py`: prueba parametrizada (`AlmacenEnMemoria` y `AlmacenPostgres`, `QT-3`) de guardado y carga de un cobro con `expira_en = None` y `duracion_segundos == 0`.
   - `test_cobro_sin_vencimiento_envia_cero_a_pey_y_no_tiene_expira_en`: en `test_crear_cobro.py`, probar `duracion_segundos: 0` (monto fijo y monto libre → `expiration: 0` enviado a pey, `duracion_segundos == 0`, `expira_en is None`, `fin_ventana == creado_en + 86400`), retirar explícitamente `0` de los casos inválidos de `test_duracion_invalida_se_rechaza_sin_llamar_a_pey` creados en `T002` (`QT-1`) y actualizar las aserciones de mensaje 422 por duración inválida a `"Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"` (`contracts/crear-cobro-duracion.md §4`).
   - `test_cobro_sin_vencimiento_nunca_vence_ni_emite_vencido`: en `test_modelo.py` y `test_canal.py` con `RelojFalso`, avanzar `> 600 s`, `> 86400 s` y `> 172800 s` verificando que `estado()` sigue `pendiente` y el canal nunca emite `vencido`.
@@ -385,7 +385,7 @@
   - **RF**: RF-008, RF-009
   - **Dep.**: T028
   - **Hecho cuando**: las pruebas de migración y esquema SQL en T028 pasan contra PostgreSQL desechable (y el PR de `#119` con `Closes #119` queda listo).
-- [ ] T031 [US4] Habilitar `expira_en: int | None` y `duracion_segundos = 0` en `backend/app/cobros.py`, `backend/app/canal.py`, `backend/app/almacen.py`, `backend/app/almacen_postgres.py` y `backend/app/main.py` (`#120` Corte 2, Hugo, `DP-2`, `DP-3`)
+- [X] T031 [US4] Habilitar `expira_en: int | None` y `duracion_segundos = 0` en `backend/app/cobros.py`, `backend/app/canal.py`, `backend/app/almacen.py`, `backend/app/almacen_postgres.py` y `backend/app/main.py` (`#120` Corte 2, Hugo, `DP-2`, `DP-3`)
   - `backend/app/cobros.py`: `Cobro.expira_en: int | None`; en `RepositorioCobros.nuevo`, cuando `expiracion == 0`, fijar `expira_en = None` y `fin_ventana = creado_en + 86400`; en `Cobro.estado(ahora)`, comprobar `if self.expira_en is not None and ahora >= self.expira_en: return VENCIDO`.
   - `backend/app/canal.py`: en `_espera`, comprobar `if cobro.expira_en is not None and ahora < cobro.expira_en:`.
   - `backend/app/almacen.py`: `_CobroPlano.expira_en: int | None`.
@@ -394,7 +394,7 @@
   - **RF**: RF-006, RF-007, RF-008, RF-009, RF-010, RF-011, RF-012, RF-043 (CE-010)
   - **Dep.**: T029, T030
   - **Hecho cuando**: T028, T029 y toda la suite del backend (incluida `PRUEBAS_DATABASE_URL` con `tests/test_almacen.py`) pasan en verde.
-- [ ] T032 [US4] Cierre de F6: pruebas de backend, PostgreSQL y ruff en verde, sección F6 en `specs/004-cobro-rapido/verification-guide.md` y commits sugeridos
+- [X] T032 [US4] Cierre de F6: pruebas de backend, PostgreSQL y ruff en verde, sección F6 en `specs/004-cobro-rapido/verification-guide.md` y commits sugeridos
   - Commits sugeridos (`QT-6`): `feat(004): migración 0004 para cobros sin vencimiento (#119)` (PR de Juan con `Closes #119`) y `feat(004): soporte de cobros sin vencimiento en el servidor y almacén (F6)` (PR de Hugo Corte 2 con `Closes #120`).
   - **RF**: RF-006, RF-007, RF-008, RF-009, RF-010, RF-011, RF-012, RF-043 (CE-010)
   - **Dep.**: T031

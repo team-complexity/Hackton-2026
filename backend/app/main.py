@@ -39,7 +39,7 @@ MENSAJE_CONSULTAR = "No se pudo consultar el cobro. Intenta de nuevo."
 MENSAJE_CANCELAR = "No se pudo cancelar el cobro. Intenta de nuevo."
 MENSAJE_AVISO_PENDIENTE = "No se pudo registrar el aviso. Se reintentará."
 MENSAJE_AVISO_INVALIDO = "Aviso con datos no válidos"
-MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas"
+MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"
 AVISO_SIN_BASE = "Sin DATABASE_URL: los cobros se guardan en memoria"
 DURACION_MINIMA_SEGUNDOS = 360
 DURACION_MAXIMA_SEGUNDOS = 86_400
@@ -101,21 +101,19 @@ def validar_duracion(
     permitir_sin_vencimiento: bool = False,
     por_defecto: int,
 ) -> int:
-    """Duración del QR en segundos, o ``por_defecto`` si falta (spec 004, RF-001, RF-002, RF-006).
+    """Duración del QR en segundos, o ``por_defecto`` si falta (spec 004, RF-001, RF-006, RF-008).
 
-    ``por_defecto`` es ``config.expiracion_segundos``. En el corte 1
-    ``permitir_sin_vencimiento`` es False: el 0 y lo demás fuera de 360..86400
-    se rechazan. F6 aceptará el 0; esta fase no lo habilita.
+    ``por_defecto`` es ``config.expiracion_segundos``. Con
+    ``permitir_sin_vencimiento`` el 0 es un cobro que no vence. Lo demás
+    fuera de 360..86400, y lo que no es entero, se rechaza.
     """
     if valor is None:
         return por_defecto
     if isinstance(valor, bool) or not isinstance(valor, int):
         raise HTTPException(422, MENSAJE_DURACION)
-    fuera_de_rango = valor < DURACION_MINIMA_SEGUNDOS or valor > DURACION_MAXIMA_SEGUNDOS
-    if not permitir_sin_vencimiento and fuera_de_rango:
-        raise HTTPException(422, MENSAJE_DURACION)
-    # F6 aceptará el 0 con el flag en True. En esta fase sigue rechazado.
-    if permitir_sin_vencimiento and (valor == 0 or fuera_de_rango):
+    if valor == 0 and permitir_sin_vencimiento:
+        return 0
+    if valor < DURACION_MINIMA_SEGUNDOS or valor > DURACION_MAXIMA_SEGUNDOS:
         raise HTTPException(422, MENSAJE_DURACION)
     return valor
 
@@ -125,7 +123,7 @@ async def leer_solicitud(
 ) -> tuple[Decimal | None, str, int]:
     """Lee el JSON y valida monto, concepto y duración antes del límite por IP.
 
-    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006).
+    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006, RF-008).
     """
     try:
         bruto = await request.body()
@@ -138,7 +136,7 @@ async def leer_solicitud(
     concepto = validar_concepto(cuerpo.get("concepto"))
     duracion = validar_duracion(
         cuerpo.get("duracion_segundos"),
-        permitir_sin_vencimiento=False,
+        permitir_sin_vencimiento=True,
         por_defecto=expiracion_por_defecto,
     )
     return monto, concepto, duracion

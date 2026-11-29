@@ -75,7 +75,7 @@ class _CobroPlano(TypedDict):
     concepto: str
     num_ref: str
     creado_en: int
-    expira_en: int
+    expira_en: int | None
     fin_ventana: int
     codi_qr_id: str
     qr: str

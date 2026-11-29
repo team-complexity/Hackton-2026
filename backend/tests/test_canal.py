@@ -227,6 +227,62 @@ async def test_canal_cierra_al_terminar_ventana_de_duracion_elegida() -> None:
         await cliente_pey.cerrar()
 
 
+@pytest.mark.asyncio
+async def test_cobro_sin_vencimiento_nunca_vence_ni_emite_vencido() -> None:
+    """Tras 10 min, 24 h y 48 h sigue pendiente y no emite vencido (spec 004, RF-009, RF-010)."""
+    reloj, _repo, difusor, _pey, cliente_pey, consulta, cobro = await _mundo(
+        gracia=600, expiracion=0
+    )
+    try:
+        assert cobro.expira_en is None
+        assert cobro.duracion_segundos == 0
+        gen = _flujo()(cobro, difusor, consulta, reloj)
+        await anext(gen)
+        await anext(gen)
+        vistos: list[str] = []
+        reloj.avanzar((cobro.creado_en + 601) - reloj.ahora())
+        vistos.append(await anext(gen))
+        assert reloj.ahora() > cobro.creado_en + 600
+        assert cobro.estado(reloj.ahora()) == "pendiente"
+        reloj.avanzar((cobro.creado_en + 86401) - reloj.ahora())
+        for _ in range(4):
+            try:
+                vistos.append(await anext(gen))
+            except StopAsyncIteration:
+                break
+        assert reloj.ahora() > cobro.creado_en + 86400
+        assert cobro.estado(reloj.ahora()) == "pendiente"
+        reloj.avanzar((cobro.creado_en + 172801) - reloj.ahora())
+        assert reloj.ahora() > cobro.creado_en + 172800
+        assert cobro.estado(reloj.ahora()) == "pendiente"
+        assert not any("event: vencido" in trozo for trozo in vistos)
+    finally:
+        await cliente_pey.cerrar()
+
+
+@pytest.mark.asyncio
+async def test_cobro_sin_vencimiento_cierra_canal_y_concilia_a_las_24_horas() -> None:
+    """Al cumplirse las 24 h el canal emite fin y se cierra (spec 004, RF-011)."""
+    reloj, _repo, difusor, _pey, cliente_pey, consulta, cobro = await _mundo(
+        gracia=600, expiracion=0
+    )
+    try:
+        assert cobro.expira_en is None
+        assert cobro.fin_ventana == cobro.creado_en + 86400
+        gen = _flujo()(cobro, difusor, consulta, reloj)
+        await anext(gen)
+        await anext(gen)
+        reloj.avanzar(cobro.fin_ventana - reloj.ahora())
+        ultimo = await anext(gen)
+        assert "event: fin" in ultimo
+        assert "event: vencido" not in ultimo
+        assert reloj.ahora() >= cobro.creado_en + 86400
+        with pytest.raises(StopAsyncIteration):
+            await anext(gen)
+    finally:
+        await cliente_pey.cerrar()
+
+
 def test_abrir_el_canal_despues_de_la_ventana_emite_estado_y_fin(cliente, reloj) -> None:
     """Pasada la ventana, el canal emite estado y fin, y cierra (RF-043)."""
     cobro = cliente.post("/api/cobros", json={"monto": 1, "concepto": "Tacos"}).json()

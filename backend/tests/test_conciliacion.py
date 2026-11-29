@@ -181,6 +181,31 @@ async def test_el_latido_registra_un_aviso_perdido_cuando_termina_la_ventana(
 
 
 @pytest.mark.asyncio
+async def test_cobro_sin_vencimiento_cierra_canal_y_concilia_a_las_24_horas() -> None:
+    """A las 24 h el latido consulta a pey una sola vez (spec 004, RF-011)."""
+    almacen, repositorio, pey, cliente, latido, reloj = _mundo()
+    try:
+        cobro = await _cobro(repositorio, reloj, "qr-sin-vencimiento", 0)
+        assert cobro.expira_en is None
+        assert cobro.fin_ventana == cobro.creado_en + 86400
+        await almacen.guardar_conciliado_hasta(reloj.ahora())
+        pey.para_el_qr("qr-sin-vencimiento", transacciones=[_tx("tx-24h")])
+        reloj.avanzar(86399)
+        await latido.una_vez()
+        assert _gets(pey, "qr-sin-vencimiento") == []
+        assert cobro.pagos == []
+        reloj.avanzar(1)
+        await latido.una_vez()
+        assert len(_gets(pey, "qr-sin-vencimiento")) == 1
+        assert len(cobro.pagos) == 1
+        await latido.una_vez()
+        assert len(_gets(pey, "qr-sin-vencimiento")) == 1
+        assert cobro.numero_de_pagos == 1
+    finally:
+        await cliente.cerrar()
+
+
+@pytest.mark.asyncio
 async def test_si_pey_falla_conciliado_hasta_no_avanza() -> None:
     """Una falla pasajera en el segundo cobro deja la marca en el primero (spec 003, RF-061)."""
     almacen, repositorio, pey, cliente, latido, reloj = _mundo()

@@ -386,7 +386,10 @@ class AlmacenPostgres(Almacen):
         return [self._cobro(fila, por_cobro[str(fila["id"])]) for fila in filas]
 
     def _cobro(self, fila: _Fila, pagos: list[_Fila]) -> Cobro:
-        """Cobro nuevo con el reloj del servidor. Null vuelve como ``""`` (spec 003, RF-006)."""
+        """Cobro nuevo con el reloj del servidor (spec 003, RF-006; spec 004, RF-008).
+
+        Null de texto vuelve como ``""``. ``expira_en`` null vuelve como None.
+        """
         monto = _decimal_o_nada(fila["monto"])
         ordenados = sorted(pagos, key=lambda pago: int(str(pago["numero"])))
         return Cobro(
@@ -395,7 +398,7 @@ class AlmacenPostgres(Almacen):
             concepto=str(fila["concepto"]),
             num_ref=str(fila["num_ref"]),
             creado_en=_unix_entero(_fecha(fila["creado_en"])),
-            expira_en=_unix_entero(_fecha(fila["expira_en"])),
+            expira_en=_unix_o_nada(fila["expira_en"]),
             fin_ventana=_unix_entero(_fecha(fila["fin_ventana"])),
             reloj=self._reloj,
             codi_qr_id=_null_a_vacio(fila["codi_qr_id"]),
