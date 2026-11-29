@@ -273,9 +273,9 @@ docs(004): verificación integral y cierre del Corte 1 para Puerta S2 (F5)
 
 Al unir este pull request queda cerrado documentalmente el **Corte 1** (`F1`–`F5`) para la Puerta S2. El siguiente corte en código será **F6** (`#119` de Juan + `#120` Corte 2).
 
-## F6 Backend de QR sin vencimiento
+## F6 Migración `0004` y backend de QR sin vencimiento
 
-Fecha: 2026-11-28. Hecha por Grok. Corte 2 del issue `#120`: T029, T031 y T032. Esta sección no cubre la migración `0004` de Juan (`#119`, T028 y T030) ni la web (F7).
+Fecha: 2026-11-28. Hecha por Hugo y Grok (`#119` por suplencia en PR `#152`, merge `6ddc441`, y `#120` Corte 2: T028–T032). Esta sección no cubre la web (F7).
 
 `POST /api/cobros` acepta `duracion_segundos: 0` (sin vencimiento), además del rango de 360 a 86400 segundos. Si el campo falta o es `null`, sigue usando `config.expiracion_segundos` (600). Un entero distinto de 0 y fuera de ese rango, un booleano, un decimal, un texto, una lista o un objeto responden `422` con `{"detail": "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"}` antes del límite por IP y sin llamar a pey.
 
@@ -301,9 +301,9 @@ uv run --directory backend pytest -q
 
 `All checks passed!` y `39 files already formatted`.
 
-`227 passed, 33 skipped, 1 warning` en 3.80 s. El aviso es el de Starlette sobre `TestClient` y httpx; ya estaba antes de F6. En F5 eran `219 passed, 32 skipped`. Entraron 9 pruebas (almacén en memoria, monto fijo, monto libre, modelo, canal sin `vencido`, canal que cierra a las 24 h, latido a las 24 h, aviso a las 48 h y cancelación con aviso posterior) y salió el caso inválido del `0`. La omitida nueva es el mismo guardado con `AlmacenPostgres`.
+`227 passed, 35 skipped, 1 warning`. El aviso es el de Starlette sobre `TestClient` y httpx; ya estaba antes de F6. En F5 eran `219 passed, 32 skipped`. Entraron 9 pruebas de backend en memoria/lógica (almacén en memoria, monto fijo, monto libre, modelo, canal sin `vencido`, canal que cierra a las 24 h, latido a las 24 h, aviso a las 48 h y cancelación con aviso posterior), salió el caso inválido del `0`, y entraron 3 pruebas de PostgreSQL desechable (idempotencia/permisos de `0004`, vista `cobros_con_estado` con `expira_en = NULL` y guardado/carga en `AlmacenPostgres`).
 
-No corrí el comando de PostgreSQL de la regla 5 (`tests/test_migraciones_postgres.py`, `tests/test_esquema_postgres.py` y `tests/test_almacen.py` con `PRUEBAS_DATABASE_URL`): la variable no está en el entorno local. Queda para el CI `base-de-datos`. `supabase/migraciones/0004_cobros_sin_vencimiento.sql` todavía no está en el árbol (T030, Juan). Sin ella la columna `expira_en` sigue `not null` y `AlmacenPostgres` no puede insertar un cobro sin vencimiento. La carga ya lee ese null con `_unix_o_nada`.
+La migración `supabase/migraciones/0004_cobros_sin_vencimiento.sql` y sus pruebas SQL (`T028`, `T030`) ya están integradas desde `main` (PR `#152`, `Closes #119`, trabajo `ci/base-de-datos` en verde en 44 s contra PostgreSQL 17). El comando de PostgreSQL de la regla 5 (`tests/test_migraciones_postgres.py`, `tests/test_esquema_postgres.py` y `tests/test_almacen.py` con `PRUEBAS_DATABASE_URL`) no se corrió en local por no tener `PRUEBAS_DATABASE_URL` definida y se valida íntegro en el trabajo `ci/base-de-datos` de este PR.
 
 ```bash
 uv run --directory backend ruff check --config pyproject.toml ../web
@@ -321,4 +321,4 @@ uv run --directory backend pytest ../web -q
 feat(004): soporte de cobros sin vencimiento en el servidor y almacén (F6)
 ```
 
-El pull request de este corte lleva `Closes #120`. El de la migración `0004` es el de Juan y lleva `Closes #119`.
+El pull request de este corte lleva `Closes #120`. La migración `0004` ya quedó unida en el PR `#152` (`Closes #119`).

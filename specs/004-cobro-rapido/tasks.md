@@ -355,7 +355,7 @@
 
 ### Pruebas de F6 (primero, deben fallar antes de implementar)
 
-- [ ] T028 [P] [US4] Actualizar `_versiones` a `["0001", "0002", "0003", "0004"]` (`C-14`, `QP-3`) y agregar pruebas SQL puras de idempotencia, permisos revocados en `cobros_con_estado` (`QP-6`) y `expira_en NULL` en `backend/tests/test_migraciones_postgres.py` y `backend/tests/test_esquema_postgres.py` (`#119`, Juan, `QT-3`)
+- [X] T028 [P] [US4] Actualizar `_versiones` a `["0001", "0002", "0003", "0004"]` (`C-14`, `QP-3`) y agregar pruebas SQL puras de idempotencia, permisos revocados en `cobros_con_estado` (`QP-6`) y `expira_en NULL` en `backend/tests/test_migraciones_postgres.py` y `backend/tests/test_esquema_postgres.py` (`#119`, Juan, `QT-3`)
   - En `backend/tests/test_migraciones_postgres.py`: actualizar las tres aserciones de `_versiones` (`:194`, `:271`, `:307`) a `["0001", "0002", "0003", "0004"]`; probar `test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento` ejecutando `0004` entero con `conexion.execute(sql)` dos veces sin fallar (**no** usar `_correr_script`, que divide el SQL por `;` y rompería `DO $$ ... $$`, `QT-3`), insertar cobro con `expira_en = NULL` y `fin_ventana > creado_en`, comprobar que `cobros_expira_mayor_creado`, `cobros_fin_ventana_mayor_creado` y `cobros_fin_ventana_mayor_expira` rechazan violaciones; verificar que `anon` y `authenticated` siguen sin permisos (`SELECT`) sobre `cobros_con_estado` tras `0004` (`QP-6`).
   - En `backend/tests/test_esquema_postgres.py`: `test_vista_cobros_con_estado_no_vence_cobro_sin_expira_en` (un cobro con `expira_en = NULL` creado hace 48 h sigue `'pendiente'` en `cobros_con_estado`). *(La prueba de guardado/carga en `AlmacenPostgres` con `expira_en = None` va en `T029` dentro de `backend/tests/test_almacen.py`, `QT-3`.)*
   - **RF**: RF-008, RF-009
@@ -374,7 +374,7 @@
 
 ### Implementación de F6
 
-- [ ] T030 [US4] Crear la migración idempotente `supabase/migraciones/0004_cobros_sin_vencimiento.sql` (`#119`, Juan, `DP-2`, `QP-6`)
+- [X] T030 [US4] Crear la migración idempotente `supabase/migraciones/0004_cobros_sin_vencimiento.sql` (`#119`, Juan, `DP-2`, `QP-6`)
   - Seguir exactamente `data-model.md §1.4`:
     1. `alter table cobros alter column expira_en drop not null;`
     2. Bloque `DO $$ ... $$` sobre `pg_constraint` en `'public.cobros'::regclass` (`contype = 'c'`) para eliminar de forma idempotente cualquier `CHECK` existente que referencie `expira_en` distinto a los 3 checks nuevos.

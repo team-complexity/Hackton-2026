@@ -191,7 +191,7 @@ def test_aplicar_en_una_base_vacia_crea_el_esquema_la_imagen_y_el_estado(
     } <= _tablas(base_vacia)
     assert "cobros_con_estado" in _vistas(base_vacia)
     assert "qr_imagen" in _columnas(base_vacia, "cobros")
-    assert _versiones(base_vacia) == ["0001", "0002", "0003"]
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004"]
     assert _entorno(base_vacia) == "local"
 
 
@@ -268,7 +268,7 @@ def test_ya_aplicada_solo_agrega_lo_que_falta(base_vacia: str) -> None:
         ya_aplicada="0001",
     )
     assert codigo == 0
-    assert _versiones(base_vacia) == ["0001", "0002", "0003"]
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004"]
     assert "qr_imagen" in _columnas(base_vacia, "cobros")
     assert "estado_del_servidor" in _tablas(base_vacia)
     assert _entorno(base_vacia) == "demo"
@@ -304,7 +304,7 @@ def test_los_datos_de_prueba_se_rechazan_en_una_base_demo(base_vacia: str) -> No
     filas = _consulta(base_vacia, "select id from cobros where id like 'prueba-%'")
     assert filas == []
     assert _entorno(base_vacia) == "demo"
-    assert _versiones(base_vacia) == ["0001", "0002", "0003"]
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004"]
 
 
 def test_los_datos_de_prueba_se_cargan_en_local_y_se_pueden_repetir(base_vacia: str) -> None:
@@ -431,3 +431,78 @@ def test_si_la_primera_migracion_falla_no_queda_ni_la_marca_de_entorno(
     assert codigo == 0
     assert _entorno(base_vacia) == "demo"
     assert _versiones(base_vacia) == ["0001"]
+
+
+def _rechaza_check(url: str, sentencia: str, nombre: str) -> None:
+    """La sentencia viola ese check. La transacción no queda a medias."""
+    conexion = _conectar(url)
+    try:
+        with pytest.raises(psycopg.errors.CheckViolation) as error:
+            conexion.execute(sentencia)
+        assert error.value.diag.constraint_name == nombre
+    finally:
+        conexion.rollback()
+        conexion.close()
+
+
+def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(base_vacia: str) -> None:
+    """0004 se repite, admite expira_en null y cierra la vista (spec 004, RF-008, RF-009)."""
+    codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
+    assert codigo == 0
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004"]
+    sql_0004 = _sql_de("0004_cobros_sin_vencimiento.sql")
+    with _conectar(base_vacia) as conexion:
+        conexion.execute(sql_0004)
+        conexion.execute(sql_0004)
+        conexion.commit()
+    _consulta(
+        base_vacia,
+        """
+        insert into cobros (id, concepto, num_ref, creado_en, expira_en, fin_ventana)
+        values (%s, %s, %s, now(), null, now() + interval '1 hour')
+        """,
+        ("sinvence1", "Tacos", "1234567"),
+    )
+    assert _consulta(
+        base_vacia,
+        "select expira_en is null, fin_ventana > creado_en from cobros where id = %s",
+        ("sinvence1",),
+    ) == [(True, True)]
+    _rechaza_check(
+        base_vacia,
+        """
+        insert into cobros (id, concepto, num_ref, creado_en, expira_en, fin_ventana)
+        values (
+            'expiramal', 'Tacos', '1234567', now(), now(), now() + interval '1 hour'
+        )
+        """,
+        "cobros_expira_mayor_creado",
+    )
+    _rechaza_check(
+        base_vacia,
+        """
+        insert into cobros (id, concepto, num_ref, creado_en, expira_en, fin_ventana)
+        values ('fincreado', 'Tacos', '1234567', now(), null, now())
+        """,
+        "cobros_fin_ventana_mayor_creado",
+    )
+    _rechaza_check(
+        base_vacia,
+        """
+        insert into cobros (id, concepto, num_ref, creado_en, expira_en, fin_ventana)
+        values (
+            'finantes1', 'Tacos', '1234567',
+            now(), now() + interval '2 hour', now() + interval '1 hour'
+        )
+        """,
+        "cobros_fin_ventana_mayor_expira",
+    )
+    for rol in ("anon", "authenticated"):
+        _exige_sin_permiso(base_vacia, rol, "cobros_con_estado", "select * from {}")
+        # PostgreSQL rechaza el insert de esta vista antes de mirar el permiso,
+        # porque el lateral no la hace actualizable. El revoke se comprueba aquí.
+        assert _consulta(
+            base_vacia,
+            "select has_table_privilege(%s, 'cobros_con_estado', 'insert')",
+            (rol,),
+        ) == [(False,)]
