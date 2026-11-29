@@ -1,9 +1,11 @@
-"""Duración del QR en la pantalla: selector, cuenta y tope de anteriores (spec 004, F3)."""
+"""Duración del QR y descarga de su imagen PNG (spec 004, F3 y F4)."""
 
 from __future__ import annotations
 
+import base64
 import json
 import urllib.request
+from pathlib import Path
 
 import pytest
 from conftest import abrir, canales, reloj, tocar
@@ -342,3 +344,217 @@ def test_selector_y_cuenta_sin_desplazamiento_horizontal_en_320px(
     _elegir(pagina, 86400)
     _cobrar_un_peso(pagina)
     cabe()
+
+
+_CABECERA_PNG = b"\x89PNG\r\n\x1a\n"
+_MENSAJE_DESCARGA = "No se pudo descargar el QR. Intenta de nuevo."
+_NOMBRE_TACOS = "pago-facil-25-50-tacos-al-pastor.png"
+
+
+def _ultimo_id(servidor: ServidorSimulado) -> str:
+    ids = list(servidor.cobros)
+    assert ids
+    return str(ids[-1])
+
+
+def _esperar_abierto(pagina: Page, id_cobro: str) -> None:
+    pagina.wait_for_function(
+        """(id) => window.__canales.some(
+          (canal) => canal.url.includes(id) && canal.readyState === 1
+        )""",
+        arg=id_cobro,
+        timeout=5_000,
+    )
+
+
+def _canal_abierto(pagina: Page, id_cobro: str) -> None:
+    abiertos = [
+        canal for canal in canales(pagina) if id_cobro in canal["url"] and canal["estado"] == "OPEN"
+    ]
+    assert abiertos
+
+
+def _cabe_en_ancho(pagina: Page) -> None:
+    ancho = pagina.evaluate("() => document.documentElement.scrollWidth")
+    visible = pagina.evaluate("() => window.innerWidth")
+    assert ancho <= visible
+
+
+def _teclear_monto(pagina: Page, monto: str) -> None:
+    nombres = ["tecla-punto" if caracter == "." else f"tecla-{caracter}" for caracter in monto]
+    tocar(pagina, *nombres)
+
+
+def _cobrar_para_descarga(pagina: Page, servidor: ServidorSimulado) -> str:
+    _teclear_monto(pagina, "25.50")
+    pagina.locator('[data-prueba="concepto"]').fill("Tacos al pastor")
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    return _ultimo_id(servidor)
+
+
+def _descargar_png(pagina: Page) -> tuple[str, bytes]:
+    with pagina.expect_download() as info:
+        pagina.locator('[data-prueba="descargar-qr"]').click()
+    descarga = info.value
+    ruta = descarga.path()
+    assert ruta is not None
+    return descarga.suggested_filename, Path(ruta).read_bytes()
+
+
+def _png_del_servidor(servidor: ServidorSimulado, id_cobro: str) -> bytes:
+    imagen = servidor.cobros[id_cobro]["qr_imagen"]
+    assert isinstance(imagen, str) and imagen
+    return base64.b64decode(imagen)
+
+
+@pytest.mark.only_browser("chromium")
+def test_nombre_archivo_qr_sigue_los_ejemplos_del_contrato(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """El PNG se llama con el monto y el concepto ya saneado (spec 004, RF-026)."""
+    abrir(pagina, servidor)
+    resultado = pagina.evaluate(
+        """async () => {
+          const { nombre_archivo_qr } = await import("/js/descarga.js");
+          const ejemplos = [
+            [{ monto: 25.5, concepto: "Tacos al pastor" }, "pago-facil-25-50-tacos-al-pastor.png"],
+            [
+              { monto: null, concepto: "Propina / Café" },
+              "pago-facil-monto-libre-propina-cafe.png",
+            ],
+            [{ monto: 0.01, concepto: "" }, "pago-facil-0-01.png"],
+            [{ monto: null, concepto: "!!!" }, "pago-facil-monto-libre.png"],
+          ];
+          return {
+            ejemplos: ejemplos.map(([cobro, esperado]) => ({
+              obtenido: nombre_archivo_qr(cobro),
+              esperado,
+            })),
+            sin_datos: nombre_archivo_qr({}),
+            infinito: nombre_archivo_qr({
+              monto: Number.POSITIVE_INFINITY,
+              concepto: "",
+            }),
+            corte: nombre_archivo_qr({
+              monto: 1,
+              concepto: "abcdefghijklmnopqrstuvwxyzabc-xyz",
+            }),
+          };
+        }"""
+    )
+    for caso in resultado["ejemplos"]:
+        assert caso["obtenido"] == caso["esperado"]
+    assert resultado["sin_datos"] == "pago-facil-qr.png"
+    assert resultado["infinito"] == "pago-facil-qr.png"
+    assert resultado["corte"] == "pago-facil-1-00-abcdefghijklmnopqrstuvwxyzabc.png"
+
+
+def test_descargar_qr_guarda_png_con_nombre_descriptivo_sin_salir_ni_cortar_escucha(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Descargar guarda el PNG, deja el QR y el pago siguiente llega (spec 004, RF-026, CE-006)."""
+    abrir(pagina, servidor)
+    id_cobro = _cobrar_para_descarga(pagina, servidor)
+    _esperar_abierto(pagina, id_cobro)
+    boton = pagina.locator('[data-prueba="descargar-qr"]')
+    expect(boton).to_be_visible()
+    expect(boton).to_have_attribute("type", "button")
+    expect(boton).to_have_text("Descargar QR")
+    expect(boton).to_have_attribute("aria-label", "Descargar imagen del QR")
+
+    nombre, contenido = _descargar_png(pagina)
+    assert nombre == _NOMBRE_TACOS
+    assert contenido.startswith(_CABECERA_PNG)
+    assert contenido == _png_del_servidor(servidor, id_cobro)
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="mensaje-descarga"]')).to_be_hidden()
+    _canal_abierto(pagina, id_cobro)
+
+    servidor.agregar_pago(id_cobro, 25.5)
+    expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
+
+
+def test_descargar_qr_disponible_tras_recargar_y_mostrar_qr_otra_vez(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """El botón sigue tras recargar y al reabrir el QR, en 320 px (spec 004, RF-025, CE-008)."""
+    pagina.set_viewport_size({"width": 320, "height": 640})
+    abrir(pagina, servidor)
+    id_cobro = _cobrar_para_descarga(pagina, servidor)
+    _esperar_abierto(pagina, id_cobro)
+    boton = pagina.locator('[data-prueba="descargar-qr"]')
+    expect(boton).to_be_visible()
+    _cabe_en_ancho(pagina)
+
+    pagina.reload()
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    expect(boton).to_be_visible()
+    _cabe_en_ancho(pagina)
+    nombre, contenido = _descargar_png(pagina)
+    assert nombre == _NOMBRE_TACOS
+    assert contenido.startswith(_CABECERA_PNG)
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    _canal_abierto(pagina, id_cobro)
+
+    servidor.agregar_pago(id_cobro, 25.5)
+    expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
+    pagina.locator('[data-prueba="mostrar-qr"]').click()
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    expect(boton).to_be_visible()
+    _cabe_en_ancho(pagina)
+    nombre, contenido = _descargar_png(pagina)
+    assert nombre == _NOMBRE_TACOS
+    assert contenido.startswith(_CABECERA_PNG)
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    _canal_abierto(pagina, id_cobro)
+
+
+def test_error_al_descargar_qr_muestra_mensaje_sin_ocultar_qr(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Si no se puede guardar, el aviso queda y el QR sigue en escucha (spec 004, RF-027)."""
+    abrir(pagina, servidor)
+    id_cobro = _cobrar_para_descarga(pagina, servidor)
+    _esperar_abierto(pagina, id_cobro)
+    pagina.evaluate(
+        """() => {
+          window.__crear_objeto_url = URL.createObjectURL.bind(URL);
+          URL.createObjectURL = () => {
+            throw new Error("fallo de prueba");
+          };
+        }"""
+    )
+    tocar(pagina, "descargar-qr")
+    aviso = pagina.locator('[data-prueba="mensaje-descarga"]')
+    expect(aviso).to_be_visible()
+    expect(aviso).to_have_text(_MENSAJE_DESCARGA)
+    assert aviso.evaluate("nodo => nodo.childElementCount") == 0
+    expect(pagina.locator('[data-prueba="qr"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    _canal_abierto(pagina, id_cobro)
+
+    pagina.evaluate("() => { URL.createObjectURL = window.__crear_objeto_url; }")
+    nombre, contenido = _descargar_png(pagina)
+    assert nombre == _NOMBRE_TACOS
+    assert contenido.startswith(_CABECERA_PNG)
+    expect(aviso).to_be_hidden()
+    expect(aviso).to_have_text("")
+    _canal_abierto(pagina, id_cobro)
+
+    _nuevo(pagina)
+    assert aviso.text_content() == ""
+
+    servidor.responder_crear(cuerpo={"monto": 10, "concepto": "Tacos", "qr_imagen": "!!!"})
+    tocar(pagina, "tecla-1", "tecla-0", "cobrar")
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    id_malo = _ultimo_id(servidor)
+    _esperar_abierto(pagina, id_malo)
+    expect(pagina.locator('[data-prueba="descargar-qr"]')).to_be_visible()
+    tocar(pagina, "descargar-qr")
+    expect(aviso).to_have_text(_MENSAJE_DESCARGA)
+    expect(pagina.locator('[data-prueba="qr"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    _canal_abierto(pagina, id_malo)
+    servidor.agregar_pago(id_malo, 10)
+    expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()

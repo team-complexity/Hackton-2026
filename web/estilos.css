@@ -160,3 +160,15 @@ body:has([data-prueba="vista-pagado"]:not([hidden])) {
     transform: rotate(360deg);
   }
 }
+
+[data-prueba="descargar-qr"] {
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  font: inherit;
+}
+
+[data-prueba="mensaje-descarga"] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

@@ -1,6 +1,7 @@
-"""Arranque de la web: la marca y la política de seguridad (spec 002, RF-060, RF-077)."""
+"""Arranque de la web: la marca, la política de seguridad y el nombre del PNG (spec 002 y 004)."""
 
 import http.client
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -340,3 +341,64 @@ def test_topes_anteriores_malformados_descartan_el_recuerdo(
     assert resultado["booleano"] is None
     assert resultado["texto"] is None
     assert resultado["id_raro"] is None
+
+
+_PATRON_NOMBRE = re.compile(r"[a-z0-9-]+\.png\Z")
+
+
+@pytest.mark.only_browser("chromium")
+def test_nombre_archivo_qr_deja_fuera_rutas_scripts_acentos_y_simbolos(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Rutas, HTML, acentos y símbolos no llegan al nombre del PNG (spec 004, RF-026, RF-043)."""
+    abrir(pagina, servidor)
+    conceptos = [
+        "../etc/passwd",
+        "..\\..\\windows",
+        "<script>alert(1)</script>",
+        "José Niño",
+        "¡¿Café!!",
+    ]
+    nombres = pagina.evaluate(
+        """async (conceptos) => {
+          const { nombre_archivo_qr } = await import("/js/descarga.js");
+          return conceptos.map((concepto) => nombre_archivo_qr({ monto: 10, concepto }));
+        }""",
+        conceptos,
+    )
+    assert nombres == [
+        "pago-facil-10-00-etc-passwd.png",
+        "pago-facil-10-00-windows.png",
+        "pago-facil-10-00-script-alert-1-script.png",
+        "pago-facil-10-00-jose-nino.png",
+        "pago-facil-10-00-cafe.png",
+    ]
+    for nombre in nombres:
+        assert _PATRON_NOMBRE.fullmatch(nombre)
+        assert ".." not in nombre
+        assert "/" not in nombre
+        assert "\\" not in nombre
+
+
+def test_descargar_el_qr_no_dispara_violaciones_de_la_politica(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Guardar el PNG no dispara securitypolicyviolation (spec 004, RF-026, RF-043)."""
+    pagina.add_init_script(
+        """
+        window.__violaciones = [];
+        document.addEventListener("securitypolicyviolation", (evento) => {
+          window.__violaciones.push(evento.violatedDirective || "");
+        });
+        """
+    )
+    abrir(pagina, servidor)
+    pagina.evaluate("""async () => { await import("/js/descarga.js"); }""")
+    _teclear(pagina, "25.50")
+    pagina.locator('[data-prueba="concepto"]').fill("Tacos")
+    tocar(pagina, "cobrar")
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    pagina.evaluate("() => { window.__violaciones = []; }")
+    with pagina.expect_download():
+        pagina.locator('[data-prueba="descargar-qr"]').click()
+    assert pagina.evaluate("() => window.__violaciones") == []

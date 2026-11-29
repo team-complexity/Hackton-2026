@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002; sigue `Aprobado · sin aplicar`— y `C-14` aprobados y pendientes de aplicar)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-27 (`DP-1`–`DP-9`, `QP-1`–`QP-7`)
 - **Fecha**: 2026-11-27
-- **Estado**: `F3 terminada (Grok, 2026-11-28)` (F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
+- **Estado**: `F4 terminada (Grok, 2026-11-28)` (F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
 - **Entrada**: los documentos de `specs/004-cobro-rapido/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -280,7 +280,7 @@
 
 ### Pruebas de F4 (primero, deben fallar antes de implementar)
 
-- [ ] T020 [P] [US3] Agregar pruebas unitarias de `nombre_archivo_qr` (`only_browser("chromium")`) y pruebas Playwright `expect_download` de **Descargar QR** en `web/tests/test_duracion_y_descarga.py`
+- [X] T020 [P] [US3] Agregar pruebas unitarias de `nombre_archivo_qr` (`only_browser("chromium")`) y pruebas Playwright `expect_download` de **Descargar QR** en `web/tests/test_duracion_y_descarga.py`
   - Unitarias (`contracts/calculadora-y-descarga.md §4`): `25.5` + `"Tacos al pastor"` → `"pago-facil-25-50-tacos-al-pastor.png"`; `null` + `"Propina / Café"` → `"pago-facil-monto-libre-propina-cafe.png"`; `0.01` + `""` → `"pago-facil-0-01.png"`; `null` + `"!!!"` → `"pago-facil-monto-libre.png"`.
   - Pantalla (Chromium y WebKit):
     - `test_descargar_qr_guarda_png_con_nombre_descriptivo_sin_salir_ni_cortar_escucha`: `descargar-qr` tiene `aria-label="Descargar imagen del QR"`, el archivo descargado empieza con cabecera PNG `\x89PNG\r\n\x1a\n`, `vista-qr` sigue visible, el `EventSource` sigue `OPEN` y un pago posterior pasa a `vista-pagado` (`CE-006`).
@@ -289,7 +289,7 @@
   - **RF**: RF-025, RF-026, RF-027, RF-042, RF-048 (CE-006, CE-008)
   - **Dep.**: T019
   - **Hecho cuando**: las pruebas existen en `web/tests/test_duracion_y_descarga.py` y fallan porque aún no existen `web/js/descarga.js` ni el botón `descargar-qr`.
-- [ ] T021 [P] [US3] Agregar pruebas de saneamiento de nombres PNG maliciosos y compatibilidad de `blob:` con la CSP en `web/tests/test_seguridad.py`
+- [X] T021 [P] [US3] Agregar pruebas de saneamiento de nombres PNG maliciosos y compatibilidad de `blob:` con la CSP en `web/tests/test_seguridad.py`
   - Conceptos con `../`, `\`, `<script>`, caracteres Unicode acentuados y símbolos producen nombres restringidos a `[a-z0-9-]` terminados en `.png`; descargar un QR no dispara ningún evento `securitypolicyviolation`.
   - **RF**: RF-026, RF-043
   - **Dep.**: T019
@@ -297,20 +297,20 @@
 
 ### Implementación de F4
 
-- [ ] T022 [US3] Crear `web/js/descarga.js` con `nombre_archivo_qr` y `descargar_qr` vía `Blob` y `URL.createObjectURL` (`DP-6`)
+- [X] T022 [US3] Crear `web/js/descarga.js` con `nombre_archivo_qr` y `descargar_qr` vía `Blob` y `URL.createObjectURL` (`DP-6`)
   - `nombre_archivo_qr(cobro)`: construir `pago-facil-<monto-o-libre>-<concepto>.png` en minúsculas, normalizando `NFD` sin diacríticos, reemplazando todo lo fuera de `[a-z0-9]` por `-`, colapsando guiones repetidos, recortando bordes `-` y acotando el concepto a `30` caracteres (si faltan monto y concepto, `"pago-facil-qr.png"`).
   - `descargar_qr(qr_imagen, cobro)`: validar base64 no vacío, decodificar con `atob` → `Uint8Array` → `new Blob([bytes], { type: "image/png" })` → `URL.createObjectURL(blob)` → `<a download="...">` → `click()` → `setTimeout(() => URL.revokeObjectURL(url), 1000)` dentro de `try/catch`; ante excepción devolver `{ ok: false, mensaje: "No se pudo descargar el QR. Intenta de nuevo." }`.
   - **RF**: RF-026, RF-027, RF-043
   - **Dep.**: T020, T021
   - **Hecho cuando**: las pruebas unitarias de T020 y las de saneamiento de T021 pasan en verde.
-- [ ] T023 [US3] Agregar el botón **Descargar QR** y `mensaje-descarga` en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css`
+- [X] T023 [US3] Agregar el botón **Descargar QR** y `mensaje-descarga` en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css`
   - `web/js/vistas.js`: botón `[data-prueba="descargar-qr"]` (`aria-label="Descargar imagen del QR"`) visible siempre que `vista-qr` tenga `qr_imagen`; elemento `[data-prueba="mensaje-descarga"]` oculto por defecto y escrito solo con `textContent`.
   - `web/js/app.js`: invocar `descargar_qr(actual.qr_imagen, actual)` sin cambiar de vista ni detener escuchas; mostrar `mensaje-descarga` cuando `!resultado.ok` y limpiarlo al cambiar o reiniciar el cobro.
   - `web/estilos.css`: estilo táctil `min-height: 44px` del botón y aviso sin desbordar en `320 px`.
   - **RF**: RF-025, RF-026, RF-027, RF-042, RF-048 (CE-006, CE-008)
   - **Dep.**: T022
   - **Hecho cuando**: T020, T021 y toda la suite web en Chromium y WebKit pasan en verde.
-- [ ] T024 [US3] Cierre de F4: pruebas y ruff en verde, sección F4 en `specs/004-cobro-rapido/verification-guide.md` y commit sugerido
+- [X] T024 [US3] Cierre de F4: pruebas y ruff en verde, sección F4 en `specs/004-cobro-rapido/verification-guide.md` y commit sugerido
   - Commit sugerido (PR del issue `#121`, Corte 1 completo F3+F4 — usar `Refs #121` en el PR y **no** `Closes #121`, porque `#121` cierra en `F7`/`T036`, y anotar el estado de `docs/qa/` en «Qué quedó pendiente» de `.github/pull_request_template.md`, `QT-6`): `feat(004): descarga local de la imagen PNG del QR con nombre descriptivo (F4)`.
   - **RF**: RF-025, RF-026, RF-027, RF-042, RF-043, RF-048
   - **Dep.**: T023

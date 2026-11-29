@@ -1,10 +1,12 @@
 import { desfase, es_sin_vencimiento, formato, puede_reabrir_qr, restante } from "./cuenta.js";
+import { descargar_qr } from "./descarga.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
 import { cancelar_cobro, crear_cobro } from "./servidor.js";
 import { aplicar_tecla, cobrar_activo, evaluar_expresion } from "./teclado.js";
 import {
+  fijar_mensaje_descarga,
   fijar_mostrar_qr,
   mostrar_activar_sonido,
   mostrar_aviso_anterior,
@@ -184,6 +186,10 @@ function conectar() {
   if (otra_vez) {
     otra_vez.addEventListener("click", al_mostrar_qr);
   }
+  const descargar = raiz.querySelector('[data-prueba="descargar-qr"]');
+  if (descargar) {
+    descargar.addEventListener("click", al_descargar_qr);
+  }
   const cancelar = raiz.querySelector('[data-prueba="cancelar"]');
   if (cancelar) {
     cancelar.addEventListener("click", () => {
@@ -223,6 +229,7 @@ function volver_al_teclado() {
   ultimo_pago = null;
   mensaje_cancelar = "";
   mostrar_reconectando(false);
+  fijar_mensaje_descarga("");
   mostrar_teclado(estado);
 }
 
@@ -326,6 +333,21 @@ async function pedir_cobro(monto) {
 }
 
 /**
+ * Guarda el PNG sin cerrar el QR ni la escucha (spec 004, RF-026, RF-027).
+ *
+ * @returns {void}
+ */
+function al_descargar_qr() {
+  const actual = cobro_actual;
+  if (!actual || estado.vista !== "qr") {
+    return;
+  }
+  const imagen = typeof actual.qr_imagen === "string" ? actual.qr_imagen : "";
+  const resultado = descargar_qr(imagen, actual);
+  fijar_mensaje_descarga(resultado.ok ? "" : resultado.mensaje);
+}
+
+/**
  * Vuelve a la vista QR del mismo cobro mientras siga vigente (spec 002, RF-069, RF-070).
  *
  * @returns {void}
@@ -398,6 +420,7 @@ function empezar_cuenta(cobro) {
   parar_cuenta();
   cobro_actual = cobro;
   diferencia_cuenta = desfase(cobro, Date.now() / 1000);
+  fijar_mensaje_descarga("");
   const pintar = () => {
     const actual = cobro_actual;
     if (!actual) {
