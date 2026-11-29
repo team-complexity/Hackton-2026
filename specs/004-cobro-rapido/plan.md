@@ -320,4 +320,4 @@ Para cumplir la forma de trabajar de la constitución (una rama y un PR por issu
 
 ## 14. Registro de implementación
 
-*Se llenará durante `/speckit-implement`.*
+Cierre de `F1` a `FN` entre el 2026-11-28 y el 2026-11-29. Los cortes quedaron en los PRs `#148` a `#154`, y el cierre de FN va en el PR de documentación de esta rama. pey aceptó en vivo tanto `expiration` `86400` (F5, `T026`, cobro de 24 h) como `expiration` `0` (FN, `T039`, Sin vencimiento). No hubo desviaciones `TK-n` respecto al plan aprobado.

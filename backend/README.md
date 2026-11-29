@@ -37,7 +37,7 @@ Sin valores de secretos. Los nombres y los valores por defecto del corte 2:
 | `LIMITE_COBROS_POR_MINUTO` | Cobros por IP | `10` |
 | `CANALES_POR_IP` | Canales de avisos abiertos a la vez por IP | `10` |
 | `MONTO_MAXIMO` | Tope del monto en la demo | `100` |
-| `EXPIRACION_SEGUNDOS` | Vigencia del QR | `600` |
+| `EXPIRACION_SEGUNDOS` | Duración por defecto del QR si la petición no trae `duracion_segundos` | `600` |
 | `GRACIA_SEGUNDOS` | Escucha después del vencimiento (corte 2, F6). Con `0` el canal cierra al vencer, como en el corte M0 | `600` |
 
 Con el túnel, `PROXIES_CONFIABLES` es `127.0.0.1`. El arranque no usa varios workers: los cobros, pagos y avisos se guardan en la base de datos; los límites por IP y los canales siguen en memoria.
@@ -56,7 +56,7 @@ Escanea la imagen con la app del banco, en la opción CoDi. Con `--esperar`, el 
 
 | Método y ruta | Qué hace |
 |---|---|
-| `POST /api/cobros` | Cuerpo `{"monto": 0.01, "concepto": "Tacos"}`. Crea el cobro en pey y responde `201` con el objeto cobro. Sin `monto`, con `null` o con `0`, el cobro es de **monto libre**: `"monto": null`, `"monto_libre": true`, y el cliente escribe la cantidad en su banco. |
+| `POST /api/cobros` | Cuerpo `{"monto": 0.01, "concepto": "Tacos", "duracion_segundos": 600}`. Crea el cobro en pey y responde `201` con el objeto cobro. Sin `monto`, con `null` o con `0`, el cobro es de **monto libre**: `"monto": null`, `"monto_libre": true`, y el cliente escribe la cantidad en su banco. `duracion_segundos` acepta de 360 a 86400 segundos; si falta, son 600. `0` es un QR sin vencimiento. |
 | `GET /api/cobros/{id}` | El mismo objeto. Si sigue en ventana, pregunta a pey como respaldo del aviso. |
 | `POST /api/cobros/{id}/cancelar` | Sin cuerpo. Cancela un cobro pendiente y responde el objeto con `estado: "cancelado"`. El QR sigue pagable en el banco. 404 si no existe; 409 si ya está pagado, vencido o cancelado. |
 | `GET /api/cobros/{id}/eventos` | Server-Sent Events. Ver eventos abajo. |
@@ -76,6 +76,7 @@ Un cobro se ve así (nombres en `snake_case`; los pagos van numerados):
   "qr": "{\"TYP\":19,\"v\":{\"DEV\":\"...\"}}",
   "qr_imagen": "iVBORw0KGgo...",
   "creado_en": 1794700000,
+  "duracion_segundos": 600,
   "expira_en": 1794700600,
   "fin_ventana": 1794701200,
   "numero_de_pagos": 0,
@@ -86,10 +87,10 @@ Un cobro se ve así (nombres en `snake_case`; los pagos van numerados):
 }
 ```
 
-Cada elemento de `pagos` trae `numero` (1, 2, 3…), `monto_recibido`, `monto_distinto` y `pagado_en`. `hora_servidor` es la hora del servidor al armar la respuesta o el evento, para que la web no dependa del reloj del celular (C-2). `estado` vale `pendiente`, `pagado`, `vencido` o `cancelado`.
+Cada elemento de `pagos` trae `numero` (1, 2, 3…), `monto_recibido`, `monto_distinto` y `pagado_en`. `hora_servidor` es la hora del servidor al armar la respuesta o el evento, para que la web no dependa del reloj del celular (C-2). `duracion_segundos` es la vigencia pedida: de 360 a 86400 segundos, 600 si se omite, o 0 si el QR no vence. Con 0, `expira_en` es `null` y `fin_ventana` es `creado_en` más 86400. Ese caso lo permite la migración `supabase/migraciones/0004_cobros_sin_vencimiento.sql`. `estado` vale `pendiente`, `pagado`, `vencido` o `cancelado`. Un cobro sin vencimiento no pasa a `vencido`.
 
 - `qr_imagen`: PNG en base64 (`<img src="data:image/png;base64,...">`). Puede ser `null`; en ese caso la web muestra "No se pudo mostrar el QR. Intenta de nuevo." y no dibuja el QR.
-- Errores: `403` origen no permitido, `422` monto o concepto inválido, `404` cobro inexistente, `409` no se puede cancelar, `429` demasiados cobros o demasiados canales desde la misma IP, `502`/`503` pey falló. El campo `detail` trae un mensaje para mostrar.
+- Errores: `403` origen no permitido, `422` monto, concepto o duración inválidos ("Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"), `404` cobro inexistente, `409` no se puede cancelar, `429` demasiados cobros o demasiados canales desde la misma IP, `502`/`503` pey falló. El campo `detail` trae un mensaje para mostrar. La duración inválida responde `422` antes del límite por IP y antes de llamar a pey.
 
 En la web, al recibir `fin` hay que cerrar el canal. Si no, el navegador se reconecta:
 
@@ -104,7 +105,7 @@ eventos.addEventListener("fin", () => eventos.close());
 
 `pago` trae `{"pago": {"numero": 1, ...}, "cobro": { ... }}`. `estado`, `vencido`, `cancelado` y `fin` traen el objeto cobro. Cada 15 s sin otro evento manda el comentario `: sigo conectado`.
 
-Con `GRACIA_SEGUNDOS` en 600, `vencido` no cierra el canal: sigue abierto hasta `fin_ventana` (10 minutos después de vencer) y un pago tardío llega como `pago`. `cancelado` tampoco lo cierra. Solo `fin` cierra. El contrato completo está en [canal-avisos](../specs/001-backend-mvp/contracts/canal-avisos.md).
+Con `GRACIA_SEGUNDOS` en 600, `vencido` no cierra el canal: sigue abierto hasta `fin_ventana` (10 minutos después de vencer) y un pago tardío llega como `pago`. Un cobro sin vencimiento no emite `vencido`; a las 24 horas cierra con `fin`. `cancelado` tampoco lo cierra. Solo `fin` cierra. El contrato completo está en [canal-avisos](../specs/001-backend-mvp/contracts/canal-avisos.md).
 
 ## Reglas que cumple
 

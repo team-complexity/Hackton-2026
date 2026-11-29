@@ -1,9 +1,9 @@
 # Tasks: Cobro rápido — calculadora, duración del QR y descarga del código
 
-- **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002; sigue `Aprobado · sin aplicar`— y `C-14` aprobados y pendientes de aplicar)
+- **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002— y `C-14` aplicados el 2026-11-29 en FN)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-27 (`DP-1`–`DP-9`, `QP-1`–`QP-7`)
 - **Fecha**: 2026-11-27
-- **Estado**: `F7 terminada (Grok, 2026-11-29)` (F6 terminada el 2026-11-28; F5 terminada el 2026-11-28; F4 terminada el 2026-11-28; F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
+- **Estado**: `FN terminada (Hugo y Grok, 2026-11-29)` (F7 terminada el 2026-11-29; F6 terminada el 2026-11-28; F5 terminada el 2026-11-28; F4 terminada el 2026-11-28; F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
 - **Entrada**: los documentos de `specs/004-cobro-rapido/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -23,7 +23,7 @@
 1. **Las fases van en orden según el grafo de dependencias.** Cada fase la hace una sola persona o agente; en fases compartidas por dos personas (`F5`, `F6` con PR `#119` de Juan y PR `#120` Corte 2 de Hugo, y `FN`), cada PR o sub-bloque lo ejecuta una sola persona. Al empezar lo anota en **Estado** (`"F1 en curso (nombre)"`) y al cerrarla también (`"F1 terminada (nombre, AAAA-MM-DD)"`).
 2. **Pruebas primero (principio V).** En cada historia y fase de código se escriben las pruebas, se ven fallar por la razón esperada y después se implementa.
 3. **Solo se hace la tarea pedida.** Nada de funciones sorpresa, retoques cosméticos ni refactorizaciones fuera de la tarea (`#118` y `#115` siguen fuera de alcance).
-4. **Si el código obliga a cambiar algo**, se anota en el *Registro de implementación* del plan (`plan.md §14`) como `TK-n`. Si toca una spec aprobada, se presenta como un cambio `C-n` (**el siguiente libre es `C-15`**, pues `C-12`, `C-13` y `C-14` ya están aprobados y pendientes de aplicar en FN), que Hugo aprueba por separado.
+4. **Si el código obliga a cambiar algo**, se anota en el *Registro de implementación* del plan (`plan.md §14`) como `TK-n`. Si toca una spec aprobada, se presenta como un cambio `C-n` (**el siguiente libre es `C-15`**, pues `C-12`, `C-13` y `C-14` se aplicaron en FN el 2026-11-29, T037), que Hugo aprueba por separado.
 5. **Una fase cierra con tres cosas:**
    - todo en verde:
      - backend: `uv run --directory backend pytest -q`, `uv run --directory backend ruff check .` y `uv run --directory backend ruff format --check .`;
@@ -455,26 +455,26 @@
 
 **Propósito**: alinear las specs previas (`C-12`, `C-13`, `C-14`), ejecutar la revisión de seguridad de punta a punta, comprobar el cobro real de `$0.01` Sin vencimiento (`CE-009`) y cerrar `quickstart.md` y `verification-guide.md`.
 
-- [ ] T037 [P] Aplicar los cambios aprobados `C-12`, `C-13` (ampliado por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002) y `C-14` en `specs/001-backend-mvp/spec.md`, `specs/001-backend-mvp/data-model.md`, `specs/001-backend-mvp/contracts/crear-cobro.md`, `specs/001-backend-mvp/contracts/canal-avisos.md`, `specs/002-web-mvp/spec.md`, `specs/002-web-mvp/data-model.md`, `specs/002-web-mvp/contracts/vistas.md`, `specs/002-web-mvp/contracts/uso-del-servidor.md`, `specs/003-infraestructura-demo/spec.md`, `specs/003-infraestructura-demo/data-model.md`, `specs/003-infraestructura-demo/contracts/comando-migraciones.md`, `backend/README.md` y `web/README.md`, y marcar `Aplicado` en `specs/004-cobro-rapido/spec.md` §8.2 (`QT-5`)
+- [X] T037 [P] Aplicar los cambios aprobados `C-12`, `C-13` (ampliado por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002) y `C-14` en `specs/001-backend-mvp/spec.md`, `specs/001-backend-mvp/data-model.md`, `specs/001-backend-mvp/contracts/crear-cobro.md`, `specs/001-backend-mvp/contracts/canal-avisos.md`, `specs/002-web-mvp/spec.md`, `specs/002-web-mvp/data-model.md`, `specs/002-web-mvp/contracts/vistas.md`, `specs/002-web-mvp/contracts/uso-del-servidor.md`, `specs/003-infraestructura-demo/spec.md`, `specs/003-infraestructura-demo/data-model.md`, `specs/003-infraestructura-demo/contracts/comando-migraciones.md`, `backend/README.md` y `web/README.md`, y marcar `Aplicado` en `specs/004-cobro-rapido/spec.md` §8.2 (`QT-5`)
   - Reflejar en `specs/002-web-mvp/spec.md` el alcance ampliado de `C-13` (`QT-5`): `RF-046` (ocultar *Cancelar cobro* a las 24 h en QR sin vencimiento), `RF-049` (acotar a 20 min la escucha como anterior en cobros cancelados `> 1 h`) y `RF-070` (al pulsar *Mostrar QR otra vez*, mostrar `"Sin vencimiento"` en Corte 2), además de los RF ya listados de spec 002.
   - **RF**: RF-001 a RF-048 (`C-12`, `C-13`, `C-14`)
   - **Dep.**: T036
   - **Hecho cuando**: las tres specs previas, sus contratos, sus modelos de datos y `backend/README.md` / `web/README.md` reflejan `duracion_segundos`, la calculadora, **Descargar QR** y **Sin vencimiento** (incluido `C-13` ampliado por `QT-5`), y la tabla §8.2 de `specs/004-cobro-rapido/spec.md` marca `C-12`, `C-13` y `C-14` como `Aplicado`.
-- [ ] T038 [P] Ejecutar la revisión de seguridad de la Spec 004 (`plan.md §10`, Constitución flujo 6) y documentarla en `specs/004-cobro-rapido/verification-guide.md`
+- [X] T038 [P] Ejecutar la revisión de seguridad de la Spec 004 (`plan.md §10`, Constitución flujo 6) y documentarla en `specs/004-cobro-rapido/verification-guide.md`
   - Comprobar con `git grep`: cero secretos en código, pruebas o documentos; cero `eval(` o `new Function(` en `web/js/`; cero asignaciones nuevas a `innerHTML` en `web/js/`; política CSP cerrada en `web/index.html`; validación estricta de `duracion_segundos` antes del límite por IP y de pey; verificación Standard Webhooks y deduplicación intactas en `POST /webhooks/pey`; `revoke all on cobros_con_estado from anon, authenticated` vigente tras `0004`; saneamiento de nombres PNG y validación de `topes_anteriores` en `memoria.js`.
   - **RF**: RF-006, RF-012, RF-026, RF-043, RF-044 (CE-003)
   - **Dep.**: T036
   - **Hecho cuando**: cada punto de seguridad queda verificado y anotado en la sección FN de `specs/004-cobro-rapido/verification-guide.md`.
-- [ ] T039 Ejecutar el cobro real de `$0.01` MXN con **Sin vencimiento** (y otro de monto libre) en la demo pública (únicamente con autorización expresa de Hugo) siguiendo `specs/004-cobro-rapido/quickstart.md` §4 paso 5
+- [X] T039 Ejecutar el cobro real de `$0.01` MXN con **Sin vencimiento** (y otro de monto libre) en la demo pública (únicamente con autorización expresa de Hugo) siguiendo `specs/004-cobro-rapido/quickstart.md` §4 paso 5
   - Respaldar la base de la demo antes de aplicar `0004` (`docs/operacion-demo.md`), aplicar `0004`, generar un cobro `$0.01` con **Sin vencimiento** (y otro de monto libre), confirmar `"Sin vencimiento"`, descargar el QR PNG y pagarlo desde la app del banco verificando aviso visual y sonoro (`CE-009`).
   - **RF**: RF-008, RF-014, RF-021, RF-026 (CE-009)
   - **Dep.**: T038 (y autorización expresa de Hugo en ese momento; escritura secuencial tras `T038` en `specs/004-cobro-rapido/verification-guide.md`)
   - **Hecho cuando**: el pago real **Sin vencimiento** se completa y avisa `"Pago recibido"` de punta a punta, y la evidencia (sin secretos ni datos bancarios) queda en la sección FN de `specs/004-cobro-rapido/verification-guide.md`.
-- [ ] T040 Validar `specs/004-cobro-rapido/quickstart.md` de punta a punta (§1 a §4) y marcar los criterios de finalización cumplidos en `specs/004-cobro-rapido/spec.md` §9
+- [X] T040 Validar `specs/004-cobro-rapido/quickstart.md` de punta a punta (§1 a §4) y marcar los criterios de finalización cumplidos en `specs/004-cobro-rapido/spec.md` §9
   - **RF**: RF-001 a RF-048 (CE-001 a CE-010)
   - **Dep.**: T037, T038, T039
   - **Hecho cuando**: cada sección de `quickstart.md` (§1 a §4) está enlazada a su resultado verificado en `verification-guide.md` y todas las casillas de `spec.md §9` quedan completadas.
-- [ ] T041 Cierre de FN: suites completas en verde, `specs/004-cobro-rapido/verification-guide.md` completa, entrega final a Miguel (`#87`), estado final en `tasks.md` y commit sugerido
+- [X] T041 Cierre de FN: suites completas en verde, `specs/004-cobro-rapido/verification-guide.md` completa, entrega final a Miguel (`#87`), estado final en `tasks.md` y commit sugerido
   - Entregar la versión final de `specs/004-cobro-rapido/quickstart.md` y `specs/004-cobro-rapido/verification-guide.md` (secciones `F1`–`FN`) a Miguel (`#87`) para la guía QA completa en `docs/qa/` (`QT-6`).
   - Commit sugerido (cierre `004` sin re-cerrar `#132`, ya cerrado en el PR inicial de documentación, `QT-6`): `docs(004): cierre de la spec 004, aplicación de C-12 a C-14 y guía de verificación final (FN)`.
   - **RF**: RF-001 a RF-048 (CE-001 a CE-010)

@@ -2,7 +2,7 @@
 
 - **ID**: `001-backend-mvp`
 - **Fecha**: `2026-11-14`
-- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-14, después de la entrevista (E-1 a E-7) y de la QA (QA-1 a QA-10, todas aplicadas). Se entrega en dos cortes (§1.2). El cambio C-1 (QR reutilizado y monto distinto en el corte M0) se aprobó y aplicó el 2026-11-14 (§8.2). El cambio C-2 (hora actual del servidor en cada cobro, pedido por la spec 002) se aprobó y aplicó el 2026-11-15. El cambio C-6 (spec 003: cobros, pagos y avisos en la base de datos) se aprobó el 2026-11-20 y se aplicó el 2026-11-24. El cambio C-11 (origen en los POST de crear y cancelar, issue #145) se aprobó y aplicó el 2026-11-25.
+- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-14, después de la entrevista (E-1 a E-7) y de la QA (QA-1 a QA-10, todas aplicadas). Se entrega en dos cortes (§1.2). El cambio C-1 (QR reutilizado y monto distinto en el corte M0) se aprobó y aplicó el 2026-11-14 (§8.2). El cambio C-2 (hora actual del servidor en cada cobro, pedido por la spec 002) se aprobó y aplicó el 2026-11-15. El cambio C-6 (spec 003: cobros, pagos y avisos en la base de datos) se aprobó el 2026-11-20 y se aplicó el 2026-11-24. El cambio C-11 (origen en los POST de crear y cancelar, issue #145) se aprobó y aplicó el 2026-11-25. El cambio C-12 (spec 004: duración de 6 minutos a 24 horas, por defecto 10 minutos, y duración 0 sin vencimiento) se aplicó el 2026-11-29.
 - **Rama**: `feature/18-backend-mvp`
 - **Issues**: #18 (estructura), #62 (crear cobro), #63 (aviso de pago), #65 (despliegue, solo como dependencia)
 - **Entrada**: "iniciemos la entrevista y preparativos de la redaccion de la spec 001"
@@ -42,9 +42,9 @@ Ya existe un prototipo con 15 pruebas que creó un cobro real el 14 nov. Esta sp
 | Consulta de respaldo | Cuando el servidor le pregunta directamente a pey qué pagos tiene el QR de un cobro. |
 | Canal de avisos | La conexión abierta por la que la pantalla del negocio se entera, sin recargar, de los pagos y cambios de estado de un cobro. |
 | IP del cliente | La dirección de quien usa la demo, no la del proxy del hosting por el que pasa la petición. |
-| Vigencia | Los 10 minutos durante los que el QR se muestra como cobrable. |
-| Ventana de escucha | Desde que se crea el cobro hasta 10 minutos después de su vencimiento (en el corte M0, hasta el vencimiento). Durante ella el sistema sigue detectando y avisando pagos. |
-| Estados del cobro | *Pendiente* (sin pagos, dentro de la vigencia), *pagado* (recibió al menos un pago), *vencido* (pasó la vigencia sin pagos) y *cancelado* (el negocio lo canceló sin pagos). |
+| Vigencia | El tiempo durante el que el QR se muestra como cobrable. El negocio elige de 6 minutos (360 s) a 24 horas (86 400 s); si no elige, son 10 minutos (600 s). Un QR sin vencimiento (duración 0) no tiene hora de vencimiento y sigue cobrable (C-12). |
+| Ventana de escucha | En un cobro que vence, desde su creación hasta 10 minutos después del vencimiento (en el corte M0, hasta el vencimiento). En un cobro sin vencimiento, las 24 horas siguientes a la creación: durante ellas el sistema detecta y avisa pagos en vivo. Después de esa ventana, un aviso firmado de pey se sigue registrando (C-12). |
+| Estados del cobro | *Pendiente* (sin pagos y, si el cobro vence, dentro de la vigencia), *pagado* (recibió al menos un pago), *vencido* (pasó la vigencia sin pagos; un cobro sin vencimiento no llega a este estado) y *cancelado* (el negocio lo canceló sin pagos). |
 
 ### 1.2 Cortes de entrega (QA-1)
 
@@ -181,9 +181,9 @@ Cada RF lleva su corte: **[M0]** para el kickoff o **[C2]** para el corte 2 (§1
 - **RF-004** (No deseado) [M0]: SI el monto no es válido, ENTONCES EL SISTEMA rechazará el cobro con un mensaje para el dueño sin pedirle nada a pey.
 - **RF-005** (Ubicuo) [M0]: EL SISTEMA aceptará un concepto opcional de máximo 40 caracteres imprimibles, usará "Cobro" cuando falte y quitará los espacios sobrantes.
 - **RF-042** (No deseado) [M0]: SI el concepto tiene caracteres no imprimibles, ENTONCES EL SISTEMA rechazará el cobro con un mensaje para el dueño sin pedirle nada a pey.
-- **RF-006** (Ubicuo) [M0]: EL SISTEMA pedirá cada QR a pey con una vigencia de 10 minutos.
+- **RF-006** (Ubicuo) [M0]: EL SISTEMA pedirá cada QR a pey con la duración del cobro: un entero de 360 a 86 400 segundos (de 6 minutos a 24 horas), 600 segundos (10 minutos) si el negocio no la indica, o 0 cuando el QR no vence. Si la duración no es un entero de ese conjunto (booleana, decimal, texto, negativa o fuera de rango), la rechazará sin pedirle nada a pey (C-12).
 - **RF-007** (Ubicuo) [M0]: EL SISTEMA enviará a pey el identificador interno del cobro junto con la solicitud del QR, para poder relacionar cada pago con su cobro.
-- **RF-008** (Ubicuo) [M0]: EL SISTEMA devolverá de cada cobro su identificador, su identificador CoDi, el monto pedido o la indicación de monto libre, el concepto, el estado, el contenido del QR, la imagen del QR cuando pey la entregue, la hora de creación, la hora de vencimiento, el número de pagos recibidos, el total recibido, la hora del último pago y la hora actual del servidor (C-2).
+- **RF-008** (Ubicuo) [M0]: EL SISTEMA devolverá de cada cobro su identificador, su identificador CoDi, el monto pedido o la indicación de monto libre, el concepto, el estado, el contenido del QR, la imagen del QR cuando pey la entregue, la hora de creación, la duración pedida en segundos (0 si no vence), la hora de vencimiento cuando el cobro vence (ausente si no vence), el fin de la ventana de escucha, el número de pagos recibidos, el total recibido, la hora del último pago y la hora actual del servidor (C-2, C-12).
 - **RF-009** (No deseado) [M0]: SI pey no crea el QR, ENTONCES EL SISTEMA responderá con un mensaje para el dueño y no guardará el cobro.
 - **RF-010** (No deseado) [M0]: SI pey no crea el QR, ENTONCES EL SISTEMA distinguirá en su respuesta cuatro causas: falta configuración, llave rechazada, pey en mantenimiento y error general.
 
@@ -202,14 +202,14 @@ Cada RF lleva su corte: **[M0]** para el kickoff o **[C2]** para el corte 2 (§1
 
 **Vigencia, vencimiento y cancelación**
 
-- **RF-021** (Dirigido por evento) [M0]: CUANDO pasan 10 minutos desde la creación de un cobro *pendiente*, EL SISTEMA lo pasará a *vencido*.
-- **RF-022** (Estado) [C2]: MIENTRAS un cobro está dentro de los 10 minutos posteriores a su vencimiento, EL SISTEMA seguirá registrando y avisando sus pagos, sea cual sea su estado.
+- **RF-021** (Dirigido por evento) [M0]: CUANDO pasa la duración elegida desde la creación de un cobro *pendiente* que sí vence, EL SISTEMA lo pasará a *vencido*. Un cobro de duración 0 no pasa a *vencido* (C-12).
+- **RF-022** (Estado) [C2]: MIENTRAS un cobro que sí vence está dentro de los 10 minutos posteriores a su vencimiento, EL SISTEMA seguirá registrando y avisando sus pagos, sea cual sea su estado. Esa gracia de 10 minutos no se suma a un cobro sin vencimiento: su ventana de escucha en vivo dura 24 horas desde la creación (C-12).
 - **RF-023** (Dirigido por evento) [C2]: CUANDO el negocio cancela un cobro *pendiente*, EL SISTEMA lo pasará a *cancelado*.
 - **RF-024** (No deseado) [C2]: SI el negocio intenta cancelar un cobro que no está *pendiente*, ENTONCES EL SISTEMA lo rechazará con un mensaje para el dueño.
 
 **Consulta de respaldo**
 
-- **RF-025** (Estado) [M0]: MIENTRAS un cobro está dentro de su ventana de escucha, EL SISTEMA le preguntará a pey por los pagos de su QR cuando se consulte el cobro, como máximo una vez cada 3 segundos por cobro.
+- **RF-025** (Estado) [M0]: MIENTRAS un cobro está dentro de su ventana de escucha (la duración elegida más 10 minutos de gracia si vence, o 24 horas desde la creación si no vence), EL SISTEMA le preguntará a pey por los pagos de su QR cuando se consulte el cobro, como máximo una vez cada 3 segundos por cobro (C-12).
 - **RF-040** (Estado) [M0]: MIENTRAS un cobro tiene al menos un canal de avisos abierto dentro de su ventana de escucha, EL SISTEMA le preguntará a pey por los pagos de su QR cada 5 segundos, sin esperar a que la pantalla consulte.
 - **RF-026** (Dirigido por evento) [M0]: CUANDO la consulta de respaldo encuentra una transacción pagada nueva, EL SISTEMA la registrará y la avisará igual que si hubiera llegado por el aviso de pey.
 - **RF-027** (No deseado) [M0]: SI pey no responde a la consulta de respaldo, ENTONCES EL SISTEMA devolverá el cobro con su último estado conocido.
@@ -218,9 +218,9 @@ Cada RF lleva su corte: **[M0]** para el kickoff o **[C2]** para el corte 2 (§1
 
 - **RF-028** (Ubicuo) [M0]: EL SISTEMA ofrecerá por cada cobro un canal de avisos.
 - **RF-029** (Dirigido por evento) [M0]: CUANDO se registra un pago, EL SISTEMA emitirá por el canal un aviso de pago con su número, el monto recibido, su hora, el monto pedido o la indicación de monto libre y el total recibido.
-- **RF-030** (Dirigido por evento) [M0; *cancelado* en C2]: CUANDO un cobro pasa a *vencido* o a *cancelado*, EL SISTEMA emitirá ese estado por el canal en menos de 15 segundos.
+- **RF-030** (Dirigido por evento) [M0; *cancelado* en C2]: CUANDO un cobro que sí vence pasa a *vencido*, o un cobro pasa a *cancelado*, EL SISTEMA emitirá ese estado por el canal en menos de 15 segundos. Un cobro sin vencimiento no emite *vencido* (C-12).
 - **RF-031** (Dirigido por evento) [M0]: CUANDO la pantalla abre el canal de un cobro, EL SISTEMA emitirá de inmediato su estado actual, con el número de pagos y el total recibido.
-- **RF-032** (Dirigido por evento) [M0]: CUANDO termina la ventana de escucha de un cobro, EL SISTEMA cerrará su canal de avisos.
+- **RF-032** (Dirigido por evento) [M0]: CUANDO termina la ventana de escucha de un cobro, EL SISTEMA cerrará su canal de avisos. En un cobro que vence, esa ventana incluye los 10 minutos de gracia del corte 2. En un cobro sin vencimiento termina a las 24 horas, con el cierre y sin evento *vencido* (C-12).
 - **RF-043** (No deseado) [M0]: SI la pantalla abre el canal de un cobro cuya ventana de escucha ya terminó, ENTONCES EL SISTEMA emitirá su estado actual y cerrará el canal de inmediato.
 - **RF-033** (Estado) [M0]: MIENTRAS el canal de avisos está abierto, EL SISTEMA enviará una señal de vida al menos cada 15 segundos.
 
@@ -241,7 +241,7 @@ Cada RF lleva su corte: **[M0]** para el kickoff o **[C2]** para el corte 2 (§1
 
 ### 3.2 Entidades clave
 
-- **Cobro**: lo que el negocio pide. Monto pedido (o monto libre), concepto, referencia numérica, identificador CoDi, contenido e imagen del QR, estado (*pendiente*, *pagado*, *vencido*, *cancelado*), hora de creación, hora de vencimiento y fin de la ventana de escucha. Tiene cero o más pagos.
+- **Cobro**: lo que el negocio pide. Monto pedido (o monto libre), concepto, referencia numérica, identificador CoDi, contenido e imagen del QR, estado (*pendiente*, *pagado*, *vencido*, *cancelado*), hora de creación, duración pedida en segundos, hora de vencimiento (ausente si no vence) y fin de la ventana de escucha. Tiene cero o más pagos (C-12).
 - **Pago**: una transacción pagada que pey confirma para el QR de un cobro. Identificador de transacción (único), número dentro del cobro, monto recibido, monto base (cuando pey lo reporta) y hora de pago.
 
 ---
@@ -250,9 +250,9 @@ Cada RF lleva su corte: **[M0]** para el kickoff o **[C2]** para el corte 2 (§1
 
 | Caso | Comportamiento esperado | Requisitos |
 |---|---|---|
-| QR vencido sin pago | A los 10 minutos el cobro pasa a *vencido* y el canal lo avisa en menos de 15 s. Desde el corte 2, el canal sigue abierto 10 minutos más por si llega un pago tardío. | RF-021, RF-030, RF-022 |
-| **Pago tardío** (hasta 10 minutos después de vencer) | Desde el corte 2, pasa a *pagado* y se avisa por el canal, igual que un pago a tiempo (principio VIII). En el corte M0, si llega por el aviso de pey, pasa a *pagado* pero el canal ya está cerrado. | RF-017, RF-022 |
-| Pago después de la ventana de escucha | Si llega por el aviso de pey, se registra en el cobro y queda en el registro, pero el canal ya está cerrado y la consulta de respaldo ya no pregunta a pey. La conciliación de la spec 003 (RF-061) consulta una vez a pey cuando termina la ventana y registra lo que falte, sin canal. | RF-012, RF-025, RF-032 |
+| QR vencido sin pago | Al cumplirse la duración elegida (10 minutos si no se eligió otra) el cobro pasa a *vencido* y el canal lo avisa en menos de 15 s. Desde el corte 2, el canal sigue abierto 10 minutos más por si llega un pago tardío. Un cobro sin vencimiento no pasa a *vencido* (C-12). | RF-021, RF-030, RF-022 |
+| **Pago tardío** (hasta 10 minutos después de vencer) | Desde el corte 2, pasa a *pagado* y se avisa por el canal, igual que un pago a tiempo (principio VIII). En el corte M0, si llega por el aviso de pey, pasa a *pagado* pero el canal ya está cerrado. Un cobro sin vencimiento no vence: durante 24 horas el pago se avisa en vivo (C-12). | RF-017, RF-022 |
+| Pago después de la ventana de escucha | Si llega por el aviso de pey, se registra en el cobro y queda en el registro, pero el canal ya está cerrado y la consulta de respaldo ya no pregunta a pey. La conciliación de la spec 003 (RF-061) consulta una vez a pey cuando termina la ventana y registra lo que falte, sin canal. En un cobro sin vencimiento eso ocurre al cumplirse las 24 horas, y un aviso firmado posterior se sigue registrando (C-12). | RF-012, RF-025, RF-032 |
 | Abrir el canal después de la ventana de escucha | Emite el estado actual y se cierra de inmediato. | RF-043 |
 | **QR reutilizado** (varios pagos al mismo QR) | Cada transacción pagada distinta es un pago nuevo: se registra, se numera y se avisa, sin límite (desde el corte M0, C-1). | RF-015, RF-016, RF-029 |
 | **Monto distinto** en un cobro de monto fijo | Con monto fijo el banco cobra exactamente lo pedido, así que no debería ocurrir. Se compara el monto base (o el recibido, si pey no da el desglose); si difiere, se registra, el aviso muestra ambos montos y queda una advertencia. Una propina o comisión reportada en el desglose no cuenta como monto distinto. | RF-018, RF-019, RF-020 |
@@ -283,7 +283,7 @@ Cada RF lleva su corte: **[M0]** para el kickoff o **[C2]** para el corte 2 (§1
 |---|---|
 | La pantalla del negocio (monto, QR grande, sonido, contador "pago n"). La pantalla podrá escuchar varios cobros a la vez para enterarse de pagos tardíos o de cobros cancelados. | #64 (spec propia de la web) |
 | Despliegue con HTTPS y alta del aviso en el portal de pey | #65 |
-| QR permanente o con vigencia elegida por el dueño (por ejemplo, impreso en el mostrador) | Issue por crear |
+| QR permanente o con vigencia elegida por el dueño (por ejemplo, impreso en el mostrador) | Resuelto por la spec 004 (C-12): duración de 6 minutos a 24 horas, por defecto 10 minutos, y duración 0 sin vencimiento |
 | Registro e inicio de sesión de negocios: hay un solo negocio de demo | #24 |
 | Base de datos | Resuelto por la spec 003: los cobros, pagos y avisos se guardan |
 | Cuenta bancaria propia por negocio | Issue por crear |
@@ -323,7 +323,7 @@ Cada RF lleva su corte: **[M0]** para el kickoff o **[C2]** para el corte 2 (§1
 - pey solo tiene ambiente de producción; las pruebas reales son de $0.01 con autorización de Hugo.
 - Un solo servidor atiende la demo; no hay varias copias corriendo a la vez.
 - Cualquiera que conozca el identificador de un cobro puede verlo o cancelarlo. Se acepta en el MVP porque no hay cuentas (#24) y los identificadores no se pueden adivinar.
-- El máximo de $100 por cobro, la vigencia de 10 minutos y el límite de 10 cobros por minuto por IP vienen del issue #62 y del prototipo, y no se preguntaron por tener una respuesta obvia.
+- El máximo de $100 por cobro y el límite de 10 cobros por minuto por IP vienen del issue #62 y del prototipo, y no se preguntaron por tener una respuesta obvia. La vigencia por defecto sigue siendo 10 minutos; la duración elegida y el QR sin vencimiento los fija la spec 004 (C-12).
 
 **Dependencias externas**
 

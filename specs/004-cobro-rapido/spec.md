@@ -2,7 +2,7 @@
 
 - **ID**: `004-cobro-rapido`
 - **Fecha**: `2026-11-26`
-- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-26 después de la entrevista (`E-1` a `E-9`) y de la revisión QA en una sola pasada (`QA-1` a `QA-8` y sus 2 erratas, todas aplicadas). Se entrega en dos cortes (§1.2). Sin marcas `[NECESITA ACLARACIÓN]` abiertas. Los cambios a specs aprobadas (`C-12` en spec 001, `C-13` en spec 002 y `C-14` en spec 003, §8.2) quedan aprobados por separado y pendientes de aplicar en sus fases correspondientes.
+- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-26 después de la entrevista (`E-1` a `E-9`) y de la revisión QA en una sola pasada (`QA-1` a `QA-8` y sus 2 erratas, todas aplicadas). Se entrega en dos cortes (§1.2). Sin marcas `[NECESITA ACLARACIÓN]` abiertas. Los cambios a specs aprobadas (`C-12` en spec 001, `C-13` en spec 002 y `C-14` en spec 003, §8.2) quedaron aplicados el 2026-11-29, en el Paso 1 de FN.
 - **Rama**: `feature/132-spec-004-cobro-rapido`
 - **Issues**: #132 (escribir la spec 004), #120 (duración del QR en el servidor, N-06), #100 (calculadora en la pantalla de cobro), #121 (selector de duración en la web, N-06). Depende de #119 (actualización de persistencia para QR sin vencimiento en el corte 2) y alimenta #76 (requisitos de las apps móviles). Los issues #31 y #32 ya se cerraron como cumplidos en la spec 002; el rediseño visual global sigue en #118.
 - **Entrada**: "revisa el repo, instalate spec kit y de acuerdo a las issues que Hugo tiene asignadas en el repo, vamos a realizar la spec 004 para continuar el desarrollo."
@@ -331,13 +331,13 @@ Cada requisito lleva su corte: **`[C1]`** o **`[C2]`** (§1.2).
 
 ### 8.2 Cambios a otras specs
 
-*(El último cambio registrado en `main` es `C-11` del PR #146. `C-12`, `C-13` y `C-14` se aplicarán en las specs afectadas durante la ejecución de las fases correspondientes.)*
+*(El último cambio registrado en `main` antes de esta spec es `C-11` del PR #146. `C-12`, `C-13` y `C-14` quedaron aplicados el 2026-11-29, en el Paso 1 de FN, en las specs, contratos, modelos de datos y README afectados.)*
 
 | # | Spec | Cambio propuesto | Origen | Estado |
 |---|---|---|---|---|
-| C-12 | 001 | Ampliar la vigencia fija de 10 minutos (`RF-006`, `RF-021`, `RF-030`, `§1.1`, `§4`, `§5`) para aceptar duración configurable de 6 minutos a 24 horas en el corte 1 (por defecto 10 minutos, manteniendo gracia de +10 min en `RF-022`/`RF-025`/`RF-032`) y duración `0` sin vencimiento en el corte 2 (sin expiración, sin evento `vencido`, ventana de escucha en vivo de 24 h y registro permanente de avisos firmados). Ampliar `RF-008` con la duración del cobro y la hora de vencimiento opcional (ausente en cobros sin vencimiento). | E-1, E-2, E-3, E-9, QA-3 | Aprobado · sin aplicar (2026-11-26) |
-| C-13 | 002 | Ampliar el teclado (`RF-001`–`RF-004`, `RF-006`, `RF-008`, `RF-009`, `RF-014`, `RF-042`, `RF-048`, `RF-065`–`RF-068`) para soportar la calculadora por operando (`+`, `×`, `⌫`, `C`, expresión secundaria y total grande, conservación de expresión en error) y el selector de duración en Cobrar y Monto libre con reinicio a 10 min; ampliar la vista QR y la escucha (`RF-018`, `RF-035`, `RF-043`, `RF-046`, `RF-049`, `RF-051`, `RF-069`, `RF-070`, `RF-071`, `§4`, `§5`) con formato `H:MM:SS` desde 60 min, acotado de 20 min para cobros anteriores > 1 h incluidos los cancelados (`RF-049`, `QA-4`), etiqueta `"Sin vencimiento"` con aviso y ocultamiento de *Cancelar cobro* al terminar las 24 h (`RF-046`) así como mostrar `"Sin vencimiento"` en lugar de cuenta regresiva al pulsar *Mostrar QR otra vez* (`RF-070`) en corte 2, y botón **Descargar QR**. | E-1 a E-9, QA-1, QA-3, QA-4, QA-5, QA-6, QA-7, QT-5 | Aprobado · sin aplicar (2026-11-26; ampliado por QT-5 el 2026-11-27) |
-| C-14 | 003 | Ampliar `RF-001`, `RF-006` y `RF-018` para incluir en el guardado y las migraciones (`#119`) la duración del cobro y permitir cobros sin hora de vencimiento (`expira_en` ausente) en el corte 2, manteniendo `fin_ventana` obligatoria (24 h desde la creación) para la conciliación de `RF-061`. | E-2, E-3, QA-3 | Aprobado · sin aplicar (2026-11-26) |
+| C-12 | 001 | Ampliar la vigencia fija de 10 minutos (`RF-006`, `RF-021`, `RF-030`, `§1.1`, `§4`, `§5`) para aceptar duración configurable de 6 minutos a 24 horas en el corte 1 (por defecto 10 minutos, manteniendo gracia de +10 min en `RF-022`/`RF-025`/`RF-032`) y duración `0` sin vencimiento en el corte 2 (sin expiración, sin evento `vencido`, ventana de escucha en vivo de 24 h y registro permanente de avisos firmados). Ampliar `RF-008` con la duración del cobro y la hora de vencimiento opcional (ausente en cobros sin vencimiento). | E-1, E-2, E-3, E-9, QA-3 | Aplicado (2026-11-29) |
+| C-13 | 002 | Ampliar el teclado (`RF-001`–`RF-004`, `RF-006`, `RF-008`, `RF-009`, `RF-014`, `RF-042`, `RF-048`, `RF-065`–`RF-068`) para soportar la calculadora por operando (`+`, `×`, `⌫`, `C`, expresión secundaria y total grande, conservación de expresión en error) y el selector de duración en Cobrar y Monto libre con reinicio a 10 min; ampliar la vista QR y la escucha (`RF-018`, `RF-035`, `RF-043`, `RF-046`, `RF-049`, `RF-051`, `RF-069`, `RF-070`, `RF-071`, `§4`, `§5`) con formato `H:MM:SS` desde 60 min, acotado de 20 min para cobros anteriores > 1 h incluidos los cancelados (`RF-049`, `QA-4`), etiqueta `"Sin vencimiento"` con aviso y ocultamiento de *Cancelar cobro* al terminar las 24 h (`RF-046`) así como mostrar `"Sin vencimiento"` en lugar de cuenta regresiva al pulsar *Mostrar QR otra vez* (`RF-070`) en corte 2, y botón **Descargar QR**. | E-1 a E-9, QA-1, QA-3, QA-4, QA-5, QA-6, QA-7, QT-5 | Aplicado (2026-11-29) |
+| C-14 | 003 | Ampliar `RF-001`, `RF-006` y `RF-018` para incluir en el guardado y las migraciones (`#119`) la duración del cobro y permitir cobros sin hora de vencimiento (`expira_en` ausente) en el corte 2, manteniendo `fin_ventana` obligatoria (24 h desde la creación) para la conciliación de `RF-061`. | E-2, E-3, QA-3 | Aplicado (2026-11-29) |
 
 ### 8.3 Propuestas
 
@@ -379,8 +379,8 @@ Cada requisito lleva su corte: **`[C1]`** o **`[C2]`** (§1.2).
 ## 9. Criterios de finalización
 
 - [x] Revisión `/qa-spec 004` ejecutada en una sola pasada y todos los hallazgos QA (`QA-1` a `QA-8`) decididos y aplicados por Hugo.
-- [x] Cambios `C-12`, `C-13` y `C-14` aprobados por separado por Hugo (pendientes de aplicar en sus fases correspondientes).
-- [ ] Cada RF (`RF-001` a `RF-048`) tiene al menos una prueba automática o un paso de verificación manual en el plan y las tareas.
-- [ ] Todos los criterios de éxito (`CE-001` a `CE-010`) están comprobados (incluidos los cobros reales de `$0.01` de Corte 1 y Corte 2).
+- [x] Cambios `C-12`, `C-13` y `C-14` aprobados por separado por Hugo y aplicados el 2026-11-29 (FN, T037).
+- [x] Cada RF (`RF-001` a `RF-048`) tiene al menos una prueba automática o un paso de verificación manual en el plan y las tareas.
+- [x] Todos los criterios de éxito (`CE-001` a `CE-010`) están comprobados (incluidos los cobros reales de `$0.01` de Corte 1 y Corte 2).
 - [x] No quedan marcas `[NECESITA ACLARACIÓN]` abiertas.
-- [ ] Revisión de seguridad realizada: validación de duración en servidor, secretos fuera de la web y del repositorio, firma de webhooks intacta y expresión de calculadora tratada solo como texto seguro.
+- [x] Revisión de seguridad realizada: validación de duración en servidor, secretos fuera de la web y del repositorio, firma de webhooks intacta y expresión de calculadora tratada solo como texto seguro.

@@ -23,14 +23,19 @@ RF-001 a RF-078 (cada fila cita los suyos).
 
 | Elemento | `data-prueba` | Comportamiento | Requisitos |
 |---|---|---|---|
-| Monto en grande con "$" | `monto` | Muestra el texto tecleado tal cual ("$25.", "$0.") | RF-002 |
+| Monto en grande con "$" | `monto` | Total de la cuenta. Si no hay operadores, el texto tecleado ("$25.", "$0.") | RF-002 (C-13) |
+| Expresión secundaria | `expresion` | La cuenta completa cuando hay `+` o `×` (`3 × 25 + 20`). Oculta si es un solo número | RF-002 (C-13) |
 | Teclas 0 a 9 | `tecla-0` … `tecla-9` | `aplicar_tecla` | RF-001, RF-003, RF-066, RF-068 |
 | Tecla punto | `tecla-punto` | `aplicar_tecla` | RF-001, RF-004, RF-067 |
-| Tecla borrar | `tecla-borrar` | Quita el último carácter | RF-001 |
+| Tecla sumar | `tecla-mas` | Texto `+`. `aria-label` "Sumar" | RF-001 (C-13) |
+| Tecla multiplicar | `tecla-por` | Texto `×`. `aria-label` "Multiplicar" | RF-001 (C-13) |
+| Tecla borrar | `tecla-borrar` | Texto `⌫`. `aria-label` "Borrar último carácter". Quita el último carácter o el operador final | RF-001 (C-13) |
+| Tecla limpiar | `tecla-limpiar` | Texto `C`. `aria-label` "Limpiar todo". Vacía la expresión | RF-001 (C-13) |
+| Selector de duración | `selector-duracion` | `role="radiogroup"` y `aria-label` "Duración del QR". Opciones con `role="radio"`: `duracion-360` "6 min", `duracion-600` "10 min" (elegida al abrir y al volver a Teclado), `duracion-1800` "30 min", `duracion-3600` "1 h", `duracion-86400` "24 h" y `duracion-0` "Sin vencimiento" | RF-009, RF-042, RF-048 (C-13) |
 | Campo concepto (`maxlength="40"`) | `concepto` | Opcional; abre el teclado del sistema solo al tocarlo | RF-005 |
-| Botón "Cobrar" | `cobrar` | Desactivado si el monto está vacío o vale 0 | RF-006, RF-009, RF-011 |
-| Botón "Monto libre" (C2) | `monto-libre` | Desactivado si hay un monto mayor a 0 | RF-007, RF-008, RF-065 |
-| Mensaje de error | `mensaje` | Texto del servidor, "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo." o "No se pudo mostrar el QR. Intenta de nuevo." (RF-078). Se borra al teclear | RF-012, RF-013, RF-078 |
+| Botón "Cobrar" | `cobrar` | Desactivado si la entrada está vacía, vale 0, termina en operador, el total es $0.00 o supera $999,999.99 | RF-006, RF-009, RF-011 (C-13) |
+| Botón "Monto libre" (C2) | `monto-libre` | Desactivado si hay un operador o un monto mayor a 0 | RF-007, RF-008, RF-065 (C-13) |
+| Mensaje de error | `mensaje` | Texto del servidor, "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.", "No se pudo mostrar el QR. Intenta de nuevo." (RF-078) o "El total es demasiado grande". Se borra al teclear. Un error de creación conserva la expresión y la duración | RF-012, RF-013, RF-014, RF-078 (C-13) |
 
 ### Generando QR (`data-prueba="vista-generando"`)
 
@@ -46,8 +51,11 @@ RF-001 a RF-078 (cada fila cita los suyos).
 | Monto pedido o "Monto libre" | `qr-monto` | — | RF-016 |
 | Concepto | `qr-concepto` | Solo texto | RF-016, RF-077 |
 | "Escanéalo desde la app de tu banco, en la opción CoDi" | `indicacion-codi` | Siempre visible | RF-017 |
-| Cuenta regresiva `m:ss` | `cuenta` | Con la hora del servidor | RF-018, RF-019 |
-| Botón "Cancelar cobro" (C2) | `cancelar` | Solo con el cobro *pendiente*; mientras cancela muestra "Cancelando…" y no responde | RF-046, RF-047, RF-072, RF-073 |
+| Cuenta regresiva o "Sin vencimiento" | `cuenta` | Con la hora del servidor. Menos de 60 minutos: `M:SS` o `MM:SS`. Desde 60 minutos: `H:MM:SS`. Sin vencimiento: el texto "Sin vencimiento", también al pulsar Mostrar QR otra vez (C-13) | RF-018, RF-019, RF-070 |
+| Aviso de fin de escucha | `aviso-fin-escucha` | Oculto hasta las 24 horas de un QR sin vencimiento. Entonces muestra "Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla." | RF-046, RF-071 (C-13) |
+| Botón "Descargar QR" | `descargar-qr` | Texto "Descargar QR". `aria-label` "Descargar imagen del QR". Visible mientras la vista muestra la imagen | RF-018 (C-13) |
+| Mensaje de descarga | `mensaje-descarga` | "No se pudo descargar el QR. Intenta de nuevo." si el navegador no completa la descarga. No oculta el QR | RF-018 (C-13) |
+| Botón "Cancelar cobro" (C2) | `cancelar` | Solo con el cobro *pendiente*. Oculto al terminar las 24 horas de un QR sin vencimiento. Mientras cancela muestra "Cancelando…" y no responde | RF-046, RF-047, RF-072, RF-073 (C-13) |
 | Mensaje de cancelación rechazada (C2) | `mensaje-cancelar` | Texto del servidor o de conexión | RF-050 |
 | Botón "Nuevo cobro" | `nuevo-cobro` | — | RF-041, RF-042 |
 
@@ -69,7 +77,7 @@ RF-001 a RF-078 (cada fila cita los suyos).
 | Concepto | `pagado-concepto` | Solo texto | RF-023, RF-077 |
 | Monto pedido y monto recibido, si es distinto | `pagado-distinto` | Solo si el pago trae `monto_distinto` | RF-028 |
 | "Pago n" y total recibido (C2) | `pagado-numero`, `pagado-total` | Desde el segundo pago | RF-027 |
-| Botón "Mostrar QR otra vez" (C2) | `mostrar-qr` | Solo mientras el QR siga vigente | RF-069, RF-070 |
+| Botón "Mostrar QR otra vez" (C2) | `mostrar-qr` | Mientras el QR siga vigente, o, si no vence, mientras no terminen las 24 horas. Al pulsar, la vista QR muestra la cuenta regresiva o "Sin vencimiento". Al cumplir las 24 horas se oculta | RF-069, RF-070 (C-13) |
 | Botón "Nuevo cobro" | `nuevo-cobro` | La vista se queda hasta este toque (o Mostrar QR otra vez) | RF-026, RF-041 |
 
 ### Error (`data-prueba="vista-error"`)
