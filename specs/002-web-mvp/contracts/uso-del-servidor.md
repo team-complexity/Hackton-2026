@@ -24,8 +24,8 @@ Todas las rutas se arman como `servidor + ruta`. Es el único lugar con la direc
 
 | Petición | Cuándo | Requisitos |
 |---|---|---|
-| `{"monto": 25.5, "concepto": "Tacos"}` | Cobrar | RF-009 |
-| `{"monto": null, "concepto": "Propina"}` | Monto libre (C2) | RF-008 |
+| `{"monto": 25.5, "concepto": "Tacos", "duracion_segundos": 600}` | Cobrar. `duracion_segundos` es la opción elegida: 360, 600, 1800, 3600, 86400 o 0 (C-13) | RF-009 |
+| `{"monto": null, "concepto": "Propina", "duracion_segundos": 600}` | Monto libre (C2), con la misma duración | RF-008 |
 
 | Respuesta | Qué hace la pantalla | Requisitos |
 |---|---|---|
@@ -66,17 +66,21 @@ La pantalla abre como máximo **3 canales a la vez**: el del cobro en pantalla y
 | `pago` | Avisa el pago si es nuevo, con el cobro que viene en el evento | RF-022, RF-023, RF-029, RF-044, RF-045 |
 | `vencido` | Vista QR vencido si es el cobro en pantalla y no tiene pagos | RF-035 |
 | `cancelado` | Si es el cobro en pantalla y esta pantalla no lo canceló, actúa como una cancelación propia confirmada | RF-074 |
-| `fin` | `close()` y termina la escucha | RF-040 |
+| `fin` | `close()` y termina la escucha. Si el cobro no vence, la vista QR permanece con "Sin vencimiento" y el aviso de fin de las 24 horas; no pasa a QR vencido. En Pago recibido se oculta Mostrar QR otra vez (C-13) | RF-040, RF-046, RF-069 |
 | `error` (del navegador) | Empieza la consulta cada 3 s y muestra "Reconectando…". Si el canal queda `CLOSED` y la consulta da 200, reintenta abrirlo cada 15 s | RF-030, RF-031, RF-034 |
 
-## 5. Campo que agrega el C-2
+## 5. Campos del cobro que usa la pantalla
 
 | Campo | Tipo | Dónde | Uso | Requisitos |
 |---|---|---|---|---|
 | `hora_servidor` | entero (Unix) | En cada objeto cobro (crear, ver, cancelar y eventos del canal) | `desfase = hora_servidor − ahora_del_celular` (R-6) | RF-019, CE-009, CE-016 |
+| `duracion_segundos` | entero | En cada objeto cobro | 600 por defecto, o 0 si no vence (C-13) | RF-009, RF-018 |
+| `expira_en` | entero (Unix) o `null` | En cada objeto cobro | `null` cuando el cobro no vence; la cuenta no lo trata como ya vencido (C-13) | RF-018, RF-035 |
+| `fin_ventana` | entero (Unix) | En cada objeto cobro | Cierra la escucha. En un cobro sin vencimiento es la creación más 24 horas (C-13) | RF-040, RF-051 |
 
 - Nombre fijado al aplicar el C-2 en la spec 001 (2026-11-15): `hora_servidor`, entero Unix truncado de la hora del servidor al armar el objeto.
-- Si no viene, la pantalla usa el reloj del celular y deja una advertencia en la consola.
+- Si no viene `hora_servidor`, la pantalla usa el reloj del celular y deja una advertencia en la consola.
+- `duracion_segundos`, `expira_en` (`number | null`) y `fin_ventana` llegan en el mismo objeto desde el C-12 (aplicado el 2026-11-29). `expira_en` vacío es un cobro sin vencimiento (C-13).
 
 ## 6. Ejemplo
 
@@ -91,6 +95,7 @@ Respuesta 201 que la pantalla espera tras el C-2 (campos de la 001 abreviados):
   "estado": "pendiente",
   "qr_imagen": "iVBORw0KGgo...",
   "creado_en": 1794700000,
+  "duracion_segundos": 600,
   "expira_en": 1794700600,
   "fin_ventana": 1794701200,
   "hora_servidor": 1794700009,
@@ -99,7 +104,7 @@ Respuesta 201 que la pantalla espera tras el C-2 (campos de la 001 abreviados):
 }
 ```
 
-Con este ejemplo, la cuenta regresiva arranca en 9:51 (CE-016).
+Con este ejemplo, la cuenta regresiva arranca en 9:51 (CE-016). En un cobro sin vencimiento la misma respuesta trae `"duracion_segundos": 0` y `"expira_en": null`; `fin_ventana` es `creado_en + 86400`. El evento `fin` cierra el canal y la pantalla deja el QR a la vista con "Sin vencimiento" (C-13).
 
 ## 7. Seguridad
 

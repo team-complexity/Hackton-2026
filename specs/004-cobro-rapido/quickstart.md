@@ -43,7 +43,7 @@ Con un PostgreSQL 17 local desechable en `PRUEBAS_DATABASE_URL`:
 
 ```bash
 PRUEBAS_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/pago_facil_prueba" \
-  uv run --directory backend pytest tests/test_migraciones_postgres.py tests/test_esquema_postgres.py -q
+  uv run --directory backend pytest tests/test_migraciones_postgres.py tests/test_esquema_postgres.py tests/test_almacen.py -q
 ```
 
 **Qué comprueba:**

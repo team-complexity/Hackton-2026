@@ -2,7 +2,7 @@
 
 - **Fecha**: 2026-11-17, revisado el 2026-11-20 para la versión con túnel (sin publicación ni estructura pendiente; con la conciliación de RF-061)
 - **Plan**: [plan.md](plan.md)
-- **Parte de**: el modelo de la [spec 001](../001-backend-mvp/data-model.md) (cobro, pago, estados y reglas de registro), que **no cambia**, y del esquema del PR #97 (`supabase/001_esquema_inicial.sql`). Aquí solo va lo que se guarda, cómo se traduce y lo que se agrega.
+- **Parte de**: el modelo de la [spec 001](../001-backend-mvp/data-model.md) (cobro, pago, estados y reglas de registro) y del esquema del PR #97 (`supabase/001_esquema_inicial.sql`). Desde el C-14, `expira_en` puede ir vacío. Aquí solo va lo que se guarda, cómo se traduce y lo que se agrega.
 
 ---
 
@@ -10,7 +10,7 @@
 
 | Entidad de la 001 | Tabla del PR #97 | Qué cambia | Requisitos |
 |---|---|---|---|
-| Cobro | `cobros` | Columna nueva `qr_imagen` (migración 0002) | RF-001, RF-010, RF-011, RF-018 |
+| Cobro | `cobros` | Columna `qr_imagen` (migración 0002). `expira_en` anulable (migración 0004, C-14) | RF-001, RF-010, RF-011, RF-018 |
 | Pago | `pagos` | Nada | RF-002, RF-007, RF-008, RF-009 |
 | `webhook-id` vistos | `avisos_webhook` | Nada | RF-003 |
 | — | `cambios_de_estructura` (nueva, la crea el comando) | Registro de migraciones aplicadas | RF-017, RF-019 |
@@ -32,11 +32,32 @@ Las tablas `negocios` y `cupones` del PR #97 no se usan en esta spec (#24 y #37)
 | `codi_qr_id` | `codi_qr_id` | `""` en memoria ↔ `null` hasta que pey crea el QR | Se guarda el cobro antes de llamar a pey (RF-012) |
 | `qr` | `qr` | `""` ↔ `null` hasta que pey crea el QR | — |
 | `qr_imagen` | `qr_imagen` (nueva) | `None` ↔ `null` si pey no la manda | RF-010, RF-011 |
-| `creado_en`, `expira_en`, `fin_ventana`, `cancelado_en` | mismas columnas | Entero Unix ↔ `timestamptz` en UTC | **Siempre** con la hora del `Reloj` del servidor; nunca con el `default now()` de la base de datos (DP-10, RF-006) |
+| `creado_en`, `fin_ventana`, `cancelado_en` | mismas columnas | Entero Unix ↔ `timestamptz` en UTC. `fin_ventana` es obligatoria | **Siempre** con la hora del `Reloj` del servidor; nunca con el `default now()` de la base de datos (DP-10, RF-006) |
+| `expira_en` | `expira_en` `timestamptz` anulable | Entero Unix ↔ `timestamptz` en UTC. Vacío (`null`) si el cobro no vence (C-14) | La pone el servidor. No usa el `default now()` de la base (DP-10, RF-006) |
 | `pagos` | tabla `pagos` | Se cargan con el cobro, ordenados por `numero` | RF-005, RF-008 |
 | `ultima_consulta_pey` | `ultima_consulta_pey` | **No se escribe**: queda `null` y la hora vive en memoria | DP-12 |
 
-**Calculados** (como en la 001, no se guardan ni se leen de la vista): `monto_libre`, `numero_de_pagos`, `total_recibido`, `pagado_en`, `estado` y `en_ventana`. El servidor los calcula con su reloj (RF-006, QA-11). La vista `cobros_con_estado` queda para consultas a mano y para el historial (#38).
+**Calculados** (como en la 001, no se guardan ni se leen de la vista): `monto_libre`, `numero_de_pagos`, `total_recibido`, `pagado_en`, `estado`, `duracion_segundos` y `en_ventana`. El servidor los calcula con su reloj (RF-006, QA-11). `duracion_segundos` es 0 si `expira_en` está vacío (C-14). La vista `cobros_con_estado` queda para consultas a mano y para el historial (#38).
+
+**Restricciones de `cobros` tras la migración 0004 (C-14).** `expira_en` es `timestamptz` anulable. Los tres checks con nombre fijo son:
+
+- `cobros_expira_mayor_creado`: `expira_en is null or expira_en > creado_en`
+- `cobros_fin_ventana_mayor_creado`: `fin_ventana > creado_en`
+- `cobros_fin_ventana_mayor_expira`: `expira_en is null or fin_ventana >= expira_en`
+
+En un cobro sin vencimiento, `fin_ventana` es obligatoria y queda a 24 horas de `creado_en`, para la conciliación de RF-061.
+
+La vista marca *vencido* solo si hay hora de vencimiento y ya pasó:
+
+```sql
+when c.expira_en is not null and now() >= c.expira_en then 'vencido'
+```
+
+Y cierra el acceso de los roles de la API:
+
+```sql
+revoke all on cobros_con_estado from anon, authenticated;
+```
 
 ### 2.2 Pago → `pagos`
 
@@ -111,6 +132,7 @@ Todas las escrituras van primero a la base de datos y después a la memoria y al
 | 0001 | `supabase/migraciones/0001_esquema_inicial.sql` | El esquema del PR #97, sin `begin` ni `commit` (los pone el comando, DP-17) |
 | 0002 | `supabase/migraciones/0002_imagen_del_qr.sql` | `alter table cobros add column qr_imagen text;` y el comentario de `cobros.qr` al día ("la imagen es la que manda pey") |
 | 0003 | `supabase/migraciones/0003_estado_del_servidor.sql` | Tabla `estado_del_servidor` (§5.1), con RLS y sin acceso para `anon` ni `authenticated` |
+| 0004 | `supabase/migraciones/0004_cobros_sin_vencimiento.sql` | `expira_en` anulable, los tres checks con nombre fijo, la vista `cobros_con_estado` que no marca *vencido* si `expira_en` es null, y `revoke all on cobros_con_estado from anon, authenticated` (C-14) |
 
 Fuera de las migraciones:
 

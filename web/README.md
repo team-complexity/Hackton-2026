@@ -24,6 +24,8 @@ Hay dos cortes:
 - **Corte 1.** Teclado con monto fijo, QR con cuenta regresiva, sonido y "Pago recibido", respaldo si se corta el canal, QR vencido, Nuevo cobro y pantalla encendida mientras hay un cobro en escucha.
 - **Corte 2.** Monto libre, "Pago n" y el total, Mostrar QR otra vez, cobros anteriores, Cancelar cobro y recuperar los cobros al recargar.
 
+Sobre esa pantalla, la spec 004 añade la calculadora del teclado (`+`, `×`, `⌫` y `C`), el selector de duración (6 min, 10 min, 30 min, 1 h, 24 h y **Sin vencimiento**), el botón **Descargar QR** (`web/js/descarga.js`), el aviso de que terminaron los avisos en vivo a las 24 horas de un QR sin vencimiento, y la escucha acotada a 20 minutos cuando un cobro de más de 1 hora queda como cobro anterior.
+
 Los comandos de abajo se corren desde la raíz del repositorio. El recorrido completo está en [specs/002-web-mvp/quickstart.md](../specs/002-web-mvp/quickstart.md).
 
 ### Configurar

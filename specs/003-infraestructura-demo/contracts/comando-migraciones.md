@@ -6,7 +6,7 @@
 uv run --directory backend python -m app.migraciones <acción> [opciones]
 ```
 
-Crea y actualiza la estructura de una base de datos con los archivos de `supabase/migraciones/`, igual en los servidores de desarrollo, en el CI y en la demo (que también es la computadora de Hugo). Lee la conexión de `DATABASE_URL` (variable de entorno o `backend/.env`). Sigue la decisión DP-3 de Hugo (comando propio).
+Crea y actualiza la estructura de una base de datos con los archivos de `supabase/migraciones/`, igual en los servidores de desarrollo, en el CI y en la demo (que también es la computadora de Hugo). El conjunto vigente es `0001` a `0004` (C-14). Lee la conexión de `DATABASE_URL` (variable de entorno o `backend/.env`). Sigue la decisión DP-3 de Hugo (comando propio).
 
 ## 2. Requisitos
 
@@ -29,7 +29,7 @@ RF-017, RF-018, RF-019, RF-049, RF-051, RF-054, RF-058, CE-007.
 
 | Código de salida | Cuándo | Mensaje (español, para Hugo o Juan) |
 |---|---|---|
-| 0 | Todo aplicado, o ya estaba al día | "Base de datos local al día: 0001, 0002, 0003." / "No había nada que aplicar." |
+| 0 | Todo aplicado, o ya estaba al día | "Aplicada 0001 esquema_inicial." … "Aplicada 0004 cobros_sin_vencimiento." / "No había nada que aplicar." `estado` lista aplicadas `0001, 0002, 0003, 0004` |
 | 1 | Falta `DATABASE_URL` | "Falta DATABASE_URL en backend/.env." |
 | 1 | No se puede conectar | "No se pudo conectar con la base de datos (OperationalError)." Sin la dirección ni el usuario |
 | 1 | Primera vez sin `--entorno` | "Es la primera vez en esta base: indica --entorno local o --entorno demo." |
@@ -45,6 +45,7 @@ Base marcada como local.
 Aplicada 0001 esquema_inicial.
 Aplicada 0002 imagen_del_qr.
 Aplicada 0003 estado_del_servidor.
+Aplicada 0004 cobros_sin_vencimiento.
 Datos de prueba cargados.
 
 $ uv run --directory backend python -m app.migraciones aplicar

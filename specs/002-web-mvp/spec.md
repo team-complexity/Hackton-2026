@@ -2,7 +2,7 @@
 
 - **ID**: `002-web-mvp`
 - **Fecha**: `2026-11-15`
-- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-15, después de la entrevista (E-1 a E-10) y de la QA (QA-1 a QA-10 y sus 6 erratas, todas aplicadas). Se entrega en dos cortes (§1.2). Depende del cambio C-2 a la spec 001 (§8.2), aplicado el 2026-11-15 con el campo `hora_servidor`. El cambio C-3 (imagen del QR vacía) salió del plan y se aprobó y aplicó el 2026-11-15.
+- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-15, después de la entrevista (E-1 a E-10) y de la QA (QA-1 a QA-10 y sus 6 erratas, todas aplicadas). Se entrega en dos cortes (§1.2). Depende del cambio C-2 a la spec 001 (§8.2), aplicado el 2026-11-15 con el campo `hora_servidor`. El cambio C-3 (imagen del QR vacía) salió del plan y se aprobó y aplicó el 2026-11-15. El cambio C-13 (spec 004: calculadora, duración del QR, Descargar QR y Sin vencimiento, ampliado por QT-5) se aplicó el 2026-11-29.
 - **Rama**: `feature/64-web-mvp` (propuesta; la crea Hugo)
 - **Issues**: #64 (página de cobro del MVP). Es la versión mínima de #31 (pantalla de cobro) y #32 (aviso de pago con sonido).
 - **Entrada**: "Iniciemos la redaccion de la spec 002. En este caso ademas de lo que tienes tienes del proyecto, vamos a intridcir el backend que permita introducir la funcinalidad en la pantalla de mostrar un teclado numerico que permita introducir el onto de cobro y asi generar el QR."
@@ -222,27 +222,27 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 
 **Teclado y monto**
 
-- **RF-001** (Ubicuo) [C1]: EL SISTEMA mostrará un teclado en pantalla con los dígitos del 0 al 9, el punto decimal y una tecla para borrar el último carácter.
-- **RF-002** (Ubicuo) [C1]: EL SISTEMA mostrará en grande, con el signo de pesos, el monto que el dueño va escribiendo.
-- **RF-003** (No deseado) [C1]: SI el dueño intenta escribir un tercer decimal, ENTONCES EL SISTEMA ignorará esa tecla.
-- **RF-004** (No deseado) [C1]: SI el dueño intenta escribir un segundo punto decimal, ENTONCES EL SISTEMA ignorará esa tecla.
+- **RF-001** (Ubicuo) [C1]: EL SISTEMA mostrará un teclado en pantalla con los dígitos del 0 al 9, el punto decimal, una tecla para borrar el último carácter (⌫), suma (+), multiplicación (×) y limpiar todo (C) (C-13).
+- **RF-002** (Ubicuo) [C1]: EL SISTEMA mostrará en grande, con el signo de pesos, el total del monto o de la cuenta. Si la entrada tiene al menos un operador (+ o ×), mostrará además la expresión completa en texto secundario encima de ese total; si es un solo número, no repetirá esa línea (C-13).
+- **RF-003** (No deseado) [C1]: SI el dueño intenta escribir un tercer decimal en el operando actual, ENTONCES EL SISTEMA ignorará esa tecla (C-13).
+- **RF-004** (No deseado) [C1]: SI el dueño intenta escribir un segundo punto decimal en el operando actual, ENTONCES EL SISTEMA ignorará esa tecla (C-13).
 - **RF-005** (Ubicuo) [C1]: EL SISTEMA ofrecerá un campo opcional de concepto que acepta como máximo 40 caracteres.
-- **RF-006** (Estado) [C1]: MIENTRAS el monto escrito está vacío o vale 0, EL SISTEMA mantendrá desactivado el botón Cobrar.
+- **RF-006** (Estado) [C1]: MIENTRAS la entrada está vacía, vale 0, termina en un operador, el total calculado es $0.00 o supera $999,999.99, EL SISTEMA mantendrá desactivado el botón Cobrar (C-13).
 - **RF-007** (Ubicuo) [C2]: EL SISTEMA ofrecerá en la vista Teclado una tecla Monto libre, separada de Cobrar.
-- **RF-008** (Dirigido por evento) [C2]: CUANDO el dueño pulsa Monto libre, EL SISTEMA pedirá al servidor un cobro de monto libre con el concepto escrito.
-- **RF-065** (Estado) [C2]: MIENTRAS el monto escrito no está vacío ni vale 0, EL SISTEMA mantendrá desactivada la tecla Monto libre (QA-5).
-- **RF-066** (Dirigido por evento) [C1]: CUANDO el monto escrito es "0" y el dueño pulsa otro dígito, EL SISTEMA reemplazará el 0 por ese dígito (QA-7).
-- **RF-067** (Dirigido por evento) [C1]: CUANDO el monto está vacío y el dueño pulsa el punto, EL SISTEMA escribirá "0." (QA-7).
-- **RF-068** (No deseado) [C1]: SI el dueño intenta escribir un sexto dígito en la parte entera del monto, ENTONCES EL SISTEMA ignorará esa tecla (QA-7).
+- **RF-008** (Dirigido por evento) [C2]: CUANDO el dueño pulsa Monto libre, EL SISTEMA pedirá al servidor un cobro de monto libre con el concepto escrito y la duración seleccionada (C-13).
+- **RF-065** (Estado) [C2]: MIENTRAS la entrada tiene un operador (+ o ×) o un valor mayor a 0, EL SISTEMA mantendrá desactivada la tecla Monto libre. Sigue activa si no hay operadores y el valor es 0 (vacío, "0", "0.", "0.0" o "0.00") (C-13).
+- **RF-066** (Dirigido por evento) [C1]: CUANDO el operando actual es "0" y el dueño pulsa otro dígito, EL SISTEMA reemplazará el 0 por ese dígito (C-13).
+- **RF-067** (Dirigido por evento) [C1]: CUANDO el operando actual está vacío y el dueño pulsa el punto, EL SISTEMA escribirá "0." (C-13).
+- **RF-068** (No deseado) [C1]: SI el dueño intenta escribir un sexto dígito en la parte entera del operando actual, o pulsa + o × cuando la expresión ya tiene 20 operandos, ENTONCES EL SISTEMA ignorará esa tecla. SI el total calculado supera $999,999.99, ENTONCES EL SISTEMA mostrará "El total es demasiado grande", mantendrá Cobrar desactivado y no usará notación científica (C-13).
 
 **Crear el cobro**
 
-- **RF-009** (Dirigido por evento) [C1]: CUANDO el dueño pulsa Cobrar con un monto mayor a 0, EL SISTEMA pedirá al servidor un cobro con ese monto y el concepto escrito.
+- **RF-009** (Dirigido por evento) [C1]: CUANDO el dueño pulsa Cobrar con un total mayor a 0 (un monto simple o el total de una expresión completa), EL SISTEMA pedirá al servidor un cobro con ese total, el concepto escrito y la duración seleccionada. La vista Teclado ofrece 6 min, 10 min, 30 min, 1 h, 24 h y Sin vencimiento; al abrirla queda en 10 min (C-13).
 - **RF-010** (Estado) [C1]: MIENTRAS el servidor crea el cobro, EL SISTEMA mostrará la vista Generando QR.
 - **RF-011** (Estado) [C1; Monto libre en C2]: MIENTRAS el servidor crea el cobro, EL SISTEMA ignorará cualquier otro toque de Cobrar o de Monto libre.
 - **RF-012** (No deseado) [C1]: SI el servidor rechaza el cobro, ENTONCES EL SISTEMA mostrará en la vista Teclado el mensaje que devuelve el servidor.
 - **RF-013** (No deseado) [C1]: SI el servidor no responde o el celular no tiene conexión, ENTONCES EL SISTEMA mostrará en la vista Teclado un mensaje para el dueño que le pide revisar su conexión e intentar de nuevo.
-- **RF-014** (No deseado) [C1]: SI el cobro no se crea o llega sin imagen del QR, ENTONCES EL SISTEMA conservará el monto y el concepto escritos para que el dueño los corrija o lo intente de nuevo.
+- **RF-014** (No deseado) [C1]: SI el cobro no se crea o llega sin imagen del QR, ENTONCES EL SISTEMA conservará la expresión o el monto, la duración seleccionada y el concepto escritos para que el dueño los corrija o lo intente de nuevo (C-13).
 
 **Mostrar el QR**
 
@@ -250,7 +250,7 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 - **RF-078** (No deseado) [C1]: SI el servidor devuelve el cobro creado sin imagen del QR, ENTONCES EL SISTEMA mostrará en la vista Teclado "No se pudo mostrar el QR. Intenta de nuevo." y no escuchará ese cobro (C-3).
 - **RF-016** (Ubicuo) [C1; "Monto libre" en C2]: EL SISTEMA mostrará en la vista QR el monto pedido (o "Monto libre") y el concepto.
 - **RF-017** (Ubicuo) [C1]: EL SISTEMA mostrará en la vista QR la indicación "Escanéalo desde la app de tu banco, en la opción CoDi" (principio VII).
-- **RF-018** (Estado) [C1]: MIENTRAS el cobro en pantalla está dentro de su vigencia, EL SISTEMA mostrará una cuenta regresiva en minutos y segundos del tiempo que le queda.
+- **RF-018** (Estado) [C1]: MIENTRAS el cobro en pantalla está dentro de su vigencia, EL SISTEMA mostrará una cuenta regresiva del tiempo que le queda: en minutos y segundos si quedan menos de 60 minutos, y en horas, minutos y segundos (H:MM:SS) desde 60 minutos. En un cobro sin vencimiento mostrará la etiqueta "Sin vencimiento" en lugar de la cuenta. La vista QR incluye el botón Descargar QR siempre que muestre la imagen, también tras recargar, tras Mostrar QR otra vez y cuando un QR sin vencimiento ya cumplió las 24 horas de avisos en vivo (C-13).
 - **RF-019** (Ubicuo) [C1]: EL SISTEMA mostrará la cuenta regresiva con un error máximo de 2 segundos respecto a la vigencia que marca el servidor, aunque el reloj del celular esté desfasado (requiere el C-2 a la spec 001, QA-2).
 
 **Saber que me pagaron**
@@ -262,9 +262,9 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 - **RF-024** (Opcional) [C1]: DONDE el celular permite vibrar, EL SISTEMA vibrará al llegar el aviso de un pago no avisado.
 - **RF-025** (Ubicuo) [C1]: EL SISTEMA intentará reproducir el sonido de pago recibido aunque el dueño no haya vuelto a tocar la pantalla después de pulsar Cobrar. Si el navegador lo rechaza, se aplica RF-054.
 - **RF-026** (Estado) [C1; Mostrar QR otra vez en C2]: MIENTRAS se muestra la vista Pago recibido, EL SISTEMA la mantendrá hasta que el dueño pulse Nuevo cobro o Mostrar QR otra vez (E-7, QA-9).
-- **RF-069** (Estado) [C2]: MIENTRAS el cobro en pantalla sigue dentro de su vigencia, EL SISTEMA mostrará en la vista Pago recibido el botón Mostrar QR otra vez (QA-9).
-- **RF-070** (Dirigido por evento) [C2]: CUANDO el dueño pulsa Mostrar QR otra vez, EL SISTEMA mostrará la vista QR del mismo cobro, con su cuenta regresiva.
-- **RF-071** (Dirigido por evento) [C2]: CUANDO un QR que se volvió a mostrar llega al final de su vigencia, EL SISTEMA volverá a la vista Pago recibido de ese cobro.
+- **RF-069** (Estado) [C2]: MIENTRAS el cobro en pantalla sigue dentro de su vigencia, o no vence y aún no cumplen 24 horas de escucha en vivo, EL SISTEMA mostrará en la vista Pago recibido el botón Mostrar QR otra vez. Al cumplir esas 24 horas, lo ocultará (C-13).
+- **RF-070** (Dirigido por evento) [C2]: CUANDO el dueño pulsa Mostrar QR otra vez, EL SISTEMA mostrará la vista QR del mismo cobro, con su cuenta regresiva si vence, o con la etiqueta "Sin vencimiento" si no vence (C-13, QT-5).
+- **RF-071** (Dirigido por evento) [C2]: CUANDO un QR que se volvió a mostrar y sí vence llega al final de su vigencia, EL SISTEMA volverá a la vista Pago recibido de ese cobro. Si no vence y terminan las 24 horas estando en la vista QR, permanece ahí con el aviso de que el QR sigue vigente pero los avisos en vivo terminaron (C-13).
 - **RF-027** (Dirigido por evento) [C2]: CUANDO llega el aviso del segundo pago de un cobro o de uno posterior, EL SISTEMA mostrará en la vista Pago recibido el número de pago y el total recibido.
 - **RF-028** (No deseado) [C1]: SI un pago de un cobro de monto fijo trae un monto distinto al pedido, ENTONCES EL SISTEMA mostrará en la vista Pago recibido el monto pedido y el monto recibido.
 - **RF-029** (Ubicuo) [C1]: EL SISTEMA avisará cada pago una sola vez, aunque vuelva a recibirlo al reconectarse o al consultar el estado.
@@ -280,7 +280,7 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 
 **Vencimiento y fin de la escucha**
 
-- **RF-035** (Dirigido por evento) [C1]: CUANDO un cobro en pantalla sin pagos llega al final de su vigencia, EL SISTEMA mostrará la vista QR vencido.
+- **RF-035** (Dirigido por evento) [C1]: CUANDO un cobro en pantalla que sí vence y no tiene pagos llega al final de su vigencia, EL SISTEMA mostrará la vista QR vencido. Un cobro sin vencimiento no muestra esa vista (C-13).
 - **RF-036** (Ubicuo) [C1]: EL SISTEMA no mostrará el QR en la vista QR vencido (E-6).
 - **RF-037** (Ubicuo) [C1; "Monto libre" en C2]: EL SISTEMA mostrará en la vista QR vencido el monto pedido (o "Monto libre") y el concepto.
 - **RF-038** (Estado) [C1]: MIENTRAS el cobro en pantalla está vencido dentro de su ventana de escucha, EL SISTEMA mostrará en la vista QR vencido el texto "Si el cliente ya pagó, aquí te avisamos".
@@ -290,17 +290,17 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 **Nuevo cobro y cobros anteriores**
 
 - **RF-041** (Ubicuo) [C1]: EL SISTEMA mostrará el botón Nuevo cobro en las vistas QR, QR vencido, Pago recibido y Error.
-- **RF-042** (Dirigido por evento) [C1]: CUANDO el dueño pulsa Nuevo cobro, EL SISTEMA mostrará la vista Teclado con el monto y el concepto vacíos.
-- **RF-043** (Dirigido por evento) [C2]: CUANDO el dueño pulsa Nuevo cobro, EL SISTEMA seguirá escuchando el cobro que estaba en pantalla hasta el fin de su ventana de escucha (E-4).
+- **RF-042** (Dirigido por evento) [C1]: CUANDO el dueño pulsa Nuevo cobro, EL SISTEMA mostrará la vista Teclado con la expresión, el monto y el concepto vacíos, y la duración otra vez en 10 min (C-13).
+- **RF-043** (Dirigido por evento) [C2]: CUANDO el dueño pulsa Nuevo cobro, EL SISTEMA seguirá escuchando el cobro que estaba en pantalla hasta el fin de su ventana de escucha. Si ese cobro dura más de 1 hora o no vence, la escucha como cobro anterior se acota a 20 minutos (C-13).
 - **RF-044** (Dirigido por evento) [C2]: CUANDO llega el aviso de un pago no avisado de un cobro anterior, EL SISTEMA reproducirá el sonido de pago recibido, con las condiciones de RF-054 y RF-055.
 - **RF-045** (Dirigido por evento) [C2]: CUANDO llega el aviso de un pago no avisado de un cobro anterior, EL SISTEMA mostrará un aviso con el monto recibido y el concepto de ese cobro, sin quitar la vista actual ni lo que el dueño esté escribiendo.
 
 **Cancelar un cobro**
 
-- **RF-046** (Estado) [C2]: MIENTRAS el cobro en pantalla está *pendiente*, EL SISTEMA mostrará el botón Cancelar cobro en la vista QR (E-5).
+- **RF-046** (Estado) [C2]: MIENTRAS el cobro en pantalla está *pendiente*, EL SISTEMA mostrará el botón Cancelar cobro en la vista QR. En un QR sin vencimiento, al terminar las 24 horas de escucha en vivo, ocultará Cancelar cobro (C-13, QT-5).
 - **RF-047** (Dirigido por evento) [C2]: CUANDO el dueño pulsa Cancelar cobro, EL SISTEMA pedirá al servidor que cancele el cobro.
-- **RF-048** (Dirigido por evento) [C2]: CUANDO el servidor confirma la cancelación, EL SISTEMA mostrará la vista Teclado con el monto y el concepto vacíos.
-- **RF-049** (Dirigido por evento) [C2]: CUANDO el servidor confirma la cancelación, EL SISTEMA seguirá escuchando el cobro cancelado hasta el fin de su ventana de escucha, porque su QR sigue pagable.
+- **RF-048** (Dirigido por evento) [C2]: CUANDO el servidor confirma la cancelación, EL SISTEMA mostrará la vista Teclado con la expresión, el monto y el concepto vacíos, y la duración otra vez en 10 min (C-13).
+- **RF-049** (Dirigido por evento) [C2]: CUANDO el servidor confirma la cancelación, EL SISTEMA seguirá escuchando el cobro cancelado hasta el fin de su ventana de escucha, porque su QR sigue pagable. Si ese cobro dura más de 1 hora o no vence, esa escucha como cobro anterior se acota a 20 minutos (C-13, QT-5).
 - **RF-050** (No deseado) [C2]: SI el servidor rechaza la cancelación o no responde, ENTONCES EL SISTEMA seguirá mostrando el cobro con un mensaje para el dueño.
 - **RF-072** (Estado) [C2]: MIENTRAS el servidor cancela el cobro, EL SISTEMA mostrará "Cancelando…" (QA-10).
 - **RF-073** (Estado) [C2]: MIENTRAS el servidor cancela el cobro, EL SISTEMA ignorará cualquier otro toque de Cancelar cobro.
@@ -308,7 +308,7 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 
 **Recuperar los cobros al recargar**
 
-- **RF-051** (Dirigido por evento) [C2]: CUANDO la página se vuelve a abrir en el mismo celular, EL SISTEMA recuperará los cobros que estaban en escucha y siguen dentro de su ventana de escucha (E-8).
+- **RF-051** (Dirigido por evento) [C2]: CUANDO la página se vuelve a abrir en el mismo celular, EL SISTEMA recuperará los cobros que estaban en escucha y siguen dentro de su ventana de escucha, con el tiempo restante de cada cobro que vence o con "Sin vencimiento" si no vence (C-13).
 - **RF-052** (Dirigido por evento) [C2]: CUANDO recupera los cobros, EL SISTEMA mostrará el cobro que estaba en pantalla en la vista que corresponde a su estado.
 - **RF-053** (No deseado) [C2]: SI el cobro que estaba en pantalla recibió pagos mientras la página estaba cerrada, ENTONCES EL SISTEMA los mostrará como pagados, con su número de pagos y su total recibido, sin sonido ni vibración (E-9).
 - **RF-075** (No deseado) [C2]: SI un cobro anterior recuperado recibió pagos mientras la página estaba cerrada, ENTONCES EL SISTEMA mostrará el aviso de RF-045 de cada uno, sin sonido ni vibración (QA-6).
@@ -341,7 +341,7 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 
 La pantalla no crea datos de negocio: muestra los del servidor.
 
-- **Cobro** (definido en la spec 001): interesan su QR, monto pedido o monto libre, concepto, estado, hora de creación, hora de vencimiento, fin de la ventana de escucha, número de pagos y total recibido.
+- **Cobro** (definido en la spec 001): interesan su QR, monto pedido o monto libre, concepto, estado, hora de creación, duración, hora de vencimiento (ausente si no vence), fin de la ventana de escucha, número de pagos y total recibido (C-13).
 - **Pago** (definido en la spec 001): su número dentro del cobro, el monto recibido, si es un monto distinto al pedido y su hora.
 - **Pagos avisados**: qué pagos de cada cobro en escucha ya se mostraron, para no repetirlos (RF-029).
 - **Cobros en escucha recordados** (corte 2): qué cobros estaban en escucha y cuál estaba en pantalla, guardado en el mismo celular para recuperarlos al recargar (RF-051). Se trata como dato no confiable al leerlo (RF-077).
@@ -353,9 +353,18 @@ La pantalla no crea datos de negocio: muestra los del servidor.
 | Caso | Comportamiento esperado | Requisitos |
 |---|---|---|
 | Doble toque a Cobrar o a Monto libre | Solo se pide un cobro; el segundo toque se ignora mientras se genera el QR. | RF-011 |
-| Tercer decimal o segundo punto | La tecla se ignora. | RF-003, RF-004 |
-| Cero a la izquierda, punto como primera tecla o más de 5 dígitos enteros | "07" queda en "7"; el punto inicial escribe "0."; el sexto dígito entero se ignora. | RF-066, RF-067, RF-068 |
-| Monto vacío o 0 | Cobrar queda desactivado. Desde el corte 2, el monto libre se pide solo con su tecla, que a su vez queda desactivada si hay un monto escrito, para que un toque sin querer no cree un QR donde el cliente decide cuánto paga. | RF-006, RF-007, RF-008, RF-065 |
+| Tercer decimal o segundo punto | La tecla se ignora en el operando actual. | RF-003, RF-004 |
+| Cero a la izquierda, punto como primera tecla del operando o más de 5 dígitos enteros | "07" queda en "7"; el punto inicial escribe "0."; el sexto dígito entero se ignora. | RF-066, RF-067, RF-068 |
+| Operador al empezar, operador tras operador, o más de 20 operandos | `+` o `×` con el teclado vacío se ignora. Un operador final se reemplaza por el otro. Al llegar a 20 operandos se ignoran `+` y `×`. | RF-001, RF-068 |
+| Total de la cuenta por encima de $999,999.99 | Se muestra "El total es demasiado grande", Cobrar queda desactivado y no aparece notación científica. | RF-006, RF-068 |
+| El servidor rechaza el total de la calculadora | Se conserva la expresión completa (por ejemplo `60 + 50`), la duración elegida y el concepto. | RF-012, RF-014 |
+| Duración al empezar un cobro nuevo | El selector vuelve a 10 min al abrir, al pulsar Nuevo cobro, al cancelar y al recargar en Teclado. Si crear el cobro falla, se conserva la duración elegida. | RF-009, RF-014, RF-042, RF-048 |
+| Cuenta de 60 minutos o más | El tiempo restante se ve como H:MM:SS. Por debajo de 60 minutos sigue en minutos y segundos. | RF-018 |
+| **QR sin vencimiento** | La vista QR muestra "Sin vencimiento" y Descargar QR, sin cuenta regresiva y sin pasar a QR vencido. A las 24 horas permanece el QR, aparece el aviso de que el QR sigue vigente pero terminaron los avisos en vivo, y se oculta Cancelar cobro. | RF-018, RF-035, RF-046, RF-071 |
+| Mostrar QR otra vez en un cobro sin vencimiento | Dentro de las 24 horas vuelve la vista QR con "Sin vencimiento". Al cumplirlas, ese botón se oculta en Pago recibido. | RF-069, RF-070 |
+| Cobro de más de 1 hora dejado con Nuevo cobro o cancelado | La pantalla lo escucha como cobro anterior como máximo 20 minutos. | RF-043, RF-049 |
+| Descargar el QR no se puede completar | Se muestra un mensaje para el dueño sin ocultar el QR ni cortar la escucha. | RF-018 |
+| Monto vacío o 0 | Cobrar queda desactivado. También queda desactivado si la expresión termina en un operador, el total es $0.00 o supera $999,999.99. Desde el corte 2, el monto libre se pide solo con su tecla, que a su vez queda desactivada si hay un operador o un monto mayor a 0, para que un toque sin querer no cree un QR donde el cliente decide cuánto paga (C-13). | RF-006, RF-007, RF-008, RF-065 |
 | Monto mayor al máximo de la demo | El servidor lo rechaza con su mensaje ("El monto máximo de la demo es $100"); la pantalla lo muestra y conserva lo escrito. | RF-012, RF-014 |
 | Concepto de más de 40 caracteres | El campo no deja escribir más. Si el servidor rechaza el concepto (por ejemplo, por caracteres no válidos), se muestra su mensaje. | RF-005, RF-012 |
 | Concepto con forma de código (por ejemplo, `<script>`) | Se muestra tal cual, como texto; no se ejecuta. | RF-077 |
@@ -408,7 +417,7 @@ La pantalla no crea datos de negocio: muestra los del servidor.
 | Sonido y animación finales de pago recibido | #33 |
 | Revisión de accesibilidad (incluidos el zoom al 200 % y los lectores de pantalla) y pruebas con usuarios reales | #42, #43 |
 | Manejo avanzado de estados sin conexión más allá de esta spec | #41 |
-| QR permanente o impreso para el mostrador | Issue por crear (spec 001, §5) |
+| QR permanente o impreso para el mostrador | Resuelto por la spec 004 (C-13): calculadora (`+`, `×`, `⌫`, `C`), duración elegida (incluida Sin vencimiento), aviso de fin de escucha a las 24 horas, acotado a 20 minutos como cobro anterior y botón Descargar QR |
 | Enlaces de pago y cobro por notificación push CoDi | #36 |
 | Bot de WhatsApp | #46–#48 |
 | Despliegue de la web con HTTPS | #65, #34 |
