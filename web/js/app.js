@@ -298,6 +298,19 @@ function conectar() {
   if (cancelar) cancelar.addEventListener("click", () => { void al_cancelar(); });
   const logo = document.querySelector('[data-prueba="logo-inicio"]');
   if (logo) logo.addEventListener("click", (e) => { e.preventDefault(); if (sesion) ir_a("dashboard"); });
+
+  // Listener para teclado físico - se activa cuando la vista de teclado está visible
+  let vistaTecladoActiva = false;
+  document.addEventListener("keydown", (evento) => {
+    // Verificar si estamos en la vista de teclado (consultar el elemento visible)
+    const panel = document.querySelector('[data-prueba="panel-cobro"]');
+    const vistaActual = document.querySelector('[data-prueba^="vista-"]:not([hidden])');
+    const esVistaTeclado = vistaActual && vistaActual.getAttribute("data-prueba") === "vista-teclado";
+
+    if (!esVistaTeclado) return;
+    vistaTecladoActiva = true;
+    manejar_teclado_fisico(evento);
+  });
 }
 
 function al_nuevo() { volver_al_teclado(); }
@@ -322,6 +335,73 @@ function al_tecla(evento) {
   const nombre = boton.getAttribute("data-prueba") ?? "";
   estado.monto = aplicar_tecla(estado.monto, nombre.slice("tecla-".length));
   estado.mensaje = ""; estado.vista = "teclado"; mostrar_teclado(estado);
+}
+
+// Manejo del teclado físico
+function manejar_teclado_fisico(evento) {
+  // No interferir si estamos escribiendo en el campo de concepto
+  const conceptoInput = document.querySelector('[data-prueba="concepto"]');
+  if (conceptoInput && conceptoInput instanceof HTMLInputElement && !conceptoInput.disabled && documento.activeElement === conceptoInput) {
+    return; // Dejar que el campo de concepto maneje su propia entrada
+  }
+
+  const key = evento.key;
+
+  // Números y punto del teclado numérico
+  if (/^[0-9]$/.test(key) || key === ".") {
+    evento.preventDefault();
+    const tecla = key === "." ? "punto" : key;
+    estado.monto = aplicar_tecla(estado.monto, tecla);
+    estado.mensaje = ""; estado.vista = "teclado"; mostrar_teclado(estado);
+    return;
+  }
+
+  // Operadores
+  if (key === "+" || key === "*") {
+    evento.preventDefault();
+    estado.monto = aplicar_tecla(estado.monto, "+");
+    estado.mensaje = ""; estado.vista = "teclado"; mostrar_teclado(estado);
+    return;
+  }
+  if (key === "x" || key === "X") {
+    evento.preventDefault();
+    // Shift + 8 suele ser *, pero manejamos × por tecla independiente
+    return;
+  }
+
+  // Multiplicación × (a veces Shift + *)
+  if (evento.shiftKey && key === "8") {
+    evento.preventDefault();
+    estado.monto = aplicar_tecla(estado.monto, "×");
+    estado.mensaje = ""; estado.vista = "teclado"; mostrar_teclado(estado);
+    return;
+  }
+
+  // Borrar (Backspace)
+  if (key === "Backspace") {
+    evento.preventDefault();
+    estado.monto = aplicar_tecla(estado.monto, "borrar");
+    estado.mensaje = ""; estado.vista = "teclado"; mostrar_teclado(estado);
+    return;
+  }
+
+  // Clear (Escape o Supr)
+  if (key === "Escape" || key === "Delete") {
+    evento.preventDefault();
+    estado.monto = aplicar_tecla(estado.monto, "clear");
+    estado.mensaje = ""; estado.vista = "teclado"; mostrar_teclado(estado);
+    return;
+  }
+
+  // Enter: cobrar solo si el botón está activo
+  if (key === "Enter") {
+    evento.preventDefault();
+    const cobrarBtn = document.querySelector('[data-prueba="cobrar"]');
+    if (cobrarBtn instanceof HTMLButtonElement && !cobrarBtn.disabled) {
+      void al_cobrar();
+    }
+    return;
+  }
 }
 function al_cobrar() { void pedir_cobro(Number(estado.monto)); }
 async function pedir_cobro(monto) {

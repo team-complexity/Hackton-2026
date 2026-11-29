@@ -1,8 +1,8 @@
 /**
  * Aplica una tecla al texto del monto.
  *
- * Teclas: "0" a "9", "punto" y "borrar". Ignora el tercer decimal, el segundo
- * punto y el sexto dígito entero (spec 002, RF-001, RF-003, RF-004, RF-066, RF-067, RF-068).
+ * Teclas: "0" a "9", "punto", "borrar", "+" y "×". Ignora el tercer decimal,
+ * el segundo punto y el sexto dígito entero (spec 002, RF-001, RF-003, RF-004, RF-066, RF-067, RF-068).
  *
  * @param {string} texto
  * @param {string} tecla
@@ -20,6 +20,16 @@ export function aplicar_tecla(texto, tecla) {
       return "0.";
     }
     return `${texto}.`;
+  }
+  if (tecla === "clear") {
+    return "";
+  }
+  if (tecla === "+" || tecla === "×") {
+    // Si ya hay un operador, se evalúa la expresión acumulada primero.
+    if (texto === "" || /[\+\×]$/.test(texto)) {
+      return texto;
+    }
+    return `${texto} ${tecla} `;
   }
   if (!/^[0-9]$/.test(tecla)) {
     return texto;
@@ -43,25 +53,46 @@ export function aplicar_tecla(texto, tecla) {
 }
 
 /**
- * Cobrar solo con un monto mayor a 0 (spec 002, RF-006).
+ * Evalúa una expresión de monto simple (números y +/×).
+ * Retorna el número resultante o el texto actual si la expresión es inválida.
  *
  * @param {string} texto
- * @returns {boolean}
+ * @returns {Decimal|string|undefined}
  */
-export function cobrar_activo(texto) {
-  if (texto === "") {
-    return false;
+export function evaluar_monto(texto) {
+  if (texto.trim() === "") {
+    return undefined;
   }
-  const valor = Number(texto);
-  return Number.isFinite(valor) && valor > 0;
+  // Reemplazamos × por * para evaluación
+  const expresion = texto.trim().replace(/×/g, "*");
+  try {
+    const resultado = eval(expresion);
+    if (Number.isFinite(resultado)) {
+      return Decimal(resultado);
+    }
+  } catch (e) {
+    // expresión inválida, se retorna el texto original
+  }
+  return texto;
 }
 
 /**
- * Monto libre es el caso contrario de Cobrar (spec 002, RF-065).
+ * Formatea un valor numérico para mostrar en la pantalla.
  *
- * @param {string} texto
- * @returns {boolean}
+ * @param {Decimal|string|undefined} valor
+ * @returns {string}
  */
-export function monto_libre_activo(texto) {
-  return !cobrar_activo(texto);
+export function formatear_monto(valor) {
+  if (valor === undefined || valor === null) {
+    return "";
+  }
+  if (typeof valor === "number") {
+    return valor.toFixed(2);
+  }
+  // Es un string, intenta evaluarlo o mostrarlo tal cual
+  const num = Number(valor);
+  if (Number.isFinite(num)) {
+    return num.toFixed(2);
+  }
+  return String(valor);
 }

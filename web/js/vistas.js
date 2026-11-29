@@ -80,7 +80,14 @@ function crear_teclado() {
     </div>`;
   const teclas = vista.querySelector(".teclas");
   for (const d of ["1","2","3","4","5","6","7","8","9"]) teclas.append(crear_tecla(`tecla-${d}`, d));
-  teclas.append(crear_tecla("tecla-punto", "."), crear_tecla("tecla-0", "0"), crear_tecla("tecla-borrar", "Borrar"));
+  teclas.append(
+    crear_tecla("tecla-multiplicar", "×"),
+    crear_tecla("tecla-plus", "+"),
+    crear_tecla("tecla-punto", "."),
+    crear_tecla("tecla-0", "0"),
+    crear_tecla("tecla-borrar", "Borrar"),
+    crear_tecla("tecla-clear", "C")
+  );
   return vista;
 }
 
