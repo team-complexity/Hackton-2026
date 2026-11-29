@@ -103,6 +103,21 @@ async def test_un_cobro_guardado_se_carga_igual(almacen, request: pytest.Fixture
 
 
 @pytest.mark.asyncio
+async def test_un_cobro_sin_vencimiento_se_guarda_y_se_carga(almacen) -> None:
+    """expira_en vacío se guarda y vuelve vacío, con duración 0 (spec 004, RF-008)."""
+    reloj = RelojFalso(inicio=1_794_700_000)
+    cobro = _nuevo(reloj)
+    cobro.expira_en = None
+    cobro.fin_ventana = cobro.creado_en + 86400
+    await almacen.guardar_cobro(cobro)
+
+    cargado = await almacen.cargar_por_id(cobro.id)
+    assert cargado is not None
+    assert cargado.expira_en is None
+    assert cargado.duracion_segundos == 0
+
+
+@pytest.mark.asyncio
 async def test_el_qr_guardado_se_carga_por_codi_qr_id_con_su_imagen(almacen) -> None:
     """El QR y su imagen se cargan por codi_qr_id; sin imagen, vuelve None.
 

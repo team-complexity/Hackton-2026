@@ -69,7 +69,7 @@ class Cobro:
     concepto: str
     num_ref: str
     creado_en: int
-    expira_en: int
+    expira_en: int | None
     fin_ventana: int
     reloj: Reloj = field(repr=False)
     codi_qr_id: str = ""
@@ -107,12 +107,15 @@ class Cobro:
         return self.expira_en - self.creado_en
 
     def estado(self, ahora: float) -> str:
-        """Pagos, luego cancelado, luego vencido, luego pendiente (spec 001, RF-017, RF-021)."""
+        """Pagos, luego cancelado, luego vencido, luego pendiente (spec 001, RF-017, RF-021).
+
+        Si ``expira_en`` es None, el cobro no vence (spec 004, RF-009).
+        """
         if self.pagos:
             return PAGADO
         if self.cancelado_en is not None:
             return CANCELADO
-        if ahora >= self.expira_en:
+        if self.expira_en is not None and ahora >= self.expira_en:
             return VENCIDO
         return PENDIENTE
 
@@ -168,11 +171,19 @@ class RepositorioCobros:
         self._candados: dict[str, asyncio.Lock] = {}
 
     def nuevo(self, monto: Decimal | None, concepto: str, expiracion: int, ahora: float) -> Cobro:
-        """Arma el cobro con la hora del reloj, sin guardarlo (spec 001, RF-008; spec 003, TK-16).
+        """Arma el cobro con la hora del reloj, sin guardarlo (spec 001, RF-008; spec 004, RF-008).
 
         ``monto`` None es un cobro de monto libre: no hay cantidad pedida.
+        ``expiracion`` 0 no vence: ``expira_en`` queda vacío y la ventana cierra a las 24 h
+        (spec 004, RF-010).
         """
         creado_en = int(ahora)
+        if expiracion == 0:
+            expira_en = None
+            fin_ventana = creado_en + 86_400
+        else:
+            expira_en = creado_en + expiracion
+            fin_ventana = creado_en + expiracion + self._gracia
         return Cobro(
             id=secrets.token_urlsafe(9),
             monto=monto,
@@ -180,8 +191,8 @@ class RepositorioCobros:
             # Referencia numérica de hasta 7 dígitos, como pide CoDi.
             num_ref=str(secrets.randbelow(9_000_000) + 1_000_000),
             creado_en=creado_en,
-            expira_en=creado_en + expiracion,
-            fin_ventana=creado_en + expiracion + self._gracia,
+            expira_en=expira_en,
+            fin_ventana=fin_ventana,
             reloj=self._reloj,
         )
 

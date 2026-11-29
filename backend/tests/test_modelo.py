@@ -271,6 +271,21 @@ async def test_cobro_con_duracion_elegida_vence_a_su_hora_y_mantiene_diez_minuto
     assert cobro.publico()["duracion_segundos"] == 1800
 
 
+@pytest.mark.asyncio
+async def test_cobro_sin_vencimiento_nunca_vence_ni_emite_vencido() -> None:
+    """Sin expira_en sigue pendiente tras 10 min, 24 h y 48 h (spec 004, RF-009, RF-010)."""
+    reloj, repo = _repositorio(1_794_700_000, gracia=600)
+    cobro = repo.nuevo(Decimal("50"), "Tacos", 0, ahora=reloj.ahora())
+    await repo.guardar_nuevo(cobro)
+    assert cobro.expira_en is None
+    assert cobro.duracion_segundos == 0
+    assert cobro.fin_ventana == cobro.creado_en + 86400
+    for limite in (600, 86400, 172800):
+        reloj.avanzar((cobro.creado_en + limite + 1) - reloj.ahora())
+        assert reloj.ahora() > cobro.creado_en + limite
+        assert cobro.estado(reloj.ahora()) == "pendiente"
+
+
 def test_el_objeto_publico_trae_la_hora_actual_del_servidor_como_entero() -> None:
     """hora_servidor es la hora del reloj al armar el objeto, en segundos enteros (RF-008, C-2)."""
     reloj, repo = _repositorio(1_794_700_009)

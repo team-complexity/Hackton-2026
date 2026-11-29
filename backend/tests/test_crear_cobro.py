@@ -20,7 +20,7 @@ MENSAJE_SIN_LLAVE = "El servidor no tiene configurada la llave de pey"
 MENSAJE_LLAVE_RECHAZADA = "pey rechazó la llave del servidor"
 MENSAJE_MANTENIMIENTO = "pey está en mantenimiento. Intenta de nuevo en unos minutos."
 MENSAJE_REINTENTAR = "No se pudo crear el cobro con pey. Intenta de nuevo."
-MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas"
+MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"
 CAMPOS_COBRO = {
     "id",
     "codi_qr_id",
@@ -328,10 +328,32 @@ def test_duracion_finita_valida_se_envia_a_pey_y_fija_vencimiento(
 
 
 @pytest.mark.parametrize(
+    ("cuerpo_base", "monto_libre"),
+    [
+        ({"monto": 95, "concepto": "Tacos"}, False),
+        ({"monto": None, "concepto": "Mostrador"}, True),
+    ],
+    ids=["monto_fijo", "monto_libre"],
+)
+def test_cobro_sin_vencimiento_envia_cero_a_pey_y_no_tiene_expira_en(
+    cliente, pey, cuerpo_base, monto_libre
+) -> None:
+    """Con duración 0, pey recibe 0 y la ventana cierra a las 24 h (spec 004, RF-008, RF-010)."""
+    respuesta = cliente.post("/api/cobros", json=cuerpo_base | {"duracion_segundos": 0})
+    assert respuesta.status_code == 201
+    cobro = respuesta.json()
+    enviada = json.loads(pey.solicitudes[-1].content)
+    assert enviada["expiration"] == 0
+    assert cobro["monto_libre"] is monto_libre
+    assert cobro["duracion_segundos"] == 0
+    assert cobro["expira_en"] is None
+    assert cobro["fin_ventana"] == cobro["creado_en"] + 86400
+
+
+@pytest.mark.parametrize(
     "duracion",
-    [0, 359, 86401, -600, 600.5, True, False, "600", [], {}],
+    [359, 86401, -600, 600.5, True, False, "600", [], {}],
     ids=[
-        "cero",
         "359",
         "86401",
         "negativo",

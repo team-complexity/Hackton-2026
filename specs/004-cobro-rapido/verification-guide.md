@@ -272,3 +272,53 @@ docs(004): verificación integral y cierre del Corte 1 para Puerta S2 (F5)
 ```
 
 Al unir este pull request queda cerrado documentalmente el **Corte 1** (`F1`–`F5`) para la Puerta S2. El siguiente corte en código será **F6** (`#119` de Juan + `#120` Corte 2).
+
+## F6 Migración `0004` y backend de QR sin vencimiento
+
+Fecha: 2026-11-28. Hecha por Hugo y Grok (`#119` por suplencia en PR `#152`, merge `6ddc441`, y `#120` Corte 2: T028–T032). Esta sección no cubre la web (F7).
+
+`POST /api/cobros` acepta `duracion_segundos: 0` (sin vencimiento), además del rango de 360 a 86400 segundos. Si el campo falta o es `null`, sigue usando `config.expiracion_segundos` (600). Un entero distinto de 0 y fuera de ese rango, un booleano, un decimal, un texto, una lista o un objeto responden `422` con `{"detail": "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"}` antes del límite por IP y sin llamar a pey.
+
+Con duración 0, pey recibe `expiration: 0`. El cobro queda con `duracion_segundos == 0`, `expira_en` null y `fin_ventana == creado_en + 86400`. Sigue `pendiente` después de 10 minutos, de 24 h y de 48 h. El canal no emite `vencido`. Al cumplirse las 24 h emite `fin` y cierra, y `LatidoDeConciliacion` consulta a pey una sola vez. Un aviso firmado a las 48 h registra el pago sin duplicarlo (`estado == "pagado"`, `numero_de_pagos == 1`, `total_recibido`). Cancelar un cobro sin vencimiento que sigue pendiente, incluso pasados 10 minutos, deja pasar un aviso firmado posterior a `pagado`, también sin duplicar.
+
+### Línea base y pruebas primero
+
+Las pruebas de T029 se escribieron antes de cambiar el comportamiento. Resultado: `17 failed, 1 passed, 1 skipped` en 0.19 s.
+
+- Monto fijo y monto libre con `duracion_segundos: 0` respondían `422`.
+- `359`, `86401`, `-600`, `600.5`, `true`, `false`, `"600"`, `[]` y `{}` seguían con el mensaje del Corte 1, sin «o sin vencimiento». El `0` ya no está en esa lista.
+- `RepositorioCobros.nuevo` con expiración 0 dejaba `expira_en` igual a `creado_en` y `fin_ventana` a los 10 minutos de gracia. El modelo, el canal y el latido no veían un cobro sin vencimiento.
+- El aviso a las 48 h y el de después de cancelar ni siquiera creaban el cobro (`422`).
+- `AlmacenEnMemoria` ya guardaba y devolvía `expira_en` vacío: esa variante pasó antes del cambio. La de `AlmacenPostgres` se saltó porque no hay `PRUEBAS_DATABASE_URL` en local.
+
+### Cierre
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+uv run --directory backend pytest -q
+```
+
+`All checks passed!` y `39 files already formatted`.
+
+`227 passed, 35 skipped, 1 warning`. El aviso es el de Starlette sobre `TestClient` y httpx; ya estaba antes de F6. En F5 eran `219 passed, 32 skipped`. Entraron 9 pruebas de backend en memoria/lógica (almacén en memoria, monto fijo, monto libre, modelo, canal sin `vencido`, canal que cierra a las 24 h, latido a las 24 h, aviso a las 48 h y cancelación con aviso posterior), salió el caso inválido del `0`, y entraron 3 pruebas de PostgreSQL desechable (idempotencia/permisos de `0004`, vista `cobros_con_estado` con `expira_en = NULL` y guardado/carga en `AlmacenPostgres`).
+
+La migración `supabase/migraciones/0004_cobros_sin_vencimiento.sql` y sus pruebas SQL (`T028`, `T030`) ya están integradas desde `main` (PR `#152`, `Closes #119`, trabajo `ci/base-de-datos` en verde en 44 s contra PostgreSQL 17). El comando de PostgreSQL de la regla 5 (`tests/test_migraciones_postgres.py`, `tests/test_esquema_postgres.py` y `tests/test_almacen.py` con `PRUEBAS_DATABASE_URL`) no se corrió en local por no tener `PRUEBAS_DATABASE_URL` definida y se valida íntegro en el trabajo `ci/base-de-datos` de este PR.
+
+```bash
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+uv run --directory backend pytest ../web -q
+```
+
+`All checks passed!` y `13 files already formatted`.
+
+`312 passed, 38 skipped, 1 warning` en 3 min 50 s. La web no cambió en este corte: sigue contra `servidor_simulado.py`, que en el Corte 1 rechaza el `0`. Eso es F7. El aviso es el de pytest sobre fixtures de clase, anterior a F6.
+
+### Commit sugerido
+
+```text
+feat(004): soporte de cobros sin vencimiento en el servidor y almacén (F6)
+```
+
+El pull request de este corte lleva `Closes #120`. La migración `0004` ya quedó unida en el PR `#152` (`Closes #119`).
