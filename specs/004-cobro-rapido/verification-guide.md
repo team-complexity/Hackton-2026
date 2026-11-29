@@ -216,3 +216,59 @@ feat(004): descarga local de la imagen PNG del QR con nombre descriptivo (F4)
 ```
 
 Este corte, junto con F3, es la parte de pantalla del issue `#121`. El pull request usa `Refs #121`. No usa `Closes #121`: el issue se cierra en F7 (`T036`). `docs/qa/` sigue sin existir. En «Qué quedó pendiente» hay que anotar que la guía QA de pantalla la arma Miguel (`#87`) con `quickstart.md` y esta guía, en el cierre de Corte 1 (`T027`, `QT-6`).
+
+## F5 Verificación integral y cierre del Corte 1 (Puerta S2)
+
+Fecha: 2026-11-28. Rama `docs/004-cierre-corte-1` sobre `main` (`3133fc9`, con `F1` `#120` C1 + `F2` `#100` + `F3`–`F4` `#121` C1 ya integrados).
+
+### T025 — Suites completas integradas e inspección local a `320 × 640 px`
+
+Ejecutado por Antigravity siguiendo [quickstart.md](quickstart.md) §2 y §3 (sin llamar a pey real):
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+uv run --directory backend pytest -q
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+uv run --directory backend pytest ../web -q
+```
+
+- **Backend ruff**: `All checks passed!` y `39 files already formatted`.
+- **Backend pytest**: `219 passed, 32 skipped, 1 warning` en `3.08 s` (las 32 omitidas son PostgreSQL desechable, reservadas para F6/CI).
+- **Web ruff**: `All checks passed!` y `13 files already formatted`.
+- **Web pytest (Chromium + WebKit)**: `312 passed, 38 skipped, 1 warning` en `3 min 58 s` (incluye reinicio a `10 min` tras *Nuevo cobro*, cuenta `H:MM:SS`, tope de 20 min, descarga PNG y `320 × 640 px`).
+
+Inspección en navegador local sobre `CARPETA_WEB=../web uv run --directory backend uvicorn app.main:app --port 8000` (`http://127.0.0.1:8000/`, viewport `320 × 640 px`):
+
+- Cero errores de consola, cero peticiones fallidas (`200 OK` en HTML, CSS y módulos JS) y `html`/`body` en `320 px` sin desbordamiento horizontal en los 64 elementos (`[0, 320]`).
+- Inicio: `PAGO FÁCIL` visible, `duracion-600` (`10 min`) con `aria-checked="true"`, `expresion` oculta y `monto` = `"$"`.
+- Calculadora `3 × 25 + 20`: `expresion` = `"3 × 25 + 20"`, `monto` = `"$95.00"`, `Cobrar` habilitado y `Monto libre` deshabilitado, sin scroll horizontal.
+- `⌫`: `expresion` = `"3 × 25 + 2"`, `monto` = `"$77.00"`.
+- `C`: limpia expresión (oculta) y deja `"$"`, `Cobrar` deshabilitado y `Monto libre` habilitado.
+- Selector `30 min`: cambia `aria-checked="true"` a `duracion-1800` sin desbordar `320 px`; al recargar en Teclado vuelve `10 min` (`duracion-600` en `aria-checked="true"`).
+- Nota visual (fuera de alcance hasta `#118`): con los estilos mínimos actuales, el chip activo (`aria-checked="true"`) conserva el borde base de botón igual que el resto; su estilo visual destacado corresponde al rediseño (`#118`).
+
+### T026 — Verificación real en la demo pública (`$0.01` MXN)
+
+Fecha: 2026-11-28. Ejecutada por Hugo con su autorización expresa en la demo pública (`https://pago-facil.tail8d44cb.ts.net`), desde **iPhone** y usando cuentas propias (sin exponer credenciales ni datos bancarios):
+
+- **Duración personalizada y velocidad (`CE-001`, `CE-007`)**: al generar cobros reales en la demo, la primera petición en frío tardó hasta ~`10 s` y las siguientes **`3–4 s`** (`<= 5 s` en 9 de 10). El pago real de **`$0.01`** desde la app del banco en CoDi confirmó **"Pago recibido"** en pantalla.
+- **Límite superior `24 h` en pey**: `POST /api/cobros` con **`24 h`** (`86400 s`) creó el QR en vivo sin rechazo de pey (no requirió `TK-n` en `plan.md §14`).
+- **Calculadora real (`CE-002`)**: el armado de operaciones y el cobro exacto funcionaron en vivo y completaron el pago real correctamente.
+- **Descarga PNG en iPhone (`CE-006`)**: el `.png` guardado con **Descargar QR** fue legible desde la app del banco en CoDi y, al volver al sitio, el cobro sonó y confirmó el pago.
+- **Dispositivo pendiente para ronda QA**: comprobado en **iPhone** real; la prueba en dispositivo físico **Android** queda anotada para Miguel (`#87`) durante la ronda de `docs/qa/` (en emulación Chromium `Pixel 7` + WebKit `iPhone 13` las 312 pruebas automáticas están en verde).
+
+### T027 — Cierre del Corte 1 (Puerta S2)
+
+- Todas las suites de `backend/` y `web/` y el estilo (`ruff`) pasaron en verde (sin cambios de código desde `3133fc9`).
+- No hubo cambios al plan ni `TK-n` nuevos en `plan.md §14`.
+- Insumos listos para entregar a Miguel (`#87`) para `docs/qa/` (`QT-6`): [quickstart.md](quickstart.md) y esta guía (`F1`–`F5`).
+
+### Commit sugerido
+
+```text
+docs(004): verificación integral y cierre del Corte 1 para Puerta S2 (F5)
+```
+
+Al unir este pull request queda cerrado documentalmente el **Corte 1** (`F1`–`F5`) para la Puerta S2. El siguiente corte en código será **F6** (`#119` de Juan + `#120` Corte 2).

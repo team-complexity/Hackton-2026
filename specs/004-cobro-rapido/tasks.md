@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002; sigue `Aprobado · sin aplicar`— y `C-14` aprobados y pendientes de aplicar)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-27 (`DP-1`–`DP-9`, `QP-1`–`QP-7`)
 - **Fecha**: 2026-11-27
-- **Estado**: `F4 terminada (Grok, 2026-11-28)` (F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
+- **Estado**: `F5 terminada (Hugo y Antigravity, 2026-11-28)` (F4 terminada el 2026-11-28; F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
 - **Entrada**: los documentos de `specs/004-cobro-rapido/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -324,18 +324,19 @@
 
 **Objetivo**: validar de punta a punta el **Corte 1** integrado (`#120` C1 + `#100` + `#121` C1) en local y en la demo pública con cobros reales de `$0.01`, cumpliendo la Puerta S2 sin esperar a `#119`.
 
-- [ ] T025 Ejecutar las suites completas del Corte 1 y comprobar manualmente `http://127.0.0.1:8000` a `320 × 640 px` siguiendo `specs/004-cobro-rapido/quickstart.md` §2 y §3
+- [X] T025 Ejecutar las suites completas del Corte 1 y comprobar manualmente `http://127.0.0.1:8000` a `320 × 640 px` siguiendo `specs/004-cobro-rapido/quickstart.md` §2 y §3
   - Correr `uv run --directory backend ruff check .`, `uv run --directory backend ruff format --check .`, `uv run --directory backend pytest -q`, `uv run --directory backend ruff check --config pyproject.toml ../web`, `uv run --directory backend ruff format --config pyproject.toml --check ../web` y `uv run --directory backend pytest ../web -q`.
   - Comprobar en navegador local a `320 × 640 px` cero desplazamiento horizontal, calculadora `3 × 25 + 20 = $95.00`, `C`, `⌫`, selector `30 min` y reinicio a `10 min`.
   - **RF**: RF-001 a RF-007, RF-013, RF-015 a RF-020, RF-024 a RF-048 (CE-003, CE-004, CE-005, CE-008)
   - **Dep.**: T006, T011, T024
   - **Hecho cuando**: todos los comandos están en verde y la inspección visual local queda anotada en `specs/004-cobro-rapido/verification-guide.md`.
-- [ ] T026 Ejecutar los cobros reales de `$0.01` MXN del Corte 1 en la demo pública (Android e iPhone, únicamente con autorización expresa de Hugo) siguiendo `specs/004-cobro-rapido/quickstart.md` §4 pasos 1 a 4
+- [X] T026 Ejecutar los cobros reales de `$0.01` MXN del Corte 1 en la demo pública (Android e iPhone, únicamente con autorización expresa de Hugo) siguiendo `specs/004-cobro-rapido/quickstart.md` §4 pasos 1 a 4
   - Comprobar: (a) cobro de `$0.01` a `6 min` o `30 min` pagado desde la app del banco (`CE-001`) y tiempo de aparición del QR `<= 5 s` en 9 de 10 intentos (`CE-007`); (b) creación de `$0.01` con `24 h` verificando que pey acepta `expiration: 86400` en producción (si pey impone un tope menor, registrarlo como `TK-n` en `plan.md §14`); (c) cuenta `2 × 0.01 + 0.01 + 0.01 = $0.04` pagada y avisada (`CE-002`); (d) archivo `.png` descargado con **Descargar QR** escaneable en la app del banco (`CE-006`).
+  - *Nota de ejecución (2026-11-28)*: verificado en vivo por Hugo en **iPhone** (`CE-001`, `CE-002`, `CE-006`, `CE-007` con primer intento ~10 s y siguientes 3–4 s, y `24 h` aceptado por pey). Verificación física en Android anotada para Miguel (`#87`) durante la ronda de `docs/qa/`.
   - **RF**: RF-003, RF-016, RF-019, RF-020, RF-026, RF-029, RF-039 (CE-001, CE-002, CE-006, CE-007)
   - **Dep.**: T025 (y autorización explícita de Hugo en ese momento)
   - **Hecho cuando**: los cuatro comprobantes reales se cumplen y sus resultados (sin secretos ni datos bancarios) quedan registrados en `specs/004-cobro-rapido/verification-guide.md`.
-- [ ] T027 Cierre de F5 (Fin del Corte 1 / Puerta S2): documentar sección F5 en `specs/004-cobro-rapido/verification-guide.md`, entregar insumos QA a Miguel (`#87`), anotar cualquier `TK-n` en `plan.md §14` y commit sugerido
+- [X] T027 Cierre de F5 (Fin del Corte 1 / Puerta S2): documentar sección F5 en `specs/004-cobro-rapido/verification-guide.md`, entregar insumos QA a Miguel (`#87`), anotar cualquier `TK-n` en `plan.md §14` y commit sugerido
   - Entregar `specs/004-cobro-rapido/quickstart.md` y `specs/004-cobro-rapido/verification-guide.md` (secciones `F1`–`F5`) a Miguel (`#87`) para la guía QA de Corte 1 en `docs/qa/` (`QT-6`).
   - Commit sugerido: `docs(004): verificación integral y cierre del Corte 1 para Puerta S2 (F5)`.
   - **RF**: RF-001 a RF-007, RF-013, RF-015 a RF-020, RF-024 a RF-048 (CE-001 a CE-008)
