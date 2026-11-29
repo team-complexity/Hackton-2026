@@ -27,6 +27,9 @@ _DURACION_MINIMA = 360
 _DURACION_MAXIMA = 86_400
 _VENTANA_SIN_VENCIMIENTO = 86_400
 _MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas"
+_MENSAJE_DURACION_SIN_VENCIMIENTO = (
+    "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"
+)
 _PNG_1X1 = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8"
     "z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -114,6 +117,13 @@ def _interpretar_duracion(valor: object, *, permitir_sin_vencimiento: bool) -> i
     return valor
 
 
+def _mensaje_duracion(permitir_sin_vencimiento: bool) -> str:
+    """El 422 de duración: en Corte 2 ofrece también sin vencimiento (spec 004, RF-006)."""
+    if permitir_sin_vencimiento:
+        return _MENSAJE_DURACION_SIN_VENCIMIENTO
+    return _MENSAJE_DURACION
+
+
 def _estado(cobro: _Cobro, hora: int) -> str:
     """Pagos, luego cancelado, luego vencido, luego pendiente (spec 001, RF-017)."""
     if cobro.pagos:
@@ -188,7 +198,7 @@ class ServidorSimulado:
         self._config_js: str | None = None
         self._rechazos: dict[str, int] = {}
         self._canales_mudos: set[str] = set()
-        self._permitir_sin_vencimiento = False
+        self._permitir_sin_vencimiento = True
         self._suscriptores: dict[str, list[asyncio.Queue[_Mensaje]]] = {}
         self._candado = threading.Lock()
         self._bucle: asyncio.AbstractEventLoop | None = None
@@ -255,7 +265,7 @@ class ServidorSimulado:
             self._config_js = None
             self._rechazos.clear()
             self._canales_mudos.clear()
-            self._permitir_sin_vencimiento = False
+            self._permitir_sin_vencimiento = True
             self._hora = int(time.time())
             self.retry_ms = 3000
         self._en_bucle(self._cerrar_todos)
@@ -301,7 +311,7 @@ class ServidorSimulado:
             self._demora_cancelar = float(segundos)
 
     def fijar_sin_vencimiento(self, activo: bool) -> None:
-        """Permite duración 0 en el próximo POST. `reiniciar` vuelve a Corte 1 (spec 004, QT-3)."""
+        """Enciende o apaga la duración 0. `reiniciar` la deja encendida (spec 004, QT-3)."""
         with self._candado:
             self._permitir_sin_vencimiento = bool(activo)
 
@@ -442,7 +452,10 @@ class ServidorSimulado:
                     permitir_sin_vencimiento=self._permitir_sin_vencimiento,
                 )
                 if duracion is None:
-                    return JSONResponse({"detail": _MENSAJE_DURACION}, status_code=422)
+                    return JSONResponse(
+                        {"detail": _mensaje_duracion(self._permitir_sin_vencimiento)},
+                        status_code=422,
+                    )
                 cobro = self._desde_dict(
                     {
                         "monto": monto,

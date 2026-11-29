@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-26 (`E-1`–`E-9`, `QA-1`–`QA-8`; ajuste puntual de `RF-038` por `QP-1` el 2026-11-27; cambios `C-12`, `C-13` —ampliado el 2026-11-27 por `QT-5` con `RF-046`, `RF-049`, `RF-070` de spec 002; sigue `Aprobado · sin aplicar`— y `C-14` aprobados y pendientes de aplicar)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-27 (`DP-1`–`DP-9`, `QP-1`–`QP-7`)
 - **Fecha**: 2026-11-27
-- **Estado**: `F6 terminada (Hugo y Grok, 2026-11-28)` (F5 terminada el 2026-11-28; F4 terminada el 2026-11-28; F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
+- **Estado**: `F7 terminada (Grok, 2026-11-29)` (F6 terminada el 2026-11-28; F5 terminada el 2026-11-28; F4 terminada el 2026-11-28; F3 terminada el 2026-11-28; F2 terminada el 2026-11-28; aprobado el 2026-11-27 por Hugo; QA en una sola pasada `/qa-spec 004 tasks` con `QT-1`–`QT-7` y 4 erratas aplicadas el 2026-11-27.)
 - **Entrada**: los documentos de `specs/004-cobro-rapido/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -412,12 +412,12 @@
 
 ### Pruebas de F7 (primero, deben fallar antes de implementar)
 
-- [ ] T033 [US4] Habilitar `duracion_segundos = 0` (modo C2) por defecto en `web/tests/servidor_simulado.py` (`QT-3`)
+- [X] T033 [US4] Habilitar `duracion_segundos = 0` (modo C2) por defecto en `web/tests/servidor_simulado.py` (`QT-3`)
   - Cambiar el valor por defecto del simulado a `permitir_sin_vencimiento = True` y asegurar que `reiniciar()` restablece `permitir_sin_vencimiento = True` por defecto en modo C2 (conservando `fijar_sin_vencimiento(False)` para pruebas específicas si hiciera falta, `QT-3`): si `duracion_segundos == 0`, crear `_Cobro` con `expira_en = None` y `fin_ventana = creado_en + 86400`; `_estado` nunca devuelve `"vencido"` si `expira_en is None`; rechazar otros inválidos con `422` `"Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"`.
   - **RF**: RF-014, RF-016, RF-021, RF-024
   - **Dep.**: T032
   - **Hecho cuando**: el servidor simulado acepta `duracion_segundos: 0` devolviendo `expira_en: None`, `reiniciar()` restaura modo C2 y las pruebas previas de `web/tests/` siguen en verde.
-- [ ] T034 [US4] Actualizar el aserto C1 del selector (`T013`, `QT-1`) y agregar pruebas Playwright de **Sin vencimiento** en `web/tests/test_duracion_y_descarga.py` (`QT-1`, `QT-4`)
+- [X] T034 [US4] Actualizar el aserto C1 del selector (`T013`, `QT-1`) y agregar pruebas Playwright de **Sin vencimiento** en `web/tests/test_duracion_y_descarga.py` (`QT-1`, `QT-4`)
   - Actualizar `test_selector_de_duracion_muestra_atajos_c1_con_diez_minutos_por_defecto` (creada en `T013`) para esperar en C2 las 6 opciones incluida `duracion-0` (`QT-1`).
   - `test_selector_incluye_sin_vencimiento_y_crea_cobro_con_etiqueta_sin_vencimiento`: `duracion-0` visible con etiqueta `"Sin vencimiento"`, monto fijo y monto libre envían `duracion_segundos: 0`, `[data-prueba="cuenta"]` muestra `"Sin vencimiento"`, `descargar-qr` visible y al avanzar > 10 min nunca pasa a `vista-vencido`.
   - `test_sin_vencimiento_al_terminar_24_horas_en_vista_qr_oculta_cancelar_y_muestra_aviso`: probar ambos disparadores (`QP-4`: evento SSE `fin` y respaldo por reloj local en `empezar_cuenta` con SSE cortado, tanto recién creado como con `qr_reabierto = true`), comprobando que permanece en `vista-qr`, muestra `[data-prueba="aviso-fin-escucha"]` con `"Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla."`, oculta `[data-prueba="cancelar"]` y mantiene `qr`, `descargar-qr` y `nuevo-cobro`.
@@ -432,7 +432,7 @@
 
 ### Implementación de F7
 
-- [ ] T035 [US4] Implementar la opción **Sin vencimiento**, la etiqueta `"Sin vencimiento"` y la transición idempotente de fin de 24 h en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css` (`DP-5`, `QP-4`, `QT-2`)
+- [X] T035 [US4] Implementar la opción **Sin vencimiento**, la etiqueta `"Sin vencimiento"` y la transición idempotente de fin de 24 h en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css` (`DP-5`, `QP-4`, `QT-2`)
   - `web/js/vistas.js`: agregar botón `duracion-0` (`role="radio"`, texto `"Sin vencimiento"`) dentro de `selector-duracion`, y `[data-prueba="aviso-fin-escucha"]` (`hidden` por defecto, escrito solo con `textContent`) en `vista-qr`.
   - `web/js/app.js`: en `pintar_qr_actual()` (`web/js/app.js:344-349`, `QT-2`), devolver `"Sin vencimiento"` en `[data-prueba="cuenta"]` cuando `es_sin_vencimiento(actual)` sin llamar a `formato(null)` (`RF-021`); conservar `duracion_segundos = 0` si falla al crear (`RF-018`) y recuperar como `"Sin vencimiento"` tras recarga (`RF-024`); bifurcar `es_sin_vencimiento(actual)` al principio de `empezar_cuenta` antes de `web/js/app.js:382` y `:388` (`QT-2`, dejando `:382`/`:388` solo para `!es_sin_vencimiento(actual)`), disparando la transición idempotente de fin de 24 h llamada tanto desde `escuchas.fin` como desde `empezar_cuenta` cuando `restante_ventana(...) < 1` (`QP-4`):
     - si vista actual es `"qr"` (incluso cuando `qr_reabierto` es `true`), permanecer en `vista-qr` sin volver a `pago_recibido` ni pasar a `qr_vencido`, ocultar `cancelar`, mostrar `aviso-fin-escucha` con `"Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla."`, detener el reloj y cerrar la escucha invocando `escuchas.cerrar_en_pantalla()` (`web/js/escucha.js`, expuesto en `T017`, `QT-2`), manteniendo `descargar-qr` y `nuevo-cobro`;
@@ -441,7 +441,7 @@
   - **RF**: RF-014, RF-016, RF-018, RF-021, RF-022, RF-023, RF-024, RF-042, RF-044, RF-048 (CE-008)
   - **Dep.**: T034
   - **Hecho cuando**: T034 y toda la suite web en Chromium y WebKit pasan en verde.
-- [ ] T036 [US4] Cierre de F7: pruebas y ruff en verde, sección F7 en `specs/004-cobro-rapido/verification-guide.md` y commit sugerido
+- [X] T036 [US4] Cierre de F7: pruebas y ruff en verde, sección F7 en `specs/004-cobro-rapido/verification-guide.md` y commit sugerido
   - Commit sugerido (PR del issue `#121`, Corte 2 — usar `Closes #121` en el PR y anotar el estado de `docs/qa/` en «Qué quedó pendiente» de `.github/pull_request_template.md`, `QT-6`): `feat(004): opción Sin vencimiento y aviso de fin de escucha de 24 h en la web (F7)`.
   - **RF**: RF-014, RF-016, RF-018, RF-021, RF-022, RF-023, RF-024, RF-042, RF-044, RF-048
   - **Dep.**: T035
