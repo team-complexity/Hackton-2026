@@ -29,10 +29,10 @@ def _host_y_puerto(texto: str) -> tuple[str, int | None] | None:
 
 
 def _es_post_de_cobro(method: str, path: str) -> bool:
-    """POST /api/cobros o POST /api/cobros/{id}/cancelar."""
+    """POST de crear, cancelar o de los avisos (spec 001, C-11; spec 005, RF-049, DP-15)."""
     if method != "POST":
         return False
-    if path == "/api/cobros":
+    if path in ("/api/cobros", "/api/avisos/suscripcion", "/api/avisos/prueba"):
         return True
     resto = path.removeprefix("/api/cobros/")
     identificador, separador, accion = resto.partition("/")
@@ -40,9 +40,9 @@ def _es_post_de_cobro(method: str, path: str) -> bool:
 
 
 class OrigenEnPosts:
-    """403 si crear o cancelar trae un Origin que no es de esta web.
+    """403 si crear, cancelar o un aviso trae un Origin que no es de esta web.
 
-    (spec 001, RF-035, C-11). Sin el encabezado la petición sigue, como curl,
+    (spec 001, RF-035, C-11; spec 005, DP-15). Sin el encabezado la petición sigue, como curl,
     las apps y las pruebas. ``null`` se rechaza. No lee el cuerpo: el rechazo
     ocurre antes de la ruta, así que no cuenta para el límite por IP ni llama
     a pey o al almacén. OPTIONS, GET y el aviso de pey siguen de largo.

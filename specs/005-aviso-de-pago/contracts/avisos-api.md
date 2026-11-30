@@ -92,6 +92,7 @@ Si llegan campos extra, se ignoran (por ejemplo, `expirationTime`, que manda el 
 | 422 | El cuerpo no es JSON, pasa de 4 KB o `dispositivo` está mal formado (QP-4) | `{"detail": "La solicitud no es válida"}` |
 | 429 | Más de 3 por minuto del mismo dispositivo, o más de 10 por minuto de la misma IP | `{"detail": "Espera un minuto para volver a probar"}` |
 | 503 | Faltan las llaves VAPID | `{"detail": "Los avisos de pago no están configurados en el servidor"}` |
+| 503 | Falló la consulta de la suscripción vigente en la base de datos (TK-6) | `{"detail": "No se pudo mandar el aviso de prueba. Intenta de nuevo."}` |
 
 **Seguridad:**
 - El 404 no dice si el dispositivo existió alguna vez.

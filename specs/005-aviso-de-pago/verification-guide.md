@@ -108,3 +108,97 @@ PRUEBAS_DATABASE_URL="postgresql://$USER@127.0.0.1:5432/postgres" uv run --direc
 ```
 
 `76 passed, 1 warning` en `7.09 s` (`0 failed, 0 skipped`; el mismo `StarletteDeprecationWarning`).
+
+## F2 Notificador y rutas de avisos
+
+Fecha: 2026-11-29. Hecha por Grok en `feature/122-aviso-push-servidor`, encima del commit `697e65a` de F1.
+
+Cada pago nuevo, por aviso firmado, reintento, consulta de respaldo o conciliación, manda un solo mensaje cifrado al dispositivo de ese cobro. Los reintentos salen a los 0, 5, 20 y 60 s, sin empezar antes de que termine el anterior. Al arrancar, si la base de datos responde, se retoman las notificaciones pendientes de menos de 24 h. Al apagar se cancelan los envíos en curso y las notificaciones de pago siguen pendientes. `GET /api/avisos/llave`, `POST /api/avisos/suscripcion` y `POST /api/avisos/prueba` responden lo de `contracts/avisos-api.md`. Sin llaves VAPID el servidor no crea notificador y esas rutas responden 503. La web no cambia.
+
+### Pruebas primero
+
+Se escribieron T014 a T017 y se corrieron antes de implementar:
+
+```bash
+uv run --directory backend pytest tests/test_notificaciones.py tests/test_avisos_api.py -q --tb=line
+```
+
+`62 failed, 7 passed`. Las 7 que pasan son las 6 de las llaves de F1 y la de que un cobro inválido sigue diciendo «Escribe un monto mayor a $0 con máximo 2 decimales». Las otras fallan porque no existe `app.notificaciones` (`ModuleNotFoundError`) o porque `/api/avisos/*` responde 404.
+
+### Cierre
+
+```bash
+uv run --directory backend pytest -q
+```
+
+`309 passed, 50 skipped, 1 warning` en 4.01 s. El aviso es el de Starlette sobre `TestClient`, anterior a F2. Las 50 omitidas siguen siendo las de PostgreSQL desechable.
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+`All checks passed!` y `45 files already formatted`.
+
+```bash
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+uv run --directory backend pytest ../web -q
+```
+
+`All checks passed!`, `13 files already formatted` y `326 passed, 38 skipped, 1 warning` en 3 min 54 s. La web no cambió. El aviso es el de pytest sobre fixtures de clase.
+
+```bash
+PRUEBAS_DATABASE_URL="postgresql://$USER@127.0.0.1:5432/postgres" uv run --directory backend pytest tests/test_migraciones_postgres.py tests/test_esquema_postgres.py tests/test_almacen.py -q
+```
+
+`76 passed, 1 warning` en 7.44 s. F2 no toca el esquema: es el mismo resultado que tras las correcciones de F1. El aviso es el de Starlette.
+
+### Correcciones de la revisión
+
+1. **Desconexión al leer el cuerpo (`TK-3`).** `TopeDeCuerpo` termina al recibir `http.disconnect`, sin llamar a la ruta ni mandar una respuesta.
+2. **Arranque con fallas de la base (`TK-4`).** El servidor arranca y `GET /salud` sigue disponible si falla la consulta de avisos pendientes. Si falla la carga de una pendiente, el notificador registra el error y sigue con las demás.
+3. **Error de red y retiro de una suscripción (`TK-5`).** Un error de transporte es temporal y los intentos salen a los 0, 5, 20 y 60 s. Si falla el retiro de una suscripción vencida, el notificador registra el error e intenta marcar la notificación como `vencida`.
+4. **Marca posterior a un fallo temporal (`TK-5`).** Si falla la marca en la base de datos tras un intento temporal, se registra el error y siguen los reintentos.
+5. **Aviso de prueba en segundo plano (`TK-6`).** `POST /api/avisos/prueba` devuelve 202 al programar un envío único, sin crear una fila en `notificaciones`. Un 404 o 410 del servicio retira la suscripción. Si falla la consulta de la suscripción, la ruta devuelve 503 con el mensaje aprobado en el contrato.
+6. **Cliente HTTP inyectable (`TK-7`).** `crear_app` acepta `cliente_push`. La prueba integra el arranque y el cierre de la aplicación, y comprueba que un webhook firmado de pey genera un aviso cifrado de tipo `pago`.
+7. **Anotaciones de tipo.** `Oyente` declara el contrato asíncrono de los oyentes de pago e `incluir_avisos` recibe una instancia de `FastAPI`.
+
+#### Resultados de la revisión
+
+Las pruebas nuevas agregaron 13 casos al backend. La corrida final usó una configuración de pruebas aislada de los archivos locales de credenciales.
+
+- `uv run --directory backend pytest -q` → `322 passed, 50 skipped, 0 failed`. Las omitidas requieren PostgreSQL. Hubo un aviso de deprecación de Starlette sobre `TestClient`.
+- `uv run --directory backend ruff check .` → `All checks passed!`.
+- `uv run --directory backend ruff format --check .` → `45 files already formatted`.
+- `uv run --directory backend pytest ../web -q` → `326 passed, 38 skipped, 0 failed`. Hubo un aviso de deprecación de pytest sobre fixtures definidos como métodos de instancia.
+- `uv run --directory backend ruff check --config pyproject.toml ../web` → `All checks passed!`.
+- `uv run --directory backend ruff format --config pyproject.toml --check ../web` → `13 files already formatted`.
+- `PRUEBAS_DATABASE_URL="postgresql://$USER@127.0.0.1:5432/postgres" uv run --directory backend pytest tests/test_migraciones_postgres.py tests/test_esquema_postgres.py tests/test_almacen.py -q` → `76 passed, 0 skipped, 0 failed`. Hubo un aviso de deprecación de Starlette sobre `TestClient`.
+
+### Ver la llave sin secretos
+
+Este comando no abre `backend/.env`. Arma una configuración vacía y solo imprime el código y el texto:
+
+```bash
+uv run --directory backend python -c '
+from fastapi.testclient import TestClient
+from app.config import Configuracion
+from app.main import crear_app
+aplicacion = crear_app(Configuracion(_env_file=None), tareas_en_segundo_plano=False)
+with TestClient(aplicacion) as cliente:
+    respuesta = cliente.get("/api/avisos/llave")
+    print(respuesta.status_code)
+    print(respuesta.json()["detail"])
+'
+```
+
+Resultado: `503` y `Los avisos de pago no están configurados en el servidor`. También avisa que, sin `DATABASE_URL` en esa configuración aislada, los cobros quedan en memoria. No imprime llaves.
+
+### Commit sugerido
+
+```text
+feat(005): notificación de pago desde el servidor con reintentos y rutas de avisos (F2)
+```
+
+El pull request lo abre Hugo después de la revisión de Claude, con `Refs #122`. F1 y F2 van en la misma rama.

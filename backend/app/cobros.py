@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -150,6 +151,9 @@ class Cobro:
         }
 
 
+Oyente = Callable[[Cobro, Pago], Awaitable[None]]
+
+
 class RepositorioCobros:
     """Caché de escritura directa: primero el almacén, después la memoria (spec 003, DP-7).
 
@@ -170,6 +174,11 @@ class RepositorioCobros:
         self._por_codi_qr: dict[str, str] = {}
         self._avisos: set[str] = set()
         self._candados: dict[str, asyncio.Lock] = {}
+        self._oyentes: list[Oyente] = []
+
+    def agregar_oyente(self, oyente: Oyente) -> None:
+        """Registra un oyente de cada pago nuevo (spec 005, RF-017, DP-1)."""
+        self._oyentes.append(oyente)
 
     def nuevo(
         self,
@@ -306,7 +315,8 @@ class RepositorioCobros:
         """Registra el pago una sola vez, con el candado del cobro (spec 003, RF-007, RF-008, DP-8).
 
         Si la transacción ya está en el cobro, no llama al almacén. El pago entra a la
-        memoria solo cuando el almacén dice que es nuevo.
+        memoria solo cuando el almacén dice que es nuevo. Los oyentes corren después
+        de soltar el candado; uno que falla no cambia el resultado (spec 005, DP-1).
         """
         async with self._candado_de(cobro.id):
             if any(pago.transaccion_id == transaccion_id for pago in cobro.pagos):
@@ -344,7 +354,12 @@ class RepositorioCobros:
                     cobro.monto,
                     comparado,
                 )
-            return pago
+        for oyente in self._oyentes:
+            try:
+                await oyente(cobro, pago)
+            except Exception:
+                registro.error("Oyente de pago falló cobro=%s", cobro.id)
+        return pago
 
     async def cancelar(self, cobro: Cobro, ahora: float) -> None:
         """Guarda la cancelación si el cobro sigue pendiente (spec 003, RF-004)."""
