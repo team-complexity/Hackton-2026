@@ -202,3 +202,115 @@ feat(005): notificación de pago desde el servidor con reintentos y rutas de avi
 ```
 
 El pull request lo abre Hugo después de la revisión de Claude, con `Refs #122`. F1 y F2 van en la misma rama.
+
+## F3 Web instalable
+
+Fecha: 2026-11-29. Hecha por Grok en `feature/22-web-instalable`, que sale de `main` con F1 y F2 ya unidos. No cambia `backend/`.
+
+La web se instala con el nombre PAGO FÁCIL y abre a pantalla completa. `index.html` enlaza el manifiesto, el color de tema, el ícono de 180 px y `apple-mobile-web-app-capable`. Al cargar, si el navegador tiene `serviceWorker`, registra `/sw.js` con alcance `/` y `updateViaCache: "none"`. Un fallo de ese registro no impide cobrar. La política de seguridad de `index.html` no cambió: `default-src 'self'` ya cubre el manifiesto y el trabajador.
+
+El trabajador es clásico (`importScripts("/js/sw_logica.js")`). En `install` guarda en la caché `pago-facil-v1` la página sin conexión, `estilos.css` y los íconos, y llama `skipWaiting()`. En `activate` borra las otras cachés y llama `clients.claim()`. En `fetch`, un GET del mismo origen y fuera de `/api/` va a la red primero y no guarda la respuesta. Si esa red falla en una navegación, responde «Sin conexión: no se puede cobrar. Revisa tu internet.». A `/api/` y a otros orígenes no los toca. `debe_guardarse` es falso en todos los casos, también en un GET propio.
+
+Los 4 íconos del manifiesto y de iOS son provisionales hasta #21: fondo `#128a3e` (el `background` de la vista de pago en `estilos.css`) con «PF» en blanco. El manifiesto usa ese mismo verde en `background_color` y `theme_color`. La insignia de 96 px no va en el manifiesto: queda en `web/iconos/` para el `badge` de F4 y es «PF» blanco sobre fondo transparente (`TK-8`).
+
+### Pruebas primero
+
+Se escribieron T026, T027 y T028 y se corrieron antes de implementar:
+
+```bash
+uv run --directory backend pytest ../web/tests/test_instalable.py -q --tb=line
+```
+
+`7 failed, 3 skipped`. Las 3 omitidas son las de lógica pura y las del trabajador real en WebKit (`only_browser("chromium")`, QP-5). Las 7 fallan por lo que todavía no existía:
+
+- `test_el_manifiesto_tiene_nombre_iconos_y_pantalla_completa`: no existe `web/manifest.json`.
+- `test_la_pagina_trae_las_metas_de_instalacion`: `index.html` no tiene `<link rel="manifest">`.
+- `test_la_pagina_registra_el_trabajador_sin_cache` en Chromium y en WebKit: `window.__trabajadores` queda `[]`. El doble sí está; nadie llama a `register`.
+- `test_el_trabajador_nunca_guarda_respuestas_de_la_api`: no carga `/js/sw_logica.js`.
+- `test_el_trabajador_se_activa_sin_esperar_y_toma_las_paginas` y `test_sin_conexion_se_muestra_la_pagina_de_sin_conexion`: a los 15 s `navigator.serviceWorker.controller` sigue null, porque no hay trabajador.
+
+Aparte, `test_la_pagina_abre_y_muestra_pago_facil` y `test_la_pagina_carga_sin_errores_ni_bloqueos_de_la_politica` siguieron en verde en Chromium y en WebKit. El doble nuevo no las rompe.
+
+### Cierre
+
+```bash
+uv run --directory backend pytest ../web -q
+```
+
+`340 passed, 45 skipped, 1 warning` en `232.12 s` (`3 min 52 s`). `0 failed`. Respecto de los `333 passed, 41 skipped` del cierre inicial de F3 (Grok), la revisión (`TK-8`) suma 7 casos en verde y 4 omitidos más en WebKit (`only_browser("chromium")` para `debe_atender` y las 3 pruebas adicionales con `trabajador_real`), para un total de 14 casos en verde y 7 omitidos en `test_instalable.py` sobre la base de F2 (`326 passed, 38 skipped`). El aviso es el de pytest sobre fixtures de clase, anterior a F3. En esta máquina los navegadores están en el caché de Playwright; sin esa ruta el lanzador busca un binario que no está.
+
+```bash
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+`All checks passed!` y `14 files already formatted`.
+
+```bash
+uv run --directory backend pytest -q
+```
+
+`322 passed, 50 skipped, 1 warning` en `4.40 s`. `0 failed`. El backend no cambió: es el mismo resultado que tras la revisión de F2. Las 50 omitidas siguen siendo las de PostgreSQL desechable. El aviso es el de Starlette sobre `TestClient`.
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+`All checks passed!` y `45 files already formatted`.
+
+### Correcciones de la revisión
+
+Tras la revisión de F3 (Claude) se aplicaron los hallazgos `H1` a `H6`, registrados como `TK-8` en `plan.md` §14 y reflejados en `contracts/web-avisos.md` (§2) y `tasks.md` (línea de **Estado**):
+
+1. **`debe_atender` como función pura y trabajador sin escritura a caché (`H1`, `TK-8`).** En `web/js/sw_logica.js` se movió `debe_atender(peticion)` como función pura expuesta en `self` (con `try/catch` en `new URL(peticion.url)`, filtro de método `GET`, mismo origen y exclusión de `/api` y `/api/`), conservando `debe_guardarse(peticion)` en `self` y agregando `debe_atender(peticion)` a `contracts/web-avisos.md` §2. En `web/sw.js`, `fetch` llama a `self.debe_atender(evento.request)` y en `ir_a_la_red` se eliminó la rama `if (self.debe_guardarse(peticion))` con `cache.put`, dejando al trabajador sin código para guardar respuestas. Se agregaron `test_el_trabajador_solo_atiende_lo_propio` (`only_browser("chromium")`) y `test_el_trabajador_no_toca_el_api_ni_guarda_respuestas` (`trabajador_real`, `only_browser("chromium")`, que verifica `from_service_worker` verdadero en `/estilos.css` y `/manifest.json`, falso en `/api/cobros/no-existe` y exactamente las 7 claves de `install` en `pago-facil-v1`).
+   - En `test_el_trabajador_no_toca_el_api_ni_guarda_respuestas`, pedir también `/manifest.json` (que no está en la caché de `install`) asegura que la prueba falla si el trabajador guarda respuestas en `pago-facil-v1` (comprobado insertando temporalmente `guardar.put` en `ir_a_la_red`: la aserción de claves falló por incluir `/manifest.json`, y volvió a verde al quitarlo).
+2. **Insignia monocroma blanca sobre transparente (`H2`, `TK-8`).** `web/iconos/insignia-96.png` pasó de RGB a PNG de 96×96 px, 8 bits por canal y tipo de color 6 (RGBA), de 205 bytes, con «PF» en blanco opaco `(255, 255, 255, 255)` (939 píxeles) sobre fondo transparente `(0, 0, 0, 0)` (8277 píxeles, incluidas las 4 esquinas), generado solo con biblioteca estándar (`zlib` y `struct`) sin alterar los otros 4 íconos. Se agregó `test_la_insignia_es_blanca_sobre_transparente` (sin navegador, decodificando IHDR e IDAT con `zlib` y `struct`).
+3. **Limpieza de cachés viejas y estilos sin conexión (`H3`).** Se agregó `test_al_activarse_borra_las_caches_viejas` (`trabajador_real`, `only_browser("chromium")`: crea `pago-facil-viejo` desde `/sin_conexion.html`, abre `/` y comprueba que `caches.keys()` queda en `["pago-facil-v1"]`) y en `test_sin_conexion_se_muestra_la_pagina_de_sin_conexion` se sumó la comprobación de estilos (`document.styleSheets` con alguna hoja con `cssRules.length > 0`).
+4. **Red primero (`H4`).** Se agregó `test_el_trabajador_va_a_la_red_primero` (`trabajador_real`, `only_browser("chromium")`), que cuenta peticiones a red en `**/estilos.css` y verifica `>= 1` al hacer `fetch("/estilos.css")` aunque ya esté en caché.
+5. **Revalidación con `cache: "no-cache"` (`H5`, `TK-8`).** En `web/sw.js`, `ir_a_la_red` cambió de `cache: "no-store"` a `cache: "no-cache"`, con su JSDoc explicando la revalidación con 304 (RF-004, servidor sin `Cache-Control`).
+6. **Fallo de registro sin romper el cobro (`H6`).** En `web/tests/conftest.py` (`_ARRANQUE`), `serviceWorkerFalso.register` rechaza con `Promise.reject(new Error("No se pudo registrar el trabajador"))` cuando `window.__error_registro` es verdadero (manteniendo el comportamiento previo cuando no está). Se agregó `test_si_el_registro_falla_el_cobro_sigue` (Chromium y WebKit), que verifica la creación del cobro y la vista QR sin errores de consola, `pageerror` ni `unhandledrejection`.
+
+#### Pruebas primero de la revisión (antes de corregir)
+
+Contra el código intacto de Grok:
+
+```bash
+uv run --directory backend pytest ../web/tests/test_instalable.py -q --tb=line
+```
+
+Resultado: `2 failed, 12 passed, 7 skipped, 1 warning` en `3.78 s`.
+
+- Fallaron 2 pruebas por los huecos reales en el código:
+  - `test_el_trabajador_solo_atiende_lo_propio[chromium]`: `Page.evaluate: TypeError: self.debe_atender is not a function` (`sw_logica.js` aún no exponía `debe_atender`).
+  - `test_la_insignia_es_blanca_sobre_transparente`: `assert 2 == 6` (`web/iconos/insignia-96.png` tenía tipo de color 2 RGB en lugar de 6 RGBA).
+- Pasaron 12: las 7 pruebas originales de F3 más las 5 ejecuciones nuevas que cubrían comportamiento ya presente en el código de Grok (`test_el_trabajador_no_toca_el_api_ni_guarda_respuestas` en Chromium, `test_al_activarse_borra_las_caches_viejas` en Chromium, la comprobación de estilos en `test_sin_conexion_se_muestra_la_pagina_de_sin_conexion`, `test_el_trabajador_va_a_la_red_primero` en Chromium, y `test_si_el_registro_falla_el_cobro_sigue` en Chromium y WebKit). Las 7 omitidas son las pruebas marcadas con `only_browser("chromium")` en la corrida de WebKit.
+
+#### Resultados finales de la revisión
+
+- `uv run --directory backend pytest ../web/tests/test_instalable.py -q` → `14 passed, 7 skipped, 1 warning` en `3.85 s` (`0 failed`).
+- `uv run --directory backend pytest ../web -q` → `340 passed, 45 skipped, 1 warning` en `232.12 s` (`0:03:52`, `0 failed`).
+- `uv run --directory backend ruff check --config pyproject.toml ../web` → `All checks passed!`.
+- `uv run --directory backend ruff format --config pyproject.toml --check ../web` → `14 files already formatted`.
+- `uv run --directory backend pytest -q` → `322 passed, 50 skipped, 1 warning` en `4.40 s` (`0 failed`).
+
+### Qué mirar a mano (Leonel, túnel HTTPS)
+
+CE-010 y `quickstart.md` §3, pasos 1 a 3. Los hace Leonel; esta fase no los corrió. Hace falta la demo con HTTPS.
+
+| # | Paso | Resultado esperado |
+|---|---|---|
+| 1 | Abrir la demo en Android (Chrome), instalarla y abrirla desde el ícono | Abre como PAGO FÁCIL a pantalla completa, sin barra del navegador |
+| 2 | Lo mismo en iPhone (Safari → Compartir → Agregar a pantalla de inicio) y en la computadora (Chrome o Edge) | Igual que el paso 1 |
+| 3 | En el iPhone, abrir la demo en Safari sin instalar | Se abre la web de cobro. La frase «Para recibir avisos, toca Compartir y luego "Agregar a pantalla de inicio"» es del apartado de avisos (F4, RF-010); en F3 todavía no está en la pantalla |
+
+La página sin conexión y el control de la página al primer cargado los cubre la prueba automática en Chromium. En un celular, el paso 9 de `quickstart.md` §3 queda para cuando la web ya esté instalada.
+
+### Commit sugerido
+
+```text
+feat(005): web instalable con manifiesto, íconos provisionales y trabajador red primero (F3)
+```
+
+El pull request lo abre Hugo después de la revisión de Claude, con `Refs #22`. No cierra el issue: cierra en F6. Esta fase no abre el PR.
+

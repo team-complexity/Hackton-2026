@@ -10,6 +10,7 @@ from playwright.sync_api import Page, Playwright
 from servidor_simulado import ServidorSimulado
 
 # Se inyecta antes de la página. Cuenta sonido, vibración, bloqueo y canales (plan §7, QT-3).
+# Dobla el trabajador, Notification y PushManager (spec 005, R-10, QP-5).
 _ARRANQUE = """
 (() => {
   window.__sonidos = [];
@@ -68,6 +69,116 @@ _ARRANQUE = """
   EventSourceEnvuelto.OPEN = Original.OPEN;
   EventSourceEnvuelto.CLOSED = Original.CLOSED;
   window.EventSource = EventSourceEnvuelto;
+
+  window.__trabajadores = [];
+  window.__permiso_notificacion = "default";
+  window.__permisos_pedidos = 0;
+  window.__suscripcion = null;
+  window.__suscripciones_pedidas = 0;
+
+  if (window.__usar_trabajador_real !== true) {
+    const registroFalso = {
+      scope: "/",
+      pushManager: {
+        subscribe(opciones) {
+          window.__suscripciones_pedidas += 1;
+          const pedidas = opciones || {};
+          window.__ultima_suscripcion = {
+            userVisibleOnly: pedidas.userVisibleOnly === true,
+          };
+          if (window.__error_suscripcion) {
+            return Promise.reject(new Error("No se pudo suscribir"));
+          }
+          if (Object.prototype.hasOwnProperty.call(window, "__suscripcion_nueva")) {
+            window.__suscripcion = window.__suscripcion_nueva;
+            return Promise.resolve(window.__suscripcion);
+          }
+          const creada = {
+            endpoint: "https://fcm.googleapis.com/fcm/send/prueba",
+            expirationTime: null,
+            toJSON() {
+              return {
+                endpoint: this.endpoint,
+                expirationTime: null,
+                keys: { p256dh: "prueba", auth: "prueba" },
+              };
+            },
+          };
+          window.__suscripcion = creada;
+          return Promise.resolve(creada);
+        },
+        getSubscription() {
+          return Promise.resolve(window.__suscripcion);
+        },
+      },
+      unregister() {
+        return Promise.resolve(true);
+      },
+    };
+    const serviceWorkerFalso = {
+      register(ruta, opciones) {
+        const pedidas = opciones || {};
+        window.__trabajadores.push({
+          ruta: String(ruta),
+          opciones: {
+            scope: pedidas.scope,
+            updateViaCache: pedidas.updateViaCache,
+          },
+        });
+        if (window.__error_registro) {
+          return Promise.reject(new Error("No se pudo registrar el trabajador"));
+        }
+        return Promise.resolve(registroFalso);
+      },
+      getRegistration() {
+        if (window.__trabajadores.length === 0) {
+          return Promise.resolve(null);
+        }
+        return Promise.resolve(registroFalso);
+      },
+      get ready() {
+        return Promise.resolve(registroFalso);
+      },
+      get controller() {
+        return null;
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    try {
+      Object.defineProperty(navigator, "serviceWorker", {
+        configurable: true,
+        enumerable: true,
+        value: serviceWorkerFalso,
+      });
+    } catch (_error) {
+      // Algunos motores no dejan reemplazar serviceWorker.
+    }
+  }
+
+  function NotificacionFalsa() {}
+  Object.defineProperty(NotificacionFalsa, "permission", {
+    configurable: true,
+    get() {
+      return window.__permiso_notificacion;
+    },
+  });
+  NotificacionFalsa.requestPermission = () => {
+    window.__permisos_pedidos += 1;
+    if (typeof window.__permiso_al_pedir === "string") {
+      window.__permiso_notificacion = window.__permiso_al_pedir;
+    }
+    return Promise.resolve(window.__permiso_notificacion);
+  };
+  try {
+    Object.defineProperty(window, "Notification", {
+      configurable: true,
+      writable: true,
+      value: NotificacionFalsa,
+    });
+  } catch (_error) {
+    // Algunos motores no dejan reemplazar Notification.
+  }
 })();
 """
 
@@ -109,6 +220,17 @@ def servidor(_servidor_arrancado: ServidorSimulado) -> ServidorSimulado:
 def pagina(page: Page) -> Page:
     """La página del celular con los contadores ya instalados (spec 002, plan §7)."""
     page.add_init_script(_ARRANQUE)
+    return page
+
+
+@pytest.fixture
+def trabajador_real(page: Page) -> Page:
+    """Quita el doble de serviceWorker solo en esta página (spec 005, QP-5).
+
+    El resto de los dobles de `_ARRANQUE` sigue activo. Las pruebas de las specs 002 y 004
+    usan `pagina` y no ven al trabajador de verdad.
+    """
+    page.add_init_script("window.__usar_trabajador_real = true;\n" + _ARRANQUE)
     return page
 
 

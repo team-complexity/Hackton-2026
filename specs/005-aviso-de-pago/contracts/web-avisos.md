@@ -31,7 +31,7 @@
 | `push` | Dentro de `event.waitUntil`: lee el JSON, busca las ventanas con `clients.matchAll({type: "window", includeUncontrolled: true})`, para ver también la página que todavía no controla (QP-7), y **siempre** llama `showNotification(titulo, {body: cuerpo, tag, icon, badge, data, silent, renotify})`. El `tag` es `pago-<cobro_id>-<numero>` o `prueba`. La prueba lleva `renotify: true`, para que cada «Probar aviso» vuelva a sonar (QP-7). `silent: true` si alguna ventana tiene `visibilityState === "visible"`. Después, solo si ninguna ventana estaba a la vista, manda `postMessage({tipo: "notificado", cobro_id, numero})` a todas las ventanas (QP-1, QT-1): con la página a la vista suena el aviso en la página (RF-031) | RF-014, RF-031, RF-035; R-2 |
 | `notificationclick` | Cierra la notificación. Si hay una ventana abierta, la enfoca y le manda `postMessage({tipo: "abrir_pago", cobro_id, numero})`; si no, abre `/?cobro=<cobro_id>&pago=<numero>` (QP-1). En una prueba, solo enfoca o abre `/` | RF-032 |
 
-`sw_logica.js` expone para las pruebas las funciones puras `opciones_de_notificacion(mensaje, hay_ventana_visible)`, `mensaje_para_ventanas(mensaje, hay_ventana_visible)`, `url_al_tocar(mensaje)` y `debe_guardarse(peticion)`, y la constante `OPCIONES_DE_BUSQUEDA` que usa `matchAll`.
+`sw_logica.js` expone para las pruebas las funciones puras `opciones_de_notificacion(mensaje, hay_ventana_visible)`, `mensaje_para_ventanas(mensaje, hay_ventana_visible)`, `url_al_tocar(mensaje)`, `debe_guardarse(peticion)` y `debe_atender(peticion)`, y la constante `OPCIONES_DE_BUSQUEDA` que usa `matchAll`.
 
 **Registro:** `navigator.serviceWorker.register("/sw.js", {scope: "/", updateViaCache: "none"})` al cargar, si el navegador tiene `serviceWorker`.
 
