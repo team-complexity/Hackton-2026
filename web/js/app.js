@@ -1,3 +1,4 @@
+import { identificar_dispositivo, iniciar_avisos } from "./avisos.js";
 import {
   desfase,
   es_sin_vencimiento,
@@ -10,7 +11,7 @@ import { descargar_qr } from "./descarga.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
-import { cancelar_cobro, crear_cobro } from "./servidor.js";
+import { cancelar_cobro, crear_cobro, ver_cobro } from "./servidor.js";
 import { aplicar_tecla, cobrar_activo, evaluar_expresion } from "./teclado.js";
 import {
   fijar_mensaje_descarga,
@@ -29,8 +30,13 @@ import {
 } from "./vistas.js";
 
 const servidor = window.PAGO_FACIL.servidor;
+const dispositivo = identificar_dispositivo();
 const AVISO_FIN_ESCUCHA =
   "Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla.";
+const ID_COBRO_VALIDO = /^[A-Za-z0-9_-]{1,32}$/;
+const pagos_notificados = new Set();
+const avisos_anteriores_por_pago = new Map();
+let apertura_inicial = pago_de_la_url();
 
 const estado = {
   vista: "teclado",
@@ -88,6 +94,7 @@ function pintar_pagado(cobro, pago, vigente) {
 
 const escuchas = new Escuchas({
   sonido: avisar_con_sonido,
+  silenciado: (pago, cobro) => pagos_notificados.has(`${cobro.id}:${pago.numero}`),
   recuperado(cobro, en_pantalla) {
     if (!estado.sonido_desbloqueado) {
       mostrar_activar_sonido(true);
@@ -96,20 +103,8 @@ const escuchas = new Escuchas({
       mostrar_cobro_recuperado(cobro);
     }
   },
-  pagado(pago, cobro) {
-    cobro_actual = cobro;
-    ultimo_pago = pago;
-    estado.vista = "pago_recibido";
-    estado.qr_reabierto = false;
-    const ahora = Date.now() / 1000;
-    pintar_pagado(cobro, pago, puede_reabrir_qr(cobro, diferencia_cuenta, ahora));
-  },
-  anterior(pago, cobro) {
-    mostrar_aviso_anterior(
-      pago.monto_recibido,
-      typeof cobro.concepto === "string" ? cobro.concepto : "",
-    );
-  },
+  pagado: mostrar_pago_en_pantalla,
+  anterior: mostrar_pago_anterior,
   cancelado() {
     if (estado.accion_en_curso === "cancelando") {
       return;
@@ -124,7 +119,11 @@ const escuchas = new Escuchas({
     estado.vista = "qr_vencido";
     mostrar_vencido(cobro, true);
   },
-  error() {
+  error(id) {
+    if (apertura_inicial?.cobro_id === id) {
+      volver_al_teclado();
+      return;
+    }
     parar_cuenta();
     cobro_actual = null;
     estado.vista = "error";
@@ -144,7 +143,14 @@ const escuchas = new Escuchas({
 
 mostrar_teclado(estado);
 conectar();
-recuperar();
+if (apertura_inicial) {
+  const consulta = ver_cobro(apertura_inicial.cobro_id);
+  recuperar({ cobro_id: apertura_inicial.cobro_id, consulta });
+  void abrir_pago(apertura_inicial, consulta).finally(() => { apertura_inicial = null; });
+} else {
+  recuperar();
+}
+navigator.serviceWorker?.addEventListener("message", recibir_del_trabajador);
 document.addEventListener("click", activar_sonido_al_tocar, { capture: true });
 window.addEventListener("pageshow", preparar_desbloqueo);
 document.addEventListener("visibilitychange", () => {
@@ -152,7 +158,121 @@ document.addEventListener("visibilitychange", () => {
     preparar_desbloqueo();
   }
 });
-registrar_trabajador();
+iniciar_avisos(document.getElementById("avisos"), dispositivo, registrar_trabajador());
+
+/**
+ * El destino identifica un pago público del servidor (spec 005, RF-033, QP-1).
+ *
+ * @param {unknown} cobro_id
+ * @param {unknown} numero
+ * @returns {{ cobro_id: string, numero: number } | null}
+ */
+function destino_del_pago(cobro_id, numero) {
+  if (typeof cobro_id !== "string" || !ID_COBRO_VALIDO.test(cobro_id) ||
+      !Number.isSafeInteger(numero) || numero < 1) {
+    return null;
+  }
+  return { cobro_id, numero };
+}
+
+/** Lee el destino cuando la notificación abre una página nueva (spec 005, RF-033). */
+function pago_de_la_url() {
+  const consulta = new URLSearchParams(window.location.search);
+  const pago = consulta.get("pago") ?? "";
+  return /^\d+$/.test(pago) ? destino_del_pago(consulta.get("cobro"), Number(pago)) : null;
+}
+
+/**
+ * Registra los pagos notificados solo para el sonido y abre los que se eligieron
+ * (spec 005, RF-033 a RF-035, QT-1).
+ *
+ * @param {MessageEvent} evento
+ * @returns {void}
+ */
+function recibir_del_trabajador(evento) {
+  const datos = evento.data;
+  const destino = destino_del_pago(datos?.cobro_id, datos?.numero);
+  if (!destino) {
+    return;
+  }
+  if (datos.tipo === "notificado") {
+    pagos_notificados.add(`${destino.cobro_id}:${destino.numero}`);
+  } else if (datos.tipo === "abrir_pago") {
+    void abrir_pago(destino);
+  }
+}
+
+/**
+ * Consulta el pago que indica la notificación y lo muestra sin sonido ni vibración
+ * (spec 005, RF-033 a RF-035).
+ *
+ * @param {{ cobro_id: string, numero: number }} destino
+ * @param {ReturnType<typeof ver_cobro>} [consulta]
+ * @returns {Promise<void>}
+ */
+async function abrir_pago(destino, consulta = ver_cobro(destino.cobro_id)) {
+  pagos_notificados.add(`${destino.cobro_id}:${destino.numero}`);
+  try {
+    const { cobro } = await consulta;
+    if (cobro?.id !== destino.cobro_id || !Array.isArray(cobro.pagos)) {
+      return;
+    }
+    const pago = cobro.pagos.find((pago) => pago.numero === destino.numero);
+    if (!pago) {
+      return;
+    }
+    const en_escucha = cobro.hora_servidor < cobro.fin_ventana;
+    if (en_escucha && escuchas.es_el_cobro_en_pantalla(cobro.id)) {
+      mostrar_pago_en_pantalla(pago, cobro);
+    } else {
+      mostrar_pago_anterior(pago, cobro, true);
+    }
+  } finally {
+    history.replaceState(null, "", "/");
+  }
+}
+
+/**
+ * Pinta un pago del cobro que sigue en pantalla (spec 002, RF-023; spec 005, RF-033).
+ *
+ * @param {object} pago
+ * @param {object} cobro
+ * @returns {void}
+ */
+function mostrar_pago_en_pantalla(pago, cobro) {
+  cobro_actual = cobro;
+  ultimo_pago = pago;
+  estado.vista = "pago_recibido";
+  estado.qr_reabierto = false;
+  const ahora = Date.now() / 1000;
+  pintar_pagado(cobro, pago, puede_reabrir_qr(cobro, diferencia_cuenta, ahora));
+}
+
+/**
+ * Presenta el pago sin cambiar la vista ni sus controles (spec 005, RF-033, RF-034).
+ *
+ * @param {object} pago
+ * @param {object} cobro
+ * @param {boolean} [reabrir] al tocar la notificación se repone un aviso cerrado
+ * @returns {void}
+ */
+function mostrar_pago_anterior(pago, cobro, reabrir = false) {
+  const clave = `${cobro.id}:${pago.numero}`;
+  const anterior = avisos_anteriores_por_pago.get(clave);
+  if (anterior) {
+    if (reabrir) {
+      anterior.hidden = false;
+    }
+    return;
+  }
+  const aviso = mostrar_aviso_anterior(
+    pago.monto_recibido,
+    typeof cobro.concepto === "string" ? cobro.concepto : "",
+  );
+  if (aviso) {
+    avisos_anteriores_por_pago.set(clave, aviso);
+  }
+}
 
 /**
  * @returns {void}
@@ -336,7 +456,7 @@ async function pedir_cobro(monto) {
   estado.accion_en_curso = "creando";
   estado.vista = "generando";
   mostrar_generando(estado);
-  const resultado = await crear_cobro(monto, estado.concepto, estado.duracion_segundos);
+  const resultado = await crear_cobro(monto, estado.concepto, estado.duracion_segundos, dispositivo);
   estado.accion_en_curso = null;
   if (resultado.cobro) {
     estado.en_pantalla = resultado.cobro.id;
@@ -598,9 +718,10 @@ function activar_sonido_al_tocar(evento) {
  * Al abrir la página, recupera los cobros guardados en este celular
  * (spec 002, RF-051, RF-052, RF-056, RF-057, RF-076).
  *
+ * @param {{ cobro_id: string, consulta: ReturnType<typeof ver_cobro> }} [apertura]
  * @returns {void}
  */
-function recuperar() {
+function recuperar(apertura) {
   const recordado = leer();
   if (!recordado || (!recordado.en_pantalla && recordado.anteriores.length === 0)) {
     return;
@@ -611,7 +732,7 @@ function recuperar() {
     estado.vista = "recuperando";
     mostrar_recuperando();
   }
-  escuchas.recuperar(recordado);
+  escuchas.recuperar(recordado, apertura);
 }
 
 /**
@@ -619,26 +740,20 @@ function recuperar() {
  * Si el navegador no lo tiene, o el registro falla, el cobro sigue igual
  * (spec 005, RF-004).
  *
- * @returns {void}
+ * @returns {Promise<ServiceWorkerRegistration | null> | null}
  */
 function registrar_trabajador() {
-  if (!("serviceWorker" in navigator)) {
-    return;
-  }
   const trabajador = navigator.serviceWorker;
   if (!trabajador || typeof trabajador.register !== "function") {
-    return;
+    return null;
   }
   try {
-    const registro = trabajador.register("/sw.js", {
+    return trabajador.register("/sw.js", {
       scope: "/",
       updateViaCache: "none",
-    });
-    if (registro && typeof registro.catch === "function") {
-      registro.catch(() => {});
-    }
-  } catch (_error) {
-    // Sin trabajador no se actualiza en segundo plano, pero el cobro sigue.
+    }).catch(() => null);
+  } catch {
+    return null;
   }
 }
 

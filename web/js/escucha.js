@@ -127,9 +127,13 @@ export class Escucha {
     this._abrir_canal();
   }
 
-  /** Inicia la consulta de un cobro recordado antes de abrir su canal (spec 002, RF-051). */
-  recuperar() {
-    void this._consultar();
+  /**
+   * Inicia la consulta de un cobro recordado antes de abrir su canal (spec 002, RF-051).
+   *
+   * @param {ReturnType<typeof ver_cobro>} [consulta]
+   */
+  recuperar(consulta) {
+    void this._consultar(consulta);
   }
 
   /**
@@ -286,9 +290,10 @@ export class Escucha {
   }
 
   /**
+   * @param {ReturnType<typeof ver_cobro>} [consulta]
    * @returns {Promise<void>}
    */
-  async _consultar() {
+  async _consultar(consulta) {
     if (this._terminada || this._consulta_en_curso) {
       return;
     }
@@ -300,7 +305,7 @@ export class Escucha {
     this._parar_consulta();
     this._consulta_en_curso = true;
     console.info(`escucha ${this.id}: consulta`);
-    const resultado = await ver_cobro(this.id);
+    const resultado = await (consulta ?? ver_cobro(this.id));
     this._consulta_en_curso = false;
     if (this._terminada) {
       return;
@@ -408,9 +413,10 @@ export class Escuchas {
    *   cancelado: (cobro: object) => void,
    *   reconectando: (visible: boolean) => void,
    *   vencido: (cobro: object) => void,
-   *   error: () => void,
+   *   error: (id: string) => void,
    *   fin: () => void,
    *   sonido: () => void,
+   *   silenciado?: (pago: object, cobro: object) => boolean,
    * }} vistas
    */
   constructor(vistas) {
@@ -454,9 +460,10 @@ export class Escuchas {
    * guardar cambios aunque otras recuperaciones sigan pendientes (spec 002, RF-051).
    *
    * @param {{ en_pantalla: string | null, anteriores: string[] }} recordado
+   * @param {{ cobro_id: string, consulta: ReturnType<typeof ver_cobro> }} [apertura]
    * @returns {void}
    */
-  recuperar(recordado) {
+  recuperar(recordado, apertura) {
     const ahora = Date.now() / 1000;
     const topes = recordado.topes_anteriores || {};
     this._en_pantalla = recordado.en_pantalla;
@@ -477,9 +484,19 @@ export class Escuchas {
       }
     }
     this._recordar();
-    for (const escucha of this._por_id.values()) {
-      escucha.recuperar();
+    for (const [id, escucha] of this._por_id) {
+      escucha.recuperar(id === apertura?.cobro_id ? apertura.consulta : undefined);
     }
+  }
+
+  /**
+   * Comprueba si el cobro sigue en escucha como el de pantalla (spec 005, RF-033, RF-034).
+   *
+   * @param {string} id
+   * @returns {boolean}
+   */
+  es_el_cobro_en_pantalla(id) {
+    return id === this._en_pantalla;
   }
 
   /**
@@ -580,7 +597,7 @@ export class Escuchas {
     if (era_pantalla) {
       this._vistas.reconectando(false);
       if (tipo === "no_existe") {
-        this._vistas.error();
+        this._vistas.error(id);
       } else {
         this._vistas.fin();
       }
@@ -676,7 +693,7 @@ export class Escuchas {
     }
     const nuevos = this._avisados.nuevos(aviso.cobro);
     for (const pago of nuevos) {
-      if (!this._sin_sonido) {
+      if (!this._sin_sonido && !this._vistas.silenciado?.(pago, aviso.cobro)) {
         this._vistas.sonido();
         vibrar();
       }

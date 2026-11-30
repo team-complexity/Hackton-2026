@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-29 (`E-1` a `E-7`, `QA-1` a `QA-9`; `C-15`, `C-16` y `C-17` aplicados en las specs 001, 002 y 003)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-29 (`DP-1` a `DP-17`, `QP-1` a `QP-8`)
 - **Fecha**: 2026-11-29
-- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
+- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
 - **Entrada**: los documentos de `specs/005-aviso-de-pago/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -419,7 +419,7 @@
 
 ### Pruebas de F4 (primero, deben fallar antes de implementar)
 
-- [ ] T034 [P] [US2] Rutas de avisos en `web/tests/servidor_simulado.py` y pruebas del apartado en `web/tests/test_avisos.py`
+- [X] T034 [P] [US2] Rutas de avisos en `web/tests/servidor_simulado.py` y pruebas del apartado en `web/tests/test_avisos.py`
   - `servidor_simulado.py`: `POST /api/cobros` acepta `dispositivo` (422 con el mensaje del contrato si no cumple `^[A-Za-z0-9_-]{43}$`) y lo anota; `GET /api/avisos/llave`, `POST /api/avisos/suscripcion` y `POST /api/avisos/prueba` con respuestas controlables desde la prueba (200, 202, 404, 429, 503) y registro de lo recibido.
   - `test_el_identificador_se_crea_una_vez_y_viaja_en_cada_cobro` (RF-051): 43 caracteres base64url en `pago_facil_dispositivo`, igual en dos cobros y en las rutas de avisos; sin `localStorage` usable, el cobro se crea sin `dispositivo` y el apartado dice que en ese navegador no hay avisos.
   - `test_en_iphone_sin_instalar_se_muestran_los_pasos` (WebKit, `navigator.standalone === false`).
@@ -434,7 +434,7 @@
   - **RF**: RF-006 a RF-016, RF-051, RF-055 (CE-009)
   - **Dep.**: T025, T033
   - **Hecho cuando**: las pruebas existen y fallan porque `avisos.js` y el apartado no existen.
-- [ ] T035 [P] [US1] Pruebas puras del trabajador en `web/tests/test_avisos.py` (`only_browser("chromium")`)
+- [X] T035 [P] [US1] Pruebas puras del trabajador en `web/tests/test_avisos.py` (`only_browser("chromium")`)
   - `test_con_ventana_a_la_vista_la_notificacion_es_silenciosa`: `opciones_de_notificacion(mensaje, true).silent === true`; con `false`, `silent === false`.
   - `test_el_trabajador_siempre_muestra_una_notificacion`: para `pago` y `prueba`, `opciones_de_notificacion` devuelve título, cuerpo, `icon`, `badge` y `data`, y el manejador de `push` de `sw.js` llama `showNotification` dentro de `event.waitUntil` (revisión del texto de `sw.js`).
   - `test_el_tag_identifica_el_pago_por_cobro_y_numero` (QP-1): `tag === "pago-<cobro_id>-<numero>"`; en la prueba, `tag === "prueba"`.
@@ -445,7 +445,7 @@
   - **RF**: RF-014, RF-031, RF-032, RF-035
   - **Dep.**: T033
   - **Hecho cuando**: las pruebas existen y fallan porque esas funciones no existen.
-- [ ] T036 [P] [US4] Pruebas de abrir el pago en `web/tests/test_abrir_desde_notificacion.py`
+- [X] T036 [P] [US4] Pruebas de abrir el pago en `web/tests/test_abrir_desde_notificacion.py`
   - `test_tocar_la_notificacion_del_cobro_en_pantalla_abre_pago_recibido`: cargar `/?cobro=<id>&pago=1` del cobro en pantalla, ya pagado → vista Pago recibido sin sonido ni vibración, y la URL queda en `/`.
   - `test_tocar_la_notificacion_de_un_cobro_anterior_muestra_su_aviso`: cobro anterior en escucha → aviso de spec 002 RF-045 sin sonido, sin cambiar la vista.
   - `test_tocar_la_notificacion_de_un_cobro_fuera_de_escucha_muestra_su_aviso`: cobro fuera de escucha → aviso de spec 002 RF-080 con monto y concepto, sin abrir un canal para ese cobro.
@@ -459,39 +459,39 @@
 
 ### Implementación de F4
 
-- [ ] T037 [US2] Rutas nuevas en `web/js/servidor.js`
+- [X] T037 [US2] Rutas nuevas en `web/js/servidor.js`
   - `crear_cobro` (`web/js/servidor.js:28`) agrega `dispositivo` si hay identificador.
   - Nuevas `pedir_llave()`, `mandar_suscripcion(dispositivo, suscripcion)` y `pedir_prueba(dispositivo)`, que devuelven el `detail` en los errores, igual que las existentes.
   - **RF**: RF-008, RF-012, RF-014, RF-051
   - **Dep.**: T034
   - **Hecho cuando**: las pruebas de T034 que dependen solo del servidor dejan de fallar por rutas.
-- [ ] T038 [US2] Módulo `web/js/avisos.js`
+- [X] T038 [US2] Módulo `web/js/avisos.js`
   - Identificador con `crypto.getRandomValues` (32 bytes, base64url, en `pago_facil_dispositivo`), creado una vez; si `localStorage` falla, sin identificador.
   - Estado del apartado según la tabla de `contracts/web-avisos.md` §3, en ese orden, incluida la fila «`granted` y sin suscripción» (QP-3).
   - «Activar avisos de pago» → `Notification.requestPermission()` solo al tocar; con `granted`, llave → `subscribe` → `mandar_suscripcion`. Confirmación en silencio al abrir. «Probar aviso» → `pedir_prueba` y su `detail`.
   - **RF**: RF-006 a RF-016, RF-051
   - **Dep.**: T034, T037
   - **Hecho cuando**: T034 pasa, salvo lo de diseño de T041.
-- [ ] T039 [US1] `push` y `notificationclick` en `web/sw.js` y `web/js/sw_logica.js`
+- [X] T039 [US1] `push` y `notificationclick` en `web/sw.js` y `web/js/sw_logica.js`
   - `sw_logica.js`: `opciones_de_notificacion(mensaje, hay_ventana_visible)`, `mensaje_para_ventanas(mensaje, hay_ventana_visible)`, `url_al_tocar(mensaje)` y `OPCIONES_DE_BUSQUEDA` como en T035.
   - `push`: dentro de `event.waitUntil`, `clients.matchAll(OPCIONES_DE_BUSQUEDA)`, `showNotification` siempre y, solo si ninguna ventana estaba a la vista, `postMessage({tipo: "notificado", cobro_id, numero})` a cada ventana (contrato §2, QT-1).
   - `notificationclick`: cierra; si hay ventana, `focus()` y `postMessage({tipo: "abrir_pago", cobro_id, numero})`; si no, `clients.openWindow(url_al_tocar(mensaje))`. En la prueba, solo enfoca o abre `/`.
   - **RF**: RF-014, RF-031, RF-032, RF-035
   - **Dep.**: T035, T031
   - **Hecho cuando**: T035 pasa.
-- [ ] T040 [US4] Abrir desde la notificación y pagos notificados en `web/js/app.js`
+- [X] T040 [US4] Abrir desde la notificación y pagos notificados en `web/js/app.js`
   - Al cargar, si la URL trae `cobro` y `pago` (número entero), `ver_cobro(cobro)`: si es el cobro en pantalla → Pago recibido; si es un cobro anterior en escucha → `mostrar_aviso_anterior` (spec 002 RF-045); si no está en escucha → `mostrar_aviso_anterior` con el monto y el concepto de ese pago, sin abrir canal (spec 002 RF-080). Siempre sin sonido. Después `history.replaceState(null, "", "/")`. Con 404, solo limpia la URL.
   - `navigator.serviceWorker.addEventListener("message", …)`: `abrir_pago` hace lo mismo; `notificado` anota `"<cobro_id>:<numero>"` en un `Set` en memoria (QP-1, DP-9). No toca la marca de `Avisados`: el pago se sigue mostrando cuando llega por el canal o la consulta (QT-1).
   - Antes de sonar un pago nuevo, se revisa el `Set`: si está, se muestra sin sonido ni vibración (RF-035).
   - **RF**: RF-033, RF-034, RF-035 (spec 002 RF-029, RF-075, RF-080)
   - **Dep.**: T036, T039
   - **Hecho cuando**: T036 pasa y las pruebas de las specs 002 y 004 siguen en verde.
-- [ ] T041 [US2] Apartado «Avisos» en `web/index.html` y `web/estilos.css` (lugar provisional, DP-13)
+- [X] T041 [US2] Apartado «Avisos» en `web/index.html` y `web/estilos.css` (lugar provisional, DP-13)
   - Un `<details>` con `<summary>Avisos</summary>` debajo del teclado, con los controles de T038; oculto en las vistas QR y Pago recibido; usable a 320 px; texto con `textContent`.
   - **RF**: RF-006, RF-013, RF-055
   - **Dep.**: T038
   - **Hecho cuando**: toda la prueba T034 pasa en Chromium y WebKit.
-- [ ] T042 Cierre de F4: regla 5 en verde, sección F4 en `verification-guide.md` y PR de `#123`
+- [X] T042 Cierre de F4: regla 5 en verde, sección F4 en `verification-guide.md` y PR de `#123`
   - Commit sugerido: `feat(005): activar y probar avisos, notificación en la web instalada y abrir el pago al tocarla (F4)`.
   - PR `feature/123-aviso-en-la-web` con `Refs #123` (cierra en F6).
   - **RF**: RF-006 a RF-016, RF-031 a RF-035, RF-051, RF-055

@@ -42,6 +42,55 @@ self.addEventListener("fetch", (evento) => {
   evento.respondWith(ir_a_la_red(evento.request));
 });
 
+self.addEventListener("push", (evento) => {
+  evento.waitUntil(mostrar_notificacion(evento.data));
+});
+
+self.addEventListener("notificationclick", (evento) => {
+  evento.notification.close();
+  evento.waitUntil(abrir_notificacion(evento.notification.data));
+});
+
+/**
+ * Muestra el aviso del sistema y comunica a las páginas los pagos ya notificados
+ * (spec 005, RF-031, RF-035, QT-1).
+ *
+ * @param {PushMessageData} entrada
+ * @returns {Promise<void>}
+ */
+async function mostrar_notificacion(entrada) {
+  const mensaje = entrada.json();
+  const ventanas = await self.clients.matchAll(self.OPCIONES_DE_BUSQUEDA);
+  const visible = self.hay_ventana_a_la_vista(ventanas);
+  const { titulo, ...opciones } = self.opciones_de_notificacion(mensaje, visible);
+  await self.registration.showNotification(titulo, opciones);
+  const datos = self.mensaje_para_ventanas(mensaje, visible);
+  if (datos) {
+    for (const ventana of ventanas) {
+      ventana.postMessage(datos);
+    }
+  }
+}
+
+/**
+ * Enfoca la web abierta o abre la web con el pago indicado (spec 005, RF-032).
+ *
+ * @param {object} mensaje
+ * @returns {Promise<void>}
+ */
+async function abrir_notificacion(mensaje) {
+  const [ventana] = await self.clients.matchAll(self.OPCIONES_DE_BUSQUEDA);
+  if (!ventana) {
+    await self.clients.openWindow(self.url_al_tocar(mensaje));
+    return;
+  }
+  await ventana.focus();
+  const datos = self.mensaje_al_tocar(mensaje);
+  if (datos) {
+    ventana.postMessage(datos);
+  }
+}
+
 /**
  * Red primero, sin guardar la respuesta en caché. Si una navegación falla,
  * responde la página sin conexión. Usa `cache: "no-cache"` para preguntar

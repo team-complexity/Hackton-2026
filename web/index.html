@@ -17,6 +17,15 @@
   <body>
     <h1 data-prueba="marca">PAGO FÁCIL</h1>
     <div id="vistas"></div>
+    <template id="plantilla-avisos">
+      <details id="avisos" class="avisos">
+        <summary>Avisos</summary>
+        <p data-prueba="estado-avisos" role="status"></p>
+        <button type="button" data-prueba="activar-avisos" hidden>Activar avisos de pago</button>
+        <button type="button" data-prueba="probar-aviso" hidden>Probar aviso</button>
+        <p data-prueba="mensaje-avisos" role="status"></p>
+      </details>
+    </template>
     <script src="config.js"></script>
     <script type="module" src="js/app.js"></script>
   </body>

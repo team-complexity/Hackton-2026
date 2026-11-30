@@ -6,7 +6,7 @@ import re
 import time
 
 import pytest
-from conftest import abrir, reloj, tocar
+from conftest import abrir, reloj, sin_dispositivo, tocar
 from playwright.sync_api import Dialog, Page, Route, expect
 from servidor_simulado import ServidorSimulado
 
@@ -310,11 +310,9 @@ def test_cobrar_pide_el_cobro_y_muestra_el_qr_con_monto_concepto_e_indicacion_co
     expect(pagina.locator('[data-prueba="qr-monto"]')).to_have_text("$25.50")
     expect(pagina.locator('[data-prueba="qr-concepto"]')).to_have_text("Tacos")
     expect(pagina.locator('[data-prueba="indicacion-codi"]')).to_have_text(_INDICACION)
-    assert (
-        "POST",
-        "/api/cobros",
-        {"monto": 25.5, "concepto": "Tacos", "duracion_segundos": 600},
-    ) in _posts(servidor)
+    assert {"monto": 25.5, "concepto": "Tacos", "duracion_segundos": 600} in [
+        sin_dispositivo(cuerpo) for _, _, cuerpo in _posts(servidor)
+    ]
 
 
 def test_al_pulsar_cobrar_aparece_generando_qr_y_un_segundo_toque_no_crea_otro_cobro(
