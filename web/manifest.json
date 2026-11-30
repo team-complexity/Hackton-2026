@@ -1,0 +1,30 @@
+{
+  "name": "PAGO FÁCIL",
+  "short_name": "PAGO FÁCIL",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#128a3e",
+  "theme_color": "#128a3e",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "/iconos/icono-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/iconos/icono-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/iconos/icono-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

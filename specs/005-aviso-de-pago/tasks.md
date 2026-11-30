@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-29 (`E-1` a `E-7`, `QA-1` a `QA-9`; `C-15`, `C-16` y `C-17` aplicados en las specs 001, 002 y 003)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-29 (`DP-1` a `DP-17`, `QP-1` a `QP-8`)
 - **Fecha**: 2026-11-29
-- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
+- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
 - **Entrada**: los documentos de `specs/005-aviso-de-pago/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -353,7 +353,7 @@
 
 ### Pruebas de F3 (primero, deben fallar antes de implementar)
 
-- [ ] T026 [P] [US3] Dobles de las API del navegador en `web/tests/conftest.py` y pruebas de instalable en `web/tests/test_instalable.py`
+- [X] T026 [P] [US3] Dobles de las API del navegador en `web/tests/conftest.py` y pruebas de instalable en `web/tests/test_instalable.py`
   - `_ARRANQUE` suma dobles que registran lo pedido (R-10): `navigator.serviceWorker.register` (en `window.__trabajadores`), `ready`, `getRegistration`, `Notification` (con `permission` controlable y `requestPermission` contado), `PushManager.subscribe` y `getSubscription` (controlables). Activos por defecto, así que las pruebas de las specs 002 y 004 no cambian (QP-5).
   - `test_el_manifiesto_tiene_nombre_iconos_y_pantalla_completa`: `web/manifest.json` con `name` y `short_name` «PAGO FÁCIL», `start_url` y `scope` `/`, `display` `standalone`, `lang` `es-MX`, colores iguales a los de `web/estilos.css`, e íconos 192×192, 512×512 y 512×512 `maskable` que existen y son PNG de esos tamaños; existe la insignia de 96×96.
   - `test_la_pagina_trae_las_metas_de_instalacion`: `index.html` tiene `<link rel="manifest">`, `<meta name="theme-color">`, `<link rel="apple-touch-icon">` (180×180) y `<meta name="apple-mobile-web-app-capable" content="yes">`.
@@ -361,12 +361,12 @@
   - **RF**: RF-001, RF-002, RF-004
   - **Dep.**: ninguna (rama de `#22` desde `main`)
   - **Hecho cuando**: las pruebas existen y fallan porque no hay manifiesto, metas ni registro.
-- [ ] T027 [P] [US3] Pruebas puras de `debe_guardarse` en `web/tests/test_instalable.py` (`only_browser("chromium")`)
+- [X] T027 [P] [US3] Pruebas puras de `debe_guardarse` en `web/tests/test_instalable.py` (`only_browser("chromium")`)
   - `test_el_trabajador_nunca_guarda_respuestas_de_la_api`: `debe_guardarse` es falso para `/api/…`, para otro origen y para todo lo que no sea `GET`; ninguna respuesta se guarda en ningún caso (RF-003).
   - **RF**: RF-003
   - **Dep.**: ninguna
   - **Hecho cuando**: la prueba existe y falla porque `web/js/sw_logica.js` no existe.
-- [ ] T028 [US3] Accesorio `trabajador_real` en `web/tests/conftest.py` y sus pruebas en `web/tests/test_instalable.py` (`only_browser("chromium")`, QP-5)
+- [X] T028 [US3] Accesorio `trabajador_real` en `web/tests/conftest.py` y sus pruebas en `web/tests/test_instalable.py` (`only_browser("chromium")`, QP-5)
   - `trabajador_real` quita el doble de `serviceWorker` para esa página.
   - `test_el_trabajador_se_activa_sin_esperar_y_toma_las_paginas`: tras la primera carga, `navigator.serviceWorker.controller` existe sin recargar dos veces.
   - `test_sin_conexion_se_muestra_la_pagina_de_sin_conexion`: con `context.set_offline(True)`, una navegación a `/` muestra «Sin conexión: no se puede cobrar. Revisa tu internet.».
@@ -376,30 +376,30 @@
 
 ### Implementación de F3
 
-- [ ] T029 [P] [US3] `web/manifest.json` e íconos provisionales en `web/iconos/` (DP-12)
+- [X] T029 [P] [US3] `web/manifest.json` e íconos provisionales en `web/iconos/` (DP-12)
   - Manifiesto con los campos de `contracts/web-avisos.md` §1.
   - PNG de 192, 512, 512 `maskable`, 180 (iPhone) y una insignia monocroma de 96: fondo verde de `estilos.css` con «PF» en blanco, hechos con cualquier editor (sin dependencias nuevas en el repositorio). Se reemplazan cuando Miguel entregue #21.
   - **RF**: RF-001, RF-002
   - **Dep.**: T026
   - **Hecho cuando**: las pruebas del manifiesto de T026 pasan.
-- [ ] T030 [P] [US3] Página `web/sin_conexion.html`
+- [X] T030 [P] [US3] Página `web/sin_conexion.html`
   - Con su propia `<meta>` de CSP igual a la de `index.html`, `estilos.css` y el texto «Sin conexión: no se puede cobrar. Revisa tu internet.».
   - **RF**: RF-005
   - **Dep.**: T028
   - **Hecho cuando**: existe y se ve a 320 px sin desplazamiento horizontal.
-- [ ] T031 [US3] Trabajador `web/sw.js` y `web/js/sw_logica.js`
+- [X] T031 [US3] Trabajador `web/sw.js` y `web/js/sw_logica.js`
   - `sw_logica.js` (script clásico, sin `export`, que expone sus funciones en `self`): `debe_guardarse(peticion)`.
   - `sw.js` hace `importScripts("/js/sw_logica.js")`. En `install`, guarda en la caché `pago-facil-v1` `sin_conexion.html`, `estilos.css` y los íconos, y llama `skipWaiting()`. En `activate`, borra otras cachés y llama `clients.claim()`. En `fetch` del mismo origen, `GET` y fuera de `/api/`, va a la red primero y, si una navegación falla, responde `sin_conexion.html`. Nunca guarda respuestas. A `/api/` y a otros orígenes no los toca (R-3, DP-7).
   - **RF**: RF-003, RF-004, RF-005
   - **Dep.**: T027, T028, T030
   - **Hecho cuando**: T027 y T028 pasan.
-- [ ] T032 [US3] Metas en `web/index.html` y registro del trabajador en `web/js/app.js`
+- [X] T032 [US3] Metas en `web/index.html` y registro del trabajador en `web/js/app.js`
   - Las 4 etiquetas de T026 en `<head>`, sin tocar la CSP (`web/index.html:6-9`).
   - `registrar_trabajador()` al cargar: si existe `navigator.serviceWorker`, `register("/sw.js", {scope: "/", updateViaCache: "none"})`; un fallo no rompe el cobro.
   - **RF**: RF-001, RF-002, RF-004
   - **Dep.**: T029, T031
   - **Hecho cuando**: T026 pasa y toda la suite de la web sigue en verde en Chromium y WebKit.
-- [ ] T033 Cierre de F3: regla 5 en verde, sección F3 en `verification-guide.md` y PR de `#22`
+- [X] T033 Cierre de F3: regla 5 en verde, sección F3 en `verification-guide.md` y PR de `#22`
   - Verificación manual por el túnel (Leonel): instalar en Android, iPhone y computadora y abrir desde el ícono, sin barra del navegador (CE-010, `quickstart.md` §3 pasos 1 a 3).
   - Commit sugerido: `feat(005): web instalable con manifiesto, íconos provisionales y trabajador red primero (F3)`.
   - PR `feature/22-web-instalable` con `Refs #22` (cierra en F6).

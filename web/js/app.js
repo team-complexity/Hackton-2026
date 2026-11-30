@@ -152,6 +152,7 @@ document.addEventListener("visibilitychange", () => {
     preparar_desbloqueo();
   }
 });
+registrar_trabajador();
 
 /**
  * @returns {void}
@@ -611,6 +612,34 @@ function recuperar() {
     mostrar_recuperando();
   }
   escuchas.recuperar(recordado);
+}
+
+/**
+ * Registra el trabajador para que la web instalada tome la versión nueva.
+ * Si el navegador no lo tiene, o el registro falla, el cobro sigue igual
+ * (spec 005, RF-004).
+ *
+ * @returns {void}
+ */
+function registrar_trabajador() {
+  if (!("serviceWorker" in navigator)) {
+    return;
+  }
+  const trabajador = navigator.serviceWorker;
+  if (!trabajador || typeof trabajador.register !== "function") {
+    return;
+  }
+  try {
+    const registro = trabajador.register("/sw.js", {
+      scope: "/",
+      updateViaCache: "none",
+    });
+    if (registro && typeof registro.catch === "function") {
+      registro.catch(() => {});
+    }
+  } catch (_error) {
+    // Sin trabajador no se actualiza en segundo plano, pero el cobro sigue.
+  }
 }
 
 export { servidor };
