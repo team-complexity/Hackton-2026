@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -76,6 +77,7 @@ class Cobro:
     qr: str = ""
     qr_imagen: str | None = None
     cancelado_en: int | None = None
+    dispositivo_hash: str | None = None
     pagos: list[Pago] = field(default_factory=list)
     ultima_consulta_pey: float = field(default=0.0, repr=False)
 
@@ -149,6 +151,9 @@ class Cobro:
         }
 
 
+Oyente = Callable[[Cobro, Pago], Awaitable[None]]
+
+
 class RepositorioCobros:
     """Caché de escritura directa: primero el almacén, después la memoria (spec 003, DP-7).
 
@@ -169,13 +174,27 @@ class RepositorioCobros:
         self._por_codi_qr: dict[str, str] = {}
         self._avisos: set[str] = set()
         self._candados: dict[str, asyncio.Lock] = {}
+        self._oyentes: list[Oyente] = []
 
-    def nuevo(self, monto: Decimal | None, concepto: str, expiracion: int, ahora: float) -> Cobro:
+    def agregar_oyente(self, oyente: Oyente) -> None:
+        """Registra un oyente de cada pago nuevo (spec 005, RF-017, DP-1)."""
+        self._oyentes.append(oyente)
+
+    def nuevo(
+        self,
+        monto: Decimal | None,
+        concepto: str,
+        expiracion: int,
+        ahora: float,
+        dispositivo_hash: str | None = None,
+    ) -> Cobro:
         """Arma el cobro con la hora del reloj, sin guardarlo (spec 001, RF-008; spec 004, RF-008).
 
         ``monto`` None es un cobro de monto libre: no hay cantidad pedida.
         ``expiracion`` 0 no vence: ``expira_en`` queda vacío y la ventana cierra a las 24 h
         (spec 004, RF-010).
+        ``dispositivo_hash`` se fija aquí y no cambia después. ``publico`` no lo incluye
+        (spec 005, RF-018, RF-052, RF-053).
         """
         creado_en = int(ahora)
         if expiracion == 0:
@@ -194,6 +213,7 @@ class RepositorioCobros:
             expira_en=expira_en,
             fin_ventana=fin_ventana,
             reloj=self._reloj,
+            dispositivo_hash=dispositivo_hash,
         )
 
     async def guardar_nuevo(self, cobro: Cobro, espera: float = 2) -> None:
@@ -295,7 +315,8 @@ class RepositorioCobros:
         """Registra el pago una sola vez, con el candado del cobro (spec 003, RF-007, RF-008, DP-8).
 
         Si la transacción ya está en el cobro, no llama al almacén. El pago entra a la
-        memoria solo cuando el almacén dice que es nuevo.
+        memoria solo cuando el almacén dice que es nuevo. Los oyentes corren después
+        de soltar el candado; uno que falla no cambia el resultado (spec 005, DP-1).
         """
         async with self._candado_de(cobro.id):
             if any(pago.transaccion_id == transaccion_id for pago in cobro.pagos):
@@ -333,7 +354,12 @@ class RepositorioCobros:
                     cobro.monto,
                     comparado,
                 )
-            return pago
+        for oyente in self._oyentes:
+            try:
+                await oyente(cobro, pago)
+            except Exception:
+                registro.error("Oyente de pago falló cobro=%s", cobro.id)
+        return pago
 
     async def cancelar(self, cobro: Cobro, ahora: float) -> None:
         """Guarda la cancelación si el cobro sigue pendiente (spec 003, RF-004)."""

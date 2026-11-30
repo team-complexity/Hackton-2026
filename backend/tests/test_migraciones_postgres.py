@@ -191,7 +191,7 @@ def test_aplicar_en_una_base_vacia_crea_el_esquema_la_imagen_y_el_estado(
     } <= _tablas(base_vacia)
     assert "cobros_con_estado" in _vistas(base_vacia)
     assert "qr_imagen" in _columnas(base_vacia, "cobros")
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004"]
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
     assert _entorno(base_vacia) == "local"
 
 
@@ -268,7 +268,7 @@ def test_ya_aplicada_solo_agrega_lo_que_falta(base_vacia: str) -> None:
         ya_aplicada="0001",
     )
     assert codigo == 0
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004"]
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
     assert "qr_imagen" in _columnas(base_vacia, "cobros")
     assert "estado_del_servidor" in _tablas(base_vacia)
     assert _entorno(base_vacia) == "demo"
@@ -304,7 +304,7 @@ def test_los_datos_de_prueba_se_rechazan_en_una_base_demo(base_vacia: str) -> No
     filas = _consulta(base_vacia, "select id from cobros where id like 'prueba-%'")
     assert filas == []
     assert _entorno(base_vacia) == "demo"
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004"]
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
 
 
 def test_los_datos_de_prueba_se_cargan_en_local_y_se_pueden_repetir(base_vacia: str) -> None:
@@ -449,7 +449,7 @@ def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(base_vacia
     """0004 se repite, admite expira_en null y cierra la vista (spec 004, RF-008, RF-009)."""
     codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
     assert codigo == 0
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004"]
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
     sql_0004 = _sql_de("0004_cobros_sin_vencimiento.sql")
     with _conectar(base_vacia) as conexion:
         conexion.execute(sql_0004)
@@ -506,3 +506,21 @@ def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(base_vacia
             "select has_table_privilege(%s, 'cobros_con_estado', 'insert')",
             (rol,),
         ) == [(False,)]
+
+
+def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str) -> None:
+    """0005 queda anotada una sola vez y su SQL se puede correr otra vez (spec 005, T005)."""
+    codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
+    assert codigo == 0
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
+    codigo, texto = _ejecutar(base_vacia, "aplicar")
+    assert codigo == 0
+    assert MENSAJE_NADA in texto
+    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
+    sql_0005 = _sql_de("0005_notificaciones.sql")
+    with _conectar(base_vacia) as conexion:
+        conexion.execute(sql_0005)
+        conexion.execute(sql_0005)
+        conexion.commit()
+    assert "dispositivos" in _tablas(base_vacia)
+    assert "notificaciones" in _tablas(base_vacia)

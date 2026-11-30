@@ -1,13 +1,16 @@
 """API de PAGO FÁCIL: crea cobros CoDi con pey y avisa a la web cuando se pagan."""
 
 import asyncio
+import hashlib
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,10 +21,12 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.almacen import Almacen, AlmacenEnMemoria, ErrorDeAlmacen, ErrorDeDatos, registrar_falla
 from app.almacen_postgres import AlmacenPostgres
+from app.avisos import TopeDeCuerpo, incluir_avisos
 from app.canal import flujo_de_avisos
 from app.cobros import Cobro, NoSePuedeCancelar, RepositorioCobros
 from app.config import RAIZ_BACKEND, Configuracion, obtener_configuracion
 from app.eventos import Difusor, LimiteDeCanales, LimitePorIp
+from app.notificaciones import Mensajero, Notificador
 from app.origen import OrigenEnPosts
 from app.pey import ClientePey, ErrorPey
 from app.reloj import Reloj
@@ -40,6 +45,8 @@ MENSAJE_CANCELAR = "No se pudo cancelar el cobro. Intenta de nuevo."
 MENSAJE_AVISO_PENDIENTE = "No se pudo registrar el aviso. Se reintentará."
 MENSAJE_AVISO_INVALIDO = "Aviso con datos no válidos"
 MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"
+MENSAJE_DISPOSITIVO = "No se pudo identificar este dispositivo. Recarga la página."
+_DISPOSITIVO = re.compile(r"^[A-Za-z0-9_-]{43}$")
 AVISO_SIN_BASE = "Sin DATABASE_URL: los cobros se guardan en memoria"
 DURACION_MINIMA_SEGUNDOS = 360
 DURACION_MAXIMA_SEGUNDOS = 86_400
@@ -118,12 +125,21 @@ def validar_duracion(
     return valor
 
 
+def validar_dispositivo(valor: object) -> str | None:
+    """El identificador, o None si no vino. Si vino mal, 422 (spec 005, RF-051)."""
+    if valor is None:
+        return None
+    if not isinstance(valor, str) or _DISPOSITIVO.fullmatch(valor) is None:
+        raise HTTPException(422, MENSAJE_DISPOSITIVO)
+    return valor
+
+
 async def leer_solicitud(
     request: Request, monto_maximo: Decimal, expiracion_por_defecto: int
-) -> tuple[Decimal | None, str, int]:
-    """Lee el JSON y valida monto, concepto y duración antes del límite por IP.
+) -> tuple[Decimal | None, str, int, str | None]:
+    """Lee el JSON y valida monto, concepto, duración y dispositivo antes del límite por IP.
 
-    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006, RF-008).
+    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006, RF-008; spec 005, RF-051).
     """
     try:
         bruto = await request.body()
@@ -139,7 +155,8 @@ async def leer_solicitud(
         permitir_sin_vencimiento=True,
         por_defecto=expiracion_por_defecto,
     )
-    return monto, concepto, duracion
+    dispositivo = validar_dispositivo(cuerpo.get("dispositivo"))
+    return monto, concepto, duracion, dispositivo
 
 
 def configurar_registros() -> None:
@@ -206,11 +223,13 @@ def crear_app(
     reloj: Reloj | None = None,
     almacen: Almacen | None = None,
     tareas_en_segundo_plano: bool = True,
+    cliente_push: httpx.AsyncClient | None = None,
 ) -> FastAPI:
     """Crea la API con reloj, almacén y la lista de reintentos (spec 003, RF-020, RF-048).
 
     Si `carpeta_web` tiene valor, entrega esa carpeta en `/` después de las rutas
     del API (spec 003, RF-024, RF-029). El pool solo se abre al arrancar.
+    `cliente_push` permite inyectar el transporte de avisos (spec 005, RF-023, TK-7).
     """
     config = config or obtener_configuracion()
     configurar_registros()
@@ -225,6 +244,16 @@ def crear_app(
     consulta = ConsultaDeRespaldo(cliente_final, cobros, difusor, reloj_de_la_app)
     reintentos = ReintentosDeAvisos(cobros, consulta)
     latido = LatidoDeConciliacion(cobros, cliente_final, reloj_de_la_app, almacen_de_la_app)
+    mensajero = None
+    notificador = None
+    if config.avisos_activos:
+        mensajero = Mensajero(
+            config.vapid_llave_privada.get_secret_value(),
+            config.vapid_contacto,
+            cliente_push,
+        )
+        notificador = Notificador(almacen_de_la_app, mensajero, reloj_de_la_app)
+        cobros.agregar_oyente(notificador.al_pagar)
     cache_salud: list[tuple[float, str] | None] = [None]
 
     @asynccontextmanager
@@ -234,6 +263,8 @@ def crear_app(
         tarea: asyncio.Task[None] | None = None
         try:
             await almacen_de_la_app.abrir()
+            if notificador is not None:
+                await notificador.arrancar()
             if tareas_en_segundo_plano:
                 tarea = asyncio.create_task(correr_tareas(reintentos, reloj_de_la_app, latido))
             yield
@@ -247,9 +278,17 @@ def crear_app(
                         pass
             finally:
                 try:
-                    await almacen_de_la_app.cerrar()
+                    if notificador is not None:
+                        await notificador.apagar()
                 finally:
-                    await cliente_final.cerrar()
+                    try:
+                        await almacen_de_la_app.cerrar()
+                    finally:
+                        try:
+                            await cliente_final.cerrar()
+                        finally:
+                            if mensajero is not None:
+                                await mensajero.cerrar()
 
     app = FastAPI(title="PAGO FÁCIL", version="0.1.0", lifespan=ciclo_de_vida)
     app.state.reloj = reloj_de_la_app
@@ -257,8 +296,11 @@ def crear_app(
     app.state.cobros = cobros
     app.state.reintentos = reintentos
     app.state.latido = latido
+    app.state.mensajero = mensajero
+    app.state.notificador = notificador
     # Por dentro de los dos: ProxyHeaders ajusta la petición y CORS responde el
     # preflight antes de este rechazo, que no llega a las rutas (spec 001, C-11).
+    app.add_middleware(TopeDeCuerpo)
     app.add_middleware(OrigenEnPosts, origenes=config.origenes_web)
     app.add_middleware(
         CORSMiddleware,
@@ -311,32 +353,48 @@ def crear_app(
 
     @app.exception_handler(RequestValidationError)
     async def errores_de_validacion(
-        _solicitud: Request, _error: RequestValidationError
+        solicitud: Request, error: RequestValidationError
     ) -> JSONResponse:
-        """Un texto en español en lugar de la lista de pydantic (spec 001, RF-004)."""
-        return JSONResponse(
-            status_code=422,
-            content={"detail": "Los datos del cobro no son válidos."},
-        )
+        """Texto en español. En avisos el mensaje depende de la ruta (spec 001, RF-004; DP-17)."""
+        path = solicitud.url.path
+        if path == "/api/avisos/suscripcion":
+            detalle = "La suscripción no es válida"
+            campo = "cuerpo"
+            errores = error.errors()
+            if errores:
+                loc = errores[0].get("loc") or ()
+                if loc:
+                    campo = str(loc[-1])
+            registro.info("Suscripción rechazada motivo=%s", campo)
+        elif path == "/api/avisos/prueba":
+            detalle = "La solicitud no es válida"
+        else:
+            detalle = "Los datos del cobro no son válidos."
+        return JSONResponse(status_code=422, content={"detail": detalle})
 
     @app.post("/api/cobros", status_code=201)
     async def crear_cobro(request: Request) -> dict:
         """Crea un cobro y su QR en pey (spec 001, RF-001, RF-003, RF-006, RF-009, RF-010).
 
         La duración sale de la solicitud o del defecto de 10 minutos (spec 004, RF-001, RF-003).
+        Si viene un dispositivo válido, se guarda solo su hash (spec 005, RF-018, RF-052).
         """
-        monto, concepto, duracion = await leer_solicitud(
+        monto, concepto, duracion, dispositivo = await leer_solicitud(
             request, config.monto_maximo, config.expiracion_segundos
         )
         ip = request.client.host if request.client else "desconocida"
         if not limite.permitir(ip):
             raise HTTPException(429, "Demasiados cobros seguidos. Espera un minuto.")
 
+        dispositivo_hash = (
+            None if dispositivo is None else hashlib.sha256(dispositivo.encode()).hexdigest()
+        )
         cobro = cobros.nuevo(
             monto,
             concepto,
             duracion,
             ahora=app.state.reloj.ahora(),
+            dispositivo_hash=dispositivo_hash,
         )
         try:
             await cobros.guardar_nuevo(cobro)
@@ -521,6 +579,8 @@ def crear_app(
         except ErrorDeDatos as error:
             registrar_falla(error, None if cobro is None else cobro.id)
             raise HTTPException(400, MENSAJE_AVISO_INVALIDO) from None
+
+    incluir_avisos(app, config, almacen_de_la_app, notificador, reloj_de_la_app)
 
     if config.carpeta_web:
         # Relativa a backend/, no a la carpeta desde la que arrancó uvicorn (DP-21).

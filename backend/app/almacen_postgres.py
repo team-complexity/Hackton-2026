@@ -17,7 +17,14 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from pydantic import SecretStr
 
-from app.almacen import Almacen, ErrorDeAlmacen, ErrorDeDatos
+from app.almacen import (
+    _EDAD_MAXIMA_PENDIENTE,
+    Almacen,
+    ErrorDeAlmacen,
+    ErrorDeDatos,
+    NotificacionPendiente,
+    Suscripcion,
+)
 from app.cobros import Cobro, Pago
 from app.reloj import Reloj
 
@@ -29,8 +36,8 @@ _Fila = dict[str, object]
 _SQL_INSERTAR_COBRO = """
 insert into cobros (
     id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
-    creado_en, expira_en, fin_ventana, cancelado_en
-) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
+) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
 
 _SQL_GUARDAR_QR = """
@@ -66,27 +73,80 @@ _SQL_AVISO_VISTO = "select 1 from avisos_webhook where webhook_id = %s"
 
 _SQL_POR_ID = """
 select id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
-       creado_en, expira_en, fin_ventana, cancelado_en
+       creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
 from cobros
 where id = %s
 """
 
 _SQL_POR_QR = """
 select id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
-       creado_en, expira_en, fin_ventana, cancelado_en
+       creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
 from cobros
 where codi_qr_id = %s
 """
 
 _SQL_VENTANA = """
 select id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
-       creado_en, expira_en, fin_ventana, cancelado_en
+       creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
 from cobros
 where fin_ventana > %s
   and fin_ventana <= %s
   and codi_qr_id is not null
   and codi_qr_id <> ''
 order by fin_ventana
+"""
+
+_SQL_GUARDAR_DISPOSITIVO = """
+insert into dispositivos (
+    dispositivo_hash, endpoint, p256dh, auth, creado_en, confirmado_en
+) values (%s, %s, %s, %s, %s, %s)
+on conflict (dispositivo_hash) do update
+set endpoint = excluded.endpoint,
+    p256dh = excluded.p256dh,
+    auth = excluded.auth,
+    confirmado_en = excluded.confirmado_en,
+    retirado_en = null
+"""
+
+_SQL_DISPOSITIVO_VIGENTE = """
+select dispositivo_hash, endpoint, p256dh, auth, creado_en, confirmado_en
+from dispositivos
+where dispositivo_hash = %s and retirado_en is null
+"""
+
+_SQL_RETIRAR_DISPOSITIVO = """
+update dispositivos
+set retirado_en = %s
+where dispositivo_hash = %s
+"""
+
+_SQL_RESERVAR = """
+insert into notificaciones (
+    transaccion_id, cobro_id, dispositivo_hash, estado, intentos,
+    creada_en, actualizada_en
+) values (%s, %s, %s, 'pendiente', 0, %s, %s)
+on conflict (transaccion_id) do nothing
+returning transaccion_id
+"""
+
+_SQL_MARCAR = """
+update notificaciones
+set estado = %s, intentos = %s, clase_error = %s, actualizada_en = %s
+where transaccion_id = %s
+"""
+
+_SQL_VIEJAS = """
+update notificaciones
+set estado = 'fallida', actualizada_en = %s
+where estado = 'pendiente' and creada_en <= %s
+"""
+
+_SQL_PENDIENTES = """
+select transaccion_id, cobro_id, dispositivo_hash, estado, intentos,
+       clase_error, creada_en
+from notificaciones
+where estado = 'pendiente' and intentos < 4
+order by creada_en
 """
 
 _SQL_PAGOS = """
@@ -349,6 +409,119 @@ class AlmacenPostgres(Almacen):
         await self._correr("salud", espera, trabajo)
         return True
 
+    async def guardar_dispositivo(
+        self,
+        dispositivo_hash: str,
+        endpoint: str,
+        p256dh: str,
+        auth: str,
+        ahora: float,
+        espera: float = 5,
+    ) -> None:
+        """Inserta o confirma. El conflicto vacía ``retirado_en`` y no toca ``creado_en``.
+
+        (spec 005, RF-012).
+        """
+        momento = _instante(ahora)
+
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(
+                    _SQL_GUARDAR_DISPOSITIVO,
+                    (dispositivo_hash, endpoint, p256dh, auth, momento, momento),
+                )
+
+        await self._correr("guardar dispositivo", espera, trabajo)
+
+    async def dispositivo_vigente(
+        self, dispositivo_hash: str, espera: float = 5
+    ) -> Suscripcion | None:
+        """La fila vigente, o nada si está retirada o no existe (spec 005, RF-012, RF-024)."""
+
+        async def trabajo() -> Suscripcion | None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(_SQL_DISPOSITIVO_VIGENTE, (dispositivo_hash,))
+                fila = await cursor.fetchone()
+                if fila is None:
+                    return None
+                return _suscripcion(fila)
+
+        return await self._correr("cargar dispositivo", espera, trabajo)
+
+    async def retirar_dispositivo(
+        self, dispositivo_hash: str, ahora: float, espera: float = 5
+    ) -> None:
+        """Escribe ``retirado_en`` (spec 005, RF-024)."""
+
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(
+                    _SQL_RETIRAR_DISPOSITIVO,
+                    (_instante(ahora), dispositivo_hash),
+                )
+
+        await self._correr("retirar dispositivo", espera, trabajo)
+
+    async def reservar_notificacion(
+        self,
+        transaccion_id: str,
+        cobro_id: str,
+        dispositivo_hash: str,
+        ahora: float,
+        espera: float = 5,
+    ) -> bool:
+        """Inserta con ``on conflict do nothing``. Verdadero solo si insertó (spec 005, RF-020)."""
+        momento = _instante(ahora)
+
+        async def trabajo() -> bool:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(
+                    _SQL_RESERVAR,
+                    (transaccion_id, cobro_id, dispositivo_hash, momento, momento),
+                )
+                return await cursor.fetchone() is not None
+
+        return await self._correr("reservar notificación", espera, trabajo)
+
+    async def marcar_notificacion(
+        self,
+        transaccion_id: str,
+        estado: str,
+        intentos: int,
+        clase_error: str | None,
+        ahora: float,
+        espera: float = 5,
+    ) -> None:
+        """Guarda estado, intentos y clase. Un dato inválido es ``ErrorDeDatos``.
+
+        (spec 005, RF-023, RF-024).
+        """
+
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(
+                    _SQL_MARCAR,
+                    (estado, intentos, clase_error, _instante(ahora), transaccion_id),
+                )
+
+        await self._correr("marcar notificación", espera, trabajo)
+
+    async def notificaciones_pendientes(
+        self, ahora: float, espera: float = 5
+    ) -> list[NotificacionPendiente]:
+        """Marca fallidas las pendientes de 24 h o más y devuelve el resto (data-model §3)."""
+        momento = _instante(ahora)
+        limite = _instante(ahora - _EDAD_MAXIMA_PENDIENTE)
+
+        async def trabajo() -> list[NotificacionPendiente]:
+            async with self._conexion(espera) as conexion, conexion.transaction():
+                await conexion.execute(_SQL_VIEJAS, (momento, limite))
+                cursor = await conexion.execute(_SQL_PENDIENTES)
+                filas = await cursor.fetchall()
+                return [_notificacion(fila) for fila in filas]
+
+        return await self._correr("notificaciones pendientes", espera, trabajo)
+
     @asynccontextmanager
     async def _conexion(self, espera: float) -> AsyncIterator[psycopg.AsyncConnection]:
         """Saca una conexión del pool y lee las filas como diccionarios."""
@@ -405,6 +578,7 @@ class AlmacenPostgres(Almacen):
             qr=_null_a_vacio(fila["qr"]),
             qr_imagen=_texto_o_nada(fila["qr_imagen"]),
             cancelado_en=_unix_o_nada(fila["cancelado_en"]),
+            dispositivo_hash=_hash_o_nada(fila["dispositivo_hash"]),
             pagos=[_pago(pago, monto) for pago in ordenados],
         )
 
@@ -434,6 +608,7 @@ def _parametros_cobro(cobro: Cobro) -> tuple[object, ...]:
         _instante(cobro.expira_en),
         _instante(cobro.fin_ventana),
         _instante(cobro.cancelado_en),
+        cobro.dispositivo_hash,
     )
 
 
@@ -496,6 +671,38 @@ def _null_a_vacio(valor: object) -> str:
     if valor is None:
         return ""
     return str(valor)
+
+
+def _hash_o_nada(valor: object) -> str | None:
+    """``char(64)`` a hex sin espacios, o nada si la columna está vacía (spec 005, RF-018)."""
+    if valor is None:
+        return None
+    texto = str(valor).strip()
+    return texto or None
+
+
+def _suscripcion(fila: _Fila) -> Suscripcion:
+    return Suscripcion(
+        dispositivo_hash=str(fila["dispositivo_hash"]).strip(),
+        endpoint=str(fila["endpoint"]),
+        p256dh=str(fila["p256dh"]),
+        auth=str(fila["auth"]),
+        creado_en=_fecha(fila["creado_en"]).timestamp(),
+        confirmado_en=_fecha(fila["confirmado_en"]).timestamp(),
+    )
+
+
+def _notificacion(fila: _Fila) -> NotificacionPendiente:
+    clase = fila["clase_error"]
+    return NotificacionPendiente(
+        transaccion_id=str(fila["transaccion_id"]),
+        cobro_id=str(fila["cobro_id"]),
+        dispositivo_hash=str(fila["dispositivo_hash"]).strip(),
+        estado=str(fila["estado"]),
+        intentos=int(str(fila["intentos"])),
+        clase_error=None if clase is None else str(clase),
+        creada_en=_fecha(fila["creada_en"]).timestamp(),
+    )
 
 
 def _texto_o_nada(valor: object) -> str | None:

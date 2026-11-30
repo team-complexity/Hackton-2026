@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-29 (`E-1` a `E-7`, `QA-1` a `QA-9`; `C-15`, `C-16` y `C-17` aplicados en las specs 001, 002 y 003)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-29 (`DP-1` a `DP-17`, `QP-1` a `QP-8`)
 - **Fecha**: 2026-11-29
-- **Estado**: `Aprobado`. Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas. Aprobar no autoriza a empezar F1: se espera a que Hugo lo pida.
+- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
 - **Entrada**: los documentos de `specs/005-aviso-de-pago/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -102,7 +102,7 @@
 
 **⚠️ Ninguna historia del servidor (F2) empieza antes de cerrar esta fase.**
 
-- [ ] T001 Agregar `pywebpush` 2.x al backend con `uv add --directory backend "pywebpush>=2,<3"` en `backend/pyproject.toml` y `backend/uv.lock`
+- [X] T001 Agregar `pywebpush` 2.x al backend con `uv add --directory backend "pywebpush>=2,<3"` en `backend/pyproject.toml` y `backend/uv.lock`
   - Decisión de Hugo del 2026-11-29 (`plan.md §9.2`, R-1): solo se usan `WebPusher.encode` y `py_vapid.Vapid`.
   - **RF**: RF-047 (prerrequisito)
   - **Dep.**: ninguna
@@ -110,7 +110,7 @@
 
 ### Pruebas de F1 (primero, deben fallar antes de implementar)
 
-- [ ] T002 [P] Pruebas de la configuración VAPID y del script de llaves en `backend/tests/test_notificaciones.py`
+- [X] T002 [P] Pruebas de la configuración VAPID y del script de llaves en `backend/tests/test_notificaciones.py`
   - `test_los_avisos_quedan_activos_solo_con_las_tres_variables`: sin alguna de `VAPID_LLAVE_PRIVADA`, `VAPID_LLAVE_PUBLICA` o `VAPID_CONTACTO`, `Configuracion.avisos_activos` es falso.
   - `test_un_contacto_vapid_sin_mailto_ni_https_apaga_los_avisos` (QP-8): `"hugo@ejemplo.test"` o `"http://x"` apagan; `"mailto:prueba@ejemplo.test"` y `"https://ejemplo.test"` encienden (datos ficticios).
   - `test_la_llave_privada_no_sale_en_repr`: `repr(config)` no contiene el valor (es `SecretStr`).
@@ -120,7 +120,7 @@
   - **RF**: RF-047
   - **Dep.**: T001
   - **Hecho cuando**: las pruebas existen y fallan porque faltan los campos de `config.py` y el script.
-- [ ] T003 [P] Pruebas del dispositivo del cobro en `backend/tests/test_dispositivo_del_cobro.py`
+- [X] T003 [P] Pruebas del dispositivo del cobro en `backend/tests/test_dispositivo_del_cobro.py`
   - `test_el_dispositivo_se_guarda_con_hash_y_no_sale_en_el_cobro` (CE-015): `POST /api/cobros` con un `dispositivo` ficticio de 43 caracteres guarda `cobro.dispositivo_hash == sha256(dispositivo).hexdigest()`; ni el valor ni el hash aparecen en la respuesta 201, en `GET /api/cobros/{id}`, en `POST /api/cobros/{id}/cancelar`, en los eventos del canal ni en los registros (`caplog`).
   - `test_un_dispositivo_mal_formado_se_rechaza`: 42 o 44 caracteres, `+`, `/`, `=`, número, lista u objeto → 422 con `{"detail": "No se pudo identificar este dispositivo. Recarga la página."}`, cero solicitudes en `PeySimulado`, ningún cobro guardado y sin gastar el límite por IP.
   - `test_un_cobro_sin_dispositivo_se_crea_igual`: sin la clave o con `null` → 201 y `dispositivo_hash is None`.
@@ -128,7 +128,7 @@
   - **RF**: RF-018, RF-051, RF-052, RF-053 (spec 001 RF-044 a RF-046; CE-015)
   - **Dep.**: T001
   - **Hecho cuando**: las pruebas existen y fallan porque `crear_cobro` ignora `dispositivo` y `Cobro` no tiene `dispositivo_hash`.
-- [ ] T004 [P] Pruebas del almacén de dispositivos y notificaciones en `backend/tests/test_almacen.py` (parametrizadas en memoria y Postgres)
+- [X] T004 [P] Pruebas del almacén de dispositivos y notificaciones en `backend/tests/test_almacen.py` (parametrizadas en memoria y Postgres)
   - `test_un_cobro_guarda_y_recupera_su_dispositivo_hash` (también después de `cargar_por_id` y `cargar_por_codi_qr`).
   - `test_guardar_un_dispositivo_lo_da_de_alta_y_confirmarlo_no_duplica`: segunda llamada con otro `endpoint` actualiza `endpoint`, llaves y `confirmado_en` y conserva `creado_en` (RF-012).
   - `test_retirar_un_dispositivo_lo_deja_sin_suscripcion_vigente` y `test_una_suscripcion_nueva_reactiva_un_dispositivo_retirado` (vacía `retirado_en`).
@@ -138,7 +138,7 @@
   - **RF**: RF-012, RF-020, RF-024 (spec 003 RF-062, RF-063)
   - **Dep.**: T001
   - **Hecho cuando**: las pruebas existen y fallan porque faltan los métodos del almacén.
-- [ ] T005 [P] Pruebas SQL de la migración `0005` en `backend/tests/test_esquema_postgres.py` y `backend/tests/test_migraciones_postgres.py`
+- [X] T005 [P] Pruebas SQL de la migración `0005` en `backend/tests/test_esquema_postgres.py` y `backend/tests/test_migraciones_postgres.py`
   - Lo hace o lo revisa Juan.
   - `cobros.dispositivo_hash` es `char(64)` opcional con el check «`dispositivo_hash is null or dispositivo_hash ~ '^[0-9a-f]{64}$'`»: un valor con mayúsculas o de 63 caracteres se rechaza.
   - `dispositivos`: llave primaria `dispositivo_hash`; `endpoint`, `p256dh`, `auth`, `creado_en` y `confirmado_en` obligatorios; `retirado_en` opcional.
@@ -152,14 +152,14 @@
 
 ### Implementación de F1
 
-- [ ] T006 Campos VAPID y `avisos_activos` en `backend/app/config.py`, y variables vacías en `backend/.env.example`
+- [X] T006 Campos VAPID y `avisos_activos` en `backend/app/config.py`, y variables vacías en `backend/.env.example`
   - `vapid_llave_privada: SecretStr = SecretStr("")`, `vapid_llave_publica: str = ""`, `vapid_contacto: str = ""`.
   - Propiedad `avisos_activos`: verdadera solo si las tres tienen valor y el contacto empieza con `mailto:` o `https:` (QP-8).
   - `backend/.env.example`: un bloque comentado con `VAPID_LLAVE_PRIVADA=`, `VAPID_LLAVE_PUBLICA=` y `VAPID_CONTACTO=`, explicando que las llaves las genera el script y que el contacto lo pone Hugo.
   - **RF**: RF-047
   - **Dep.**: T002
   - **Hecho cuando**: las pruebas de configuración de T002 pasan.
-- [ ] T007 Script de llaves en `backend/scripts/generar_llaves_vapid.py`
+- [X] T007 Script de llaves en `backend/scripts/generar_llaves_vapid.py`
   - Genera el par P-256 con `cryptography`: la privada como 32 bytes en base64url sin relleno y la pública como punto sin comprimir (65 bytes) en base64url sin relleno (QP-8, R-7).
   - Escribe `VAPID_LLAVE_PRIVADA` y `VAPID_LLAVE_PUBLICA` en el archivo de `--archivo` (por defecto `backend/.env`; en F6, `backend/.env.demo`). No toca las demás líneas ni `VAPID_CONTACTO`.
   - Si ya hay llaves, sale con un mensaje en español y código distinto de cero, salvo con `--reemplazar`.
@@ -168,37 +168,37 @@
   - **RF**: RF-047
   - **Dep.**: T002
   - **Hecho cuando**: las pruebas del script de T002 pasan.
-- [ ] T008 Migración `supabase/migraciones/0005_notificaciones.sql`
+- [X] T008 Migración `supabase/migraciones/0005_notificaciones.sql`
   - Lo hace Juan o la revisa Juan.
   - Columna, tablas, checks, llaves y RLS exactamente como `data-model.md` §1 a §3 y T005.
   - Vuelve a crear `cobros_con_estado` con `create or replace view … with (security_invoker = true)`, igual que `0004` (plan H-8), y repite `revoke all on cobros_con_estado from anon, authenticated`.
   - **RF**: RF-020 (spec 003 RF-018, RF-022, RF-062)
   - **Dep.**: T005
   - **Hecho cuando**: T005 pasa con PostgreSQL desechable.
-- [ ] T009 `Cobro.dispositivo_hash` en `backend/app/cobros.py` y su lectura y escritura en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`
+- [X] T009 `Cobro.dispositivo_hash` en `backend/app/cobros.py` y su lectura y escritura en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`
   - Campo `dispositivo_hash: str | None = None` en `Cobro`; parámetro `dispositivo_hash: str | None = None` en `RepositorioCobros.nuevo`. `Cobro.publico()` **no** lo incluye (RF-052).
-  - Memoria: `_CobroPlano` y `_armar` lo guardan y lo leen. Postgres: el `insert into cobros` (`backend/app/almacen_postgres.py:30`) lo escribe y la carga desde `cobros_con_estado` lo lee. No se agrega ningún `update` (RF-053).
+  - Memoria: `_CobroPlano` y `_armar` lo guardan y lo leen. Postgres: el `insert into cobros` (`backend/app/almacen_postgres.py:30`) lo escribe y la carga desde `cobros` lo lee. No se agrega ningún `update` (RF-053).
   - **RF**: RF-018, RF-052, RF-053
   - **Dep.**: T003, T004, T008
   - **Hecho cuando**: las pruebas de dispositivo de T004 pasan.
-- [ ] T010 Métodos de dispositivos y notificaciones en `Almacen` y `AlmacenEnMemoria` (`backend/app/almacen.py`)
+- [X] T010 Métodos de dispositivos y notificaciones en `Almacen` y `AlmacenEnMemoria` (`backend/app/almacen.py`)
   - Firmas abstractas (con `espera: float = 5` como los demás): `guardar_dispositivo(dispositivo_hash, endpoint, p256dh, auth, ahora)`, `dispositivo_vigente(dispositivo_hash) -> Suscripcion | None`, `retirar_dispositivo(dispositivo_hash, ahora)`, `reservar_notificacion(transaccion_id, cobro_id, dispositivo_hash, ahora) -> bool`, `marcar_notificacion(transaccion_id, estado, intentos, clase_error, ahora)` y `notificaciones_pendientes(ahora) -> list[NotificacionPendiente]`.
   - `Suscripcion` y `NotificacionPendiente` son dataclasses pequeñas sin datos personales.
   - **RF**: RF-012, RF-020, RF-024 (spec 003 RF-062, RF-063)
   - **Dep.**: T004
   - **Hecho cuando**: T004 pasa en memoria.
-- [ ] T011 Los mismos métodos en `AlmacenPostgres` (`backend/app/almacen_postgres.py`)
+- [X] T011 Los mismos métodos en `AlmacenPostgres` (`backend/app/almacen_postgres.py`)
   - `guardar_dispositivo` con `insert … on conflict (dispositivo_hash) do update` que vacía `retirado_en`; `reservar_notificacion` con `insert … on conflict do nothing` y devuelve si insertó; errores convertidos en `ErrorDeAlmacen` y `ErrorDeDatos` como el resto del archivo.
   - **RF**: RF-012, RF-020, RF-024 (spec 003 RF-062, RF-063)
   - **Dep.**: T008, T010
   - **Hecho cuando**: T004 pasa también con PostgreSQL desechable.
-- [ ] T012 Campo `dispositivo` en `crear_cobro` (`backend/app/main.py`)
+- [X] T012 Campo `dispositivo` en `crear_cobro` (`backend/app/main.py`)
   - `leer_solicitud` (`backend/app/main.py:121`) lee `cuerpo.get("dispositivo")`: `None` o ausente → sin dispositivo; si no es un string que cumpla `^[A-Za-z0-9_-]{43}$` → `HTTPException(422, "No se pudo identificar este dispositivo. Recarga la página.")`, antes de `limite.permitir(ip)` (`contracts/crear-cobro-dispositivo.md`).
   - Pasa `hashlib.sha256(dispositivo.encode()).hexdigest()` a `cobros.nuevo(..., dispositivo_hash=…)`. El valor nunca se escribe en los registros.
   - **RF**: RF-018, RF-051, RF-052 (spec 001 RF-044, RF-046)
   - **Dep.**: T003, T009
   - **Hecho cuando**: T003 pasa y toda la suite del backend sigue en verde.
-- [ ] T013 Cierre de F1: pruebas, ruff y PostgreSQL desechable en verde; crear `specs/005-aviso-de-pago/verification-guide.md` con la sección F1; commit sugerido
+- [X] T013 Cierre de F1: pruebas, ruff y PostgreSQL desechable en verde; crear `specs/005-aviso-de-pago/verification-guide.md` con la sección F1; commit sugerido
   - Commit sugerido: `feat(005): llaves VAPID, migración 0005, almacén de avisos y dispositivo del cobro (F1)`.
   - F1 y F2 van en la misma rama de `#122`; el PR se abre al cerrar F2.
   - **RF**: RF-012, RF-018, RF-020, RF-047, RF-051 a RF-053
@@ -217,7 +217,7 @@
 
 ### Pruebas de F2 (primero, deben fallar antes de implementar)
 
-- [ ] T014 [P] [US1] Pruebas del texto y del mensaje en `backend/tests/test_notificaciones.py`
+- [X] T014 [P] [US1] Pruebas del texto y del mensaje en `backend/tests/test_notificaciones.py`
   - `test_texto_de_pago_con_miles_concepto_dia_y_hora_de_mexico`: $1,250.50, «Tacos», pagado el 2026-11-29 a las 18:41 UTC → título «PAGO FÁCIL» y cuerpo «Recibiste $1,250.50 · Tacos · 29 nov · 12:41».
   - `test_texto_de_pago_sin_concepto`: «Recibiste $150.00 · 29 nov · 12:41».
   - `test_texto_de_pago_con_monto_distinto`: pedido $25.50, recibido $20.00 → termina en « · Pediste $25.50»; un cobro de monto libre nunca lleva «Pediste».
@@ -229,14 +229,14 @@
   - **RF**: RF-015, RF-026, RF-028, RF-029, RF-030 (CE-008)
   - **Dep.**: T013
   - **Hecho cuando**: las pruebas existen y fallan porque `notificaciones.py` no existe.
-- [ ] T015 [P] [US1] Pruebas del `Mensajero` en `backend/tests/test_notificaciones.py`
+- [X] T015 [P] [US1] Pruebas del `Mensajero` en `backend/tests/test_notificaciones.py`
   - Servicio simulado con `httpx.MockTransport` que guarda las peticiones; una suscripción de prueba con su par de llaves generado en la prueba.
   - `test_el_mensaje_va_cifrado_con_los_encabezados_del_contrato`: `Content-Encoding: aes128gcm`, `TTL: 86400`, `Urgency: high`, `Authorization: vapid t=…,k=…`; el JWT trae `aud` igual al origen del `endpoint`, `exp` a 12 h o menos y `sub` igual a `VAPID_CONTACTO`; el cuerpo no contiene «Recibiste» en claro y, descifrado con la llave privada de la suscripción de prueba (`http_ece`), es el JSON del mensaje.
   - `test_las_respuestas_se_clasifican_como_dice_el_contrato`: 201 y 200 → mandada; 404 y 410 → vencida; 429, 500, 503 y 10 s sin respuesta → temporal; 400, 403 y 413 → rechazada.
   - **RF**: RF-023, RF-024, RF-047
   - **Dep.**: T013
   - **Hecho cuando**: las pruebas existen y fallan porque `Mensajero` no existe.
-- [ ] T016 [US1] Pruebas de integración del `Notificador` en `backend/tests/test_notificaciones.py`
+- [X] T016 [US1] Pruebas de integración del `Notificador` en `backend/tests/test_notificaciones.py`
   - Fijar: app de prueba con `PeySimulado`, `RelojFalso`, almacén en memoria, servicio simulado y un dispositivo suscrito.
   - Cómo esperar (QT-2): el `Notificador` de la prueba recibe una espera controlada (no `RelojFalso.dormir`, que adelantaría el reloj de toda la app), y la prueba espera los envíos con `cliente.portal.call(notificador.esperar_envios)`. Los 10 s sin respuesta se simulan con un manejador del transporte que adelanta `RelojFalso` 10 s y lanza `httpx.ReadTimeout`.
   - `test_un_pago_por_aviso_de_pey_se_notifica`, `test_un_pago_por_reintento_se_notifica`, `test_un_pago_por_consulta_de_respaldo_se_notifica` y `test_un_pago_por_conciliacion_se_notifica` (RF-017).
@@ -258,7 +258,7 @@
   - **RF**: RF-017 a RF-025 (spec 001 RF-049, RF-051; spec 003 RF-063; CE-004 a CE-007, CE-011)
   - **Dep.**: T013
   - **Hecho cuando**: las pruebas existen y fallan porque no hay oyentes ni `Notificador`.
-- [ ] T017 [P] [US2] Pruebas de las rutas de avisos en `backend/tests/test_avisos_api.py`
+- [X] T017 [P] [US2] Pruebas de las rutas de avisos en `backend/tests/test_avisos_api.py`
   - `GET /api/avisos/llave`: 200 con `{"llave_publica": …}` de 87 caracteres; 503 sin llaves o con el contacto inválido; nunca la privada ni el contacto.
   - `POST /api/avisos/suscripcion`:
     - válida → 200 `{"activo": true}` sin el identificador ni el hash; confirmar la misma no duplica (`test_confirmar_una_suscripcion_la_actualiza_sin_duplicar`); reactiva una retirada;
@@ -284,25 +284,25 @@
 
 ### Implementación de F2
 
-- [ ] T018 [US1] Texto y mensajes en `backend/app/notificaciones.py`
+- [X] T018 [US1] Texto y mensajes en `backend/app/notificaciones.py`
   - `texto_de_pago(cobro, pago) -> tuple[str, str]`: monto con separador de miles y dos decimales, concepto si lo hay, «d mmm · HH:MM» con `zoneinfo.ZoneInfo("America/Mexico_City")` desde `pago.pagado_en` y una tabla propia de meses, y « · Pediste $X» si `pago.monto_distinto` y el cobro tiene monto (R-8).
   - `mensaje_de_pago(cobro, pago) -> dict` con `tipo`, `titulo`, `cuerpo`, `cobro_id` y `numero` (QP-1); `mensaje_de_prueba() -> dict`.
   - **RF**: RF-015, RF-026, RF-028 a RF-030
   - **Dep.**: T014
   - **Hecho cuando**: T014 pasa.
-- [ ] T019 [US1] `Mensajero` en `backend/app/notificaciones.py`
+- [X] T019 [US1] `Mensajero` en `backend/app/notificaciones.py`
   - Cifra con `WebPusher(suscripcion).encode(cuerpo, "aes128gcm")["body"]`; firma con `Vapid.from_raw(llave_privada).sign({"aud": origen, "exp": ahora + 12 h, "sub": contacto})` (QP-8); manda con un `httpx.AsyncClient` inyectable (10 s de espera) los 4 encabezados de `contracts/mensaje-push.md`.
   - Devuelve la clase: `mandada`, `vencida`, `temporal` o `rechazada`. Nunca registra el `endpoint` ni el cuerpo de la respuesta.
   - **RF**: RF-023, RF-024, RF-047
   - **Dep.**: T015, T018
   - **Hecho cuando**: T015 pasa.
-- [ ] T020 [US1] Oyentes de `registrar_pago` en `backend/app/cobros.py`
+- [X] T020 [US1] Oyentes de `registrar_pago` en `backend/app/cobros.py`
   - `RepositorioCobros.agregar_oyente(oyente)`, donde un oyente es `async (cobro, pago) -> None`.
   - En `registrar_pago` (`backend/app/cobros.py:284-336`), después de guardar el pago nuevo y **soltar el candado**, se espera a cada oyente dentro de `try/except Exception`; un error se registra («Oyente de pago falló cobro=%s») y no cambia lo que devuelve `registrar_pago` (DP-1).
   - **RF**: RF-017 (spec 001 RF-049)
   - **Dep.**: T016
   - **Hecho cuando**: `test_un_error_en_un_oyente_no_rompe_el_registro_del_pago` pasa y la suite anterior sigue en verde.
-- [ ] T021 [US1] `Notificador` en `backend/app/notificaciones.py`
+- [X] T021 [US1] `Notificador` en `backend/app/notificaciones.py`
   - Oyente: si `cobro.dispositivo_hash` tiene suscripción vigente, **espera** `reservar_notificacion` y solo si devolvió verdadero programa el envío con `asyncio.create_task` (DP-2, DP-16 regla 1). Si no hay dispositivo o suscripción, registra «Pago sin dispositivo suscrito cobro=…».
   - Si `reservar_notificacion` lanza `ErrorDeAlmacen` o `ErrorDeDatos`, programa el envío igual, sin constancia, y registra «Notificación sin constancia cobro=…». Si falla `marcar_notificacion` después de un envío, lo registra y sigue (QT-3).
   - Recibe una función de espera inyectable (por defecto `reloj.dormir`) y expone `esperar_envios()`, que espera sus tareas en curso, para las pruebas (QT-2).
@@ -312,7 +312,7 @@
   - **RF**: RF-017 a RF-025 (spec 003 RF-063)
   - **Dep.**: T016, T019, T020, T011
   - **Hecho cuando**: T016 pasa.
-- [ ] T022 [US2] Rutas de avisos en `backend/app/avisos.py` y `aviso_de_prueba` en `backend/app/notificaciones.py`
+- [X] T022 [US2] Rutas de avisos en `backend/app/avisos.py` y `aviso_de_prueba` en `backend/app/notificaciones.py`
   - Modelos de pydantic: `SuscripcionEntrada` (`dispositivo` con `^[A-Za-z0-9_-]{43}$`; `suscripcion.endpoint` https, máximo 2048 y anfitrión en la lista; `suscripcion.keys.p256dh` con `^[A-Za-z0-9_-]{87}$`; `suscripcion.keys.auth` con `^[A-Za-z0-9_-]{22}$`; campos extra ignorados) y `PruebaEntrada` (`dispositivo`) (DP-17).
   - Lista de anfitriones (DP-5): `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com` y `*.notify.windows.com`, comparada contra `urlsplit(endpoint).hostname` y rechazando `userinfo` y puertos.
   - Middleware `TopeDeCuerpo` para `POST /api/avisos/*`: si `Content-Length` o el cuerpo leído pasa de 4096 bytes, responde 422 con el mensaje de la ruta (DP-17). Si lee el cuerpo, se lo vuelve a entregar a la ruta; si no, corta al pasar de 4096 bytes mientras lo recibe.
@@ -322,19 +322,19 @@
   - **RF**: RF-008, RF-012 a RF-016, RF-024, RF-047 a RF-049, RF-052, RF-054
   - **Dep.**: T017, T019, T010
   - **Hecho cuando**: las pruebas de T017, salvo `Origin` y el mensaje de cobros, pasan.
-- [ ] T023 [US2] Revisión de `Origin` para `POST /api/avisos/*` en `backend/app/origen.py`
+- [X] T023 [US2] Revisión de `Origin` para `POST /api/avisos/*` en `backend/app/origen.py`
   - `_es_post_de_cobro` (`backend/app/origen.py:31-40`) también acepta `/api/avisos/suscripcion` y `/api/avisos/prueba` (DP-15), con su docstring actualizado.
   - **RF**: RF-049, RF-054
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas de `Origin` de T017 y `backend/tests/test_origen_en_posts.py` pasan.
-- [ ] T024 Conexión en `backend/app/main.py`
+- [X] T024 Conexión en `backend/app/main.py`
   - `errores_de_validacion` (`backend/app/main.py:312-320`) elige el mensaje por `request.url.path`: «La suscripción no es válida» en `/api/avisos/suscripcion`, «La solicitud no es válida» en `/api/avisos/prueba` y el de siempre en las demás (DP-17).
   - Crea `Mensajero` y `Notificador` solo si `config.avisos_activos`, registra el oyente con `cobros.agregar_oyente`, agrega `TopeDeCuerpo` e incluye el router de `avisos.py` antes de montar `StaticFiles` (`main.py:530`).
   - `ciclo_de_vida`: `notificador.arrancar()` después de `almacen.abrir()` y `notificador.apagar()` antes de `almacen.cerrar()`.
   - **RF**: RF-017, RF-047, RF-048 (spec 003 RF-063)
   - **Dep.**: T021, T022, T023
   - **Hecho cuando**: T014 a T017 pasan y toda la suite del backend sigue en verde.
-- [ ] T025 Cierre de F2: regla 5 en verde, sección F2 en `verification-guide.md` y PR de `#122`
+- [X] T025 Cierre de F2: regla 5 en verde, sección F2 en `verification-guide.md` y PR de `#122`
   - Commit sugerido: `feat(005): notificación de pago desde el servidor con reintentos y rutas de avisos (F2)`.
   - PR `feature/122-aviso-push-servidor` con `Refs #122` (cierra en F6, con el $0.01 real). Juan revisa la migración `0005`.
   - **RF**: RF-008, RF-012 a RF-030, RF-047 a RF-049, RF-054

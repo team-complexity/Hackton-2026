@@ -424,3 +424,248 @@ def _filas(url: str, sentencia: str, parametros: tuple[object, ...]) -> list[tup
 
 def _en_utc(momento: datetime) -> datetime:
     return momento.astimezone(UTC).replace(microsecond=0)
+
+
+HASH_DISPOSITIVO = "ab" * 32
+_ENDPOINT = "https://fcm.googleapis.com/ficticio"
+_P256DH = "b" * 87
+_AUTH = "c" * 22
+_DIA = 86_400
+
+
+def _estado_notificacion(almacen, request: pytest.FixtureRequest, transaccion_id: str) -> tuple:
+    """Estado, intentos y clase, en memoria o en la base (spec 005, RF-020)."""
+    if type(almacen).__name__ == "AlmacenEnMemoria":
+        fila = almacen.datos.notificaciones[transaccion_id]
+        return fila["estado"], fila["intentos"], fila["clase_error"]
+    filas = _filas(
+        request.getfixturevalue("base_vacia"),
+        """
+        select estado, intentos, clase_error
+        from notificaciones
+        where transaccion_id = %s
+        """,
+        (transaccion_id,),
+    )
+    return filas[0]
+
+
+def _retirado_en(almacen, request: pytest.FixtureRequest, dispositivo_hash: str):
+    """La hora de retiro, o None si la suscripción sigue vigente (spec 005, RF-024)."""
+    if type(almacen).__name__ == "AlmacenEnMemoria":
+        return almacen.datos.dispositivos[dispositivo_hash]["retirado_en"]
+    filas = _filas(
+        request.getfixturevalue("base_vacia"),
+        "select retirado_en is null from dispositivos where trim(dispositivo_hash) = %s",
+        (dispositivo_hash,),
+    )
+    return None if filas == [(True,)] else filas[0][0]
+
+
+@pytest.mark.asyncio
+async def test_un_cobro_guarda_y_recupera_su_dispositivo_hash(almacen) -> None:
+    """El hash vuelve al cargar por id y por el QR (spec 005, RF-018, RF-052)."""
+    reloj = RelojFalso(inicio=1_794_700_000)
+    cobro = _nuevo(reloj)
+    cobro.dispositivo_hash = HASH_DISPOSITIVO
+    await almacen.guardar_cobro(cobro)
+    cargado = await almacen.cargar_por_id(cobro.id)
+    assert cargado is not None
+    assert cargado.dispositivo_hash == HASH_DISPOSITIVO
+
+    cobro.codi_qr_id = "qr-dispositivo"
+    cobro.qr = '{"IDC":"d"}'
+    await almacen.guardar_qr(cobro)
+    por_qr = await almacen.cargar_por_codi_qr("qr-dispositivo")
+    assert por_qr is not None
+    assert por_qr.dispositivo_hash == HASH_DISPOSITIVO
+
+
+@pytest.mark.asyncio
+async def test_guardar_un_dispositivo_lo_da_de_alta_y_confirmarlo_no_duplica(
+    almacen, reloj: RelojFalso
+) -> None:
+    """La segunda alta actualiza la suscripción y conserva creado_en (spec 005, RF-012)."""
+    alta = reloj.ahora()
+    await almacen.guardar_dispositivo(HASH_DISPOSITIVO, _ENDPOINT, _P256DH, _AUTH, alta)
+    primera = await almacen.dispositivo_vigente(HASH_DISPOSITIVO)
+    assert primera is not None
+    assert primera.endpoint == _ENDPOINT
+    assert int(primera.creado_en) == int(alta)
+    assert int(primera.confirmado_en) == int(alta)
+
+    reloj.avanzar(10)
+    await almacen.guardar_dispositivo(
+        HASH_DISPOSITIVO,
+        _ENDPOINT + "/nueva",
+        "d" * 87,
+        "e" * 22,
+        reloj.ahora(),
+    )
+    segunda = await almacen.dispositivo_vigente(HASH_DISPOSITIVO)
+    assert segunda is not None
+    assert segunda.endpoint == _ENDPOINT + "/nueva"
+    assert segunda.p256dh == "d" * 87
+    assert segunda.auth == "e" * 22
+    assert int(segunda.creado_en) == int(alta)
+    assert int(segunda.confirmado_en) == int(reloj.ahora())
+
+
+@pytest.mark.asyncio
+async def test_retirar_un_dispositivo_lo_deja_sin_suscripcion_vigente(
+    almacen, reloj: RelojFalso, request: pytest.FixtureRequest
+) -> None:
+    """Retirar vacía la suscripción vigente (spec 005, RF-024)."""
+    await almacen.guardar_dispositivo(HASH_DISPOSITIVO, _ENDPOINT, _P256DH, _AUTH, reloj.ahora())
+    await almacen.retirar_dispositivo(HASH_DISPOSITIVO, reloj.ahora())
+    assert await almacen.dispositivo_vigente(HASH_DISPOSITIVO) is None
+    assert _retirado_en(almacen, request, HASH_DISPOSITIVO) is not None
+
+
+@pytest.mark.asyncio
+async def test_una_suscripcion_nueva_reactiva_un_dispositivo_retirado(
+    almacen, reloj: RelojFalso, request: pytest.FixtureRequest
+) -> None:
+    """Una suscripción nueva vacía retirado_en (spec 005, RF-012, RF-024)."""
+    await almacen.guardar_dispositivo(HASH_DISPOSITIVO, _ENDPOINT, _P256DH, _AUTH, reloj.ahora())
+    await almacen.retirar_dispositivo(HASH_DISPOSITIVO, reloj.ahora())
+    reloj.avanzar(5)
+    await almacen.guardar_dispositivo(
+        HASH_DISPOSITIVO, _ENDPOINT + "/vuelve", _P256DH, _AUTH, reloj.ahora()
+    )
+    vigente = await almacen.dispositivo_vigente(HASH_DISPOSITIVO)
+    assert vigente is not None
+    assert vigente.endpoint == _ENDPOINT + "/vuelve"
+    assert _retirado_en(almacen, request, HASH_DISPOSITIVO) is None
+
+
+@pytest.mark.asyncio
+async def test_reservar_una_notificacion_solo_funciona_una_vez(almacen, reloj: RelojFalso) -> None:
+    """La segunda reserva del mismo pago devuelve falso (spec 005, RF-020)."""
+    cobro = _nuevo(reloj)
+    cobro.dispositivo_hash = HASH_DISPOSITIVO
+    await almacen.guardar_cobro(cobro)
+    await almacen.registrar_pago(cobro.id, **_pago())
+    await almacen.guardar_dispositivo(HASH_DISPOSITIVO, _ENDPOINT, _P256DH, _AUTH, reloj.ahora())
+    assert (
+        await almacen.reservar_notificacion("tx-1", cobro.id, HASH_DISPOSITIVO, reloj.ahora())
+        is True
+    )
+    assert (
+        await almacen.reservar_notificacion("tx-1", cobro.id, HASH_DISPOSITIVO, reloj.ahora())
+        is False
+    )
+
+
+@pytest.mark.asyncio
+async def test_marcar_una_notificacion_cambia_estado_intentos_y_clase(
+    almacen, reloj: RelojFalso, request: pytest.FixtureRequest
+) -> None:
+    """Los estados y la clase de error son los del modelo (spec 005, RF-023, RF-024)."""
+    cobro = _nuevo(reloj)
+    await almacen.guardar_cobro(cobro)
+    await almacen.registrar_pago(cobro.id, **_pago())
+    await almacen.guardar_dispositivo(HASH_DISPOSITIVO, _ENDPOINT, _P256DH, _AUTH, reloj.ahora())
+    await almacen.reservar_notificacion("tx-1", cobro.id, HASH_DISPOSITIVO, reloj.ahora())
+    cambios = (
+        ("pendiente", 0, None),
+        ("mandada", 1, None),
+        ("pendiente", 2, "temporal"),
+        ("fallida", 4, "rechazada"),
+        ("vencida", 2, "vencida"),
+    )
+    for estado, intentos, clase in cambios:
+        await almacen.marcar_notificacion("tx-1", estado, intentos, clase, reloj.ahora())
+        assert _estado_notificacion(almacen, request, "tx-1") == (estado, intentos, clase)
+
+
+@pytest.mark.asyncio
+async def test_las_pendientes_viejas_pasan_a_fallida_al_leerlas(
+    almacen, reloj: RelojFalso, request: pytest.FixtureRequest
+) -> None:
+    """Solo vuelven las pendientes de menos de 24 h y con menos de 4 intentos (data-model §3)."""
+    cobro = _nuevo(reloj)
+    await almacen.guardar_cobro(cobro)
+    await almacen.guardar_dispositivo(HASH_DISPOSITIVO, _ENDPOINT, _P256DH, _AUTH, reloj.ahora())
+    ahora = reloj.ahora()
+    casos = {
+        "tx-vieja": ahora - _DIA,
+        "tx-reciente": ahora - 60,
+        "tx-limite": ahora - _DIA + 1,
+        "tx-muchos": ahora - 30,
+        "tx-mandada": ahora - _DIA - 10,
+    }
+    for numero, (transaccion_id, creada) in enumerate(casos.items(), start=1):
+        await almacen.registrar_pago(
+            cobro.id,
+            **_pago(transaccion_id=transaccion_id, numero=numero),
+        )
+        await almacen.reservar_notificacion(transaccion_id, cobro.id, HASH_DISPOSITIVO, creada)
+    await almacen.marcar_notificacion("tx-muchos", "pendiente", 4, "temporal", ahora)
+    await almacen.marcar_notificacion("tx-mandada", "mandada", 1, None, ahora)
+
+    pendientes = await almacen.notificaciones_pendientes(ahora)
+    ids = {item.transaccion_id for item in pendientes}
+    assert ids == {"tx-reciente", "tx-limite"}
+    assert _estado_notificacion(almacen, request, "tx-vieja")[0] == "fallida"
+    assert _estado_notificacion(almacen, request, "tx-mandada") == ("mandada", 1, None)
+    assert _estado_notificacion(almacen, request, "tx-muchos") == ("pendiente", 4, "temporal")
+
+
+@pytest.mark.asyncio
+async def test_reservar_una_notificacion_sin_pago_cobro_o_dispositivo_lanza_error_de_datos(
+    almacen, reloj: RelojFalso
+) -> None:
+    """Reservar sin pago, cobro o dispositivo falla por llave ajena (spec 005, RF-020)."""
+    cobro = _nuevo(reloj)
+    await almacen.guardar_cobro(cobro)
+    await almacen.registrar_pago(cobro.id, **_pago(transaccion_id="tx-1", numero=1))
+    await almacen.guardar_dispositivo(HASH_DISPOSITIVO, _ENDPOINT, _P256DH, _AUTH, reloj.ahora())
+
+    casos = (
+        ("tx-sin-pago", cobro.id, HASH_DISPOSITIVO),
+        ("tx-1", "no-existe-00", HASH_DISPOSITIVO),
+        ("tx-1", cobro.id, "cd" * 32),
+    )
+    for transaccion_id, cobro_id, dispositivo_hash in casos:
+        error = await _rechazo(
+            almacen.reservar_notificacion(transaccion_id, cobro_id, dispositivo_hash, reloj.ahora())
+        )
+        assert (error.operacion, error.clase) == ("reservar notificación", "ForeignKeyViolation")
+
+    await almacen.retirar_dispositivo(HASH_DISPOSITIVO, reloj.ahora())
+    assert (
+        await almacen.reservar_notificacion("tx-1", cobro.id, HASH_DISPOSITIVO, reloj.ahora())
+        is True
+    )
+    assert (
+        await almacen.reservar_notificacion("tx-1", cobro.id, HASH_DISPOSITIVO, reloj.ahora())
+        is False
+    )
+
+
+@pytest.mark.asyncio
+async def test_marcar_una_notificacion_con_datos_fuera_del_modelo_lanza_error_de_datos(
+    almacen, reloj: RelojFalso, request: pytest.FixtureRequest
+) -> None:
+    """Marcar con estado, intentos o clase inválidos falla por check (spec 005, RF-023, RF-024)."""
+    cobro = _nuevo(reloj)
+    await almacen.guardar_cobro(cobro)
+    await almacen.registrar_pago(cobro.id, **_pago(transaccion_id="tx-1", numero=1))
+    await almacen.guardar_dispositivo(HASH_DISPOSITIVO, _ENDPOINT, _P256DH, _AUTH, reloj.ahora())
+    await almacen.reservar_notificacion("tx-1", cobro.id, HASH_DISPOSITIVO, reloj.ahora())
+
+    await almacen.marcar_notificacion("tx-1", "pendiente", 1, None, reloj.ahora())
+    assert _estado_notificacion(almacen, request, "tx-1") == ("pendiente", 1, None)
+
+    invalidos = (
+        ("desconocido", 1, None),
+        ("fallida", 1, "otra"),
+        ("pendiente", -1, None),
+    )
+    for estado, intentos, clase_error in invalidos:
+        error = await _rechazo(
+            almacen.marcar_notificacion("tx-1", estado, intentos, clase_error, reloj.ahora())
+        )
+        assert (error.operacion, error.clase) == ("marcar notificación", "CheckViolation")
+        assert _estado_notificacion(almacen, request, "tx-1") == ("pendiente", 1, None)
