@@ -112,7 +112,8 @@ El detalle está en [flujo-de-trabajo.md](../flujo-de-trabajo.md).
 - [x] Integrantes oficiales: Hugo, Juan y Miguel (15 nov).
 - [x] Responsables de cada área: ver [flujo-de-trabajo.md](../flujo-de-trabajo.md) (15 nov).
 - [x] Base de datos y hosting: Supabase y la Mac de Hugo por Tailscale Funnel (21 nov, spec 003, DP-38).
-- [ ] Tecnología de la landing, de la app Android y de la app iOS; uso de MongoDB; librerías de QR.
+- [x] MongoDB no entra: todo va en Supabase ([nota #89](implementacion/089-mongodb.md)). Imagen del QR: la de pey, guardada con el cobro (#94).
+- [ ] Tecnología de la landing, de la app Android y de la app iOS.
 
 ## 8. Monetización (para el pitch)
 

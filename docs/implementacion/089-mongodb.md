@@ -15,7 +15,9 @@ Si más adelante hace falta guardar archivos (por ejemplo, imágenes), se usa **
 
 El primer candidato era la **imagen del QR** (`qr_imagen`, un PNG en base64 que pey entrega si se pide `generateImage: true`).
 
-## Por qué no hace falta guardar la imagen del QR
+> **Actualización del 30 de noviembre.** #94 se cerró con otra decisión: se usa la imagen que entrega pey y se guarda con el cobro en Supabase (spec 003, D-2; columna `qr_imagen` en la migración 0002). Además, desde la spec 004 la duración del QR va de 6 minutos a 24 horas o sin vencimiento. La conclusión de esta nota no cambia: la imagen cabe en Supabase y MongoDB no hace falta. Los puntos de abajo explican por qué no se necesitaba una base aparte para ella.
+
+## Por qué la imagen del QR no justifica MongoDB
 
 1. **Se puede volver a dibujar.** La imagen sale del texto `qrString`, que ya se guarda en `cobros.qr`. Con el mismo texto se obtiene el mismo QR, en el backend o en la pantalla (#94 compara la imagen de pey, `qrcode` y `segno`).
 2. **Solo sirve unos minutos.** Un QR vence a los 10 minutos (más la ventana de gracia). Después nadie lo vuelve a escanear; el historial solo necesita monto, concepto, estado y pagos.
