@@ -2,7 +2,7 @@
 
 - **ID**: `002-web-mvp`
 - **Fecha**: `2026-11-15`
-- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-15, después de la entrevista (E-1 a E-10) y de la QA (QA-1 a QA-10 y sus 6 erratas, todas aplicadas). Se entrega en dos cortes (§1.2). Depende del cambio C-2 a la spec 001 (§8.2), aplicado el 2026-11-15 con el campo `hora_servidor`. El cambio C-3 (imagen del QR vacía) salió del plan y se aprobó y aplicó el 2026-11-15. El cambio C-13 (spec 004: calculadora, duración del QR, Descargar QR y Sin vencimiento, ampliado por QT-5) se aplicó el 2026-11-29.
+- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-15, después de la entrevista (E-1 a E-10) y de la QA (QA-1 a QA-10 y sus 6 erratas, todas aplicadas). Se entrega en dos cortes (§1.2). Depende del cambio C-2 a la spec 001 (§8.2), aplicado el 2026-11-15 con el campo `hora_servidor`. El cambio C-3 (imagen del QR vacía) salió del plan y se aprobó y aplicó el 2026-11-15. El cambio C-13 (spec 004: calculadora, duración del QR, Descargar QR y Sin vencimiento, ampliado por QT-5) se aplicó el 2026-11-29. El cambio C-16 (spec 005: web instalable, sonido y animación de pago recibido y pagos avisados por notificación) se aprobó y aplicó el 2026-11-29.
 - **Rama**: `feature/64-web-mvp` (propuesta; la crea Hugo)
 - **Issues**: #64 (página de cobro del MVP). Es la versión mínima de #31 (pantalla de cobro) y #32 (aviso de pago con sonido).
 - **Entrada**: "Iniciemos la redaccion de la spec 002. En este caso ademas de lo que tienes tienes del proyecto, vamos a intridcir el backend que permita introducir la funcinalidad en la pantalla de mostrar un teclado numerico que permita introducir el onto de cobro y asi generar el QR."
@@ -257,8 +257,8 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 
 - **RF-020** (Dirigido por evento) [C1]: CUANDO se muestra la vista QR, EL SISTEMA abrirá el canal de avisos del cobro.
 - **RF-021** (Ubicuo) [C1]: EL SISTEMA solo mostrará un pago como recibido cuando el servidor lo informe (principio I).
-- **RF-022** (Dirigido por evento) [C1]: CUANDO llega el aviso de un pago no avisado del cobro en pantalla, EL SISTEMA reproducirá el sonido de pago recibido, con las condiciones de RF-054 y RF-055.
-- **RF-023** (Dirigido por evento) [C1]: CUANDO llega el aviso de un pago no avisado del cobro en pantalla, EL SISTEMA mostrará a pantalla completa, en verde, la vista Pago recibido con el monto recibido y el concepto.
+- **RF-022** (Dirigido por evento) [C1]: CUANDO llega el aviso de un pago no avisado del cobro en pantalla, EL SISTEMA reproducirá el sonido de pago recibido (el de la spec 005, RF-036 y RF-037), con las condiciones de RF-054 y RF-055 (C-16).
+- **RF-023** (Dirigido por evento) [C1]: CUANDO llega el aviso de un pago no avisado del cobro en pantalla, EL SISTEMA mostrará a pantalla completa, en verde, la vista Pago recibido con el monto recibido y el concepto, con la animación de confirmación de la spec 005 (RF-038 y RF-039) (C-16).
 - **RF-024** (Opcional) [C1]: DONDE el celular permite vibrar, EL SISTEMA vibrará al llegar el aviso de un pago no avisado.
 - **RF-025** (Ubicuo) [C1]: EL SISTEMA intentará reproducir el sonido de pago recibido aunque el dueño no haya vuelto a tocar la pantalla después de pulsar Cobrar. Si el navegador lo rechaza, se aplica RF-054.
 - **RF-026** (Estado) [C1; Mostrar QR otra vez en C2]: MIENTRAS se muestra la vista Pago recibido, EL SISTEMA la mantendrá hasta que el dueño pulse Nuevo cobro o Mostrar QR otra vez (E-7, QA-9).
@@ -267,7 +267,7 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 - **RF-071** (Dirigido por evento) [C2]: CUANDO un QR que se volvió a mostrar y sí vence llega al final de su vigencia, EL SISTEMA volverá a la vista Pago recibido de ese cobro. Si no vence y terminan las 24 horas estando en la vista QR, permanece ahí con el aviso de que el QR sigue vigente pero los avisos en vivo terminaron (C-13).
 - **RF-027** (Dirigido por evento) [C2]: CUANDO llega el aviso del segundo pago de un cobro o de uno posterior, EL SISTEMA mostrará en la vista Pago recibido el número de pago y el total recibido.
 - **RF-028** (No deseado) [C1]: SI un pago de un cobro de monto fijo trae un monto distinto al pedido, ENTONCES EL SISTEMA mostrará en la vista Pago recibido el monto pedido y el monto recibido.
-- **RF-029** (Ubicuo) [C1]: EL SISTEMA avisará cada pago una sola vez, aunque vuelva a recibirlo al reconectarse o al consultar el estado.
+- **RF-029** (Ubicuo) [C1]: EL SISTEMA avisará cada pago una sola vez, aunque vuelva a recibirlo al reconectarse o al consultar el estado. Un pago que ya se avisó por notificación cuenta como avisado y no vuelve a sonar (spec 005, RF-035, C-16).
 
 **Consulta del estado durante la escucha**
 
@@ -292,8 +292,9 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 - **RF-041** (Ubicuo) [C1]: EL SISTEMA mostrará el botón Nuevo cobro en las vistas QR, QR vencido, Pago recibido y Error.
 - **RF-042** (Dirigido por evento) [C1]: CUANDO el dueño pulsa Nuevo cobro, EL SISTEMA mostrará la vista Teclado con la expresión, el monto y el concepto vacíos, y la duración otra vez en 10 min (C-13).
 - **RF-043** (Dirigido por evento) [C2]: CUANDO el dueño pulsa Nuevo cobro, EL SISTEMA seguirá escuchando el cobro que estaba en pantalla hasta el fin de su ventana de escucha. Si ese cobro dura más de 1 hora o no vence, la escucha como cobro anterior se acota a 20 minutos (C-13).
-- **RF-044** (Dirigido por evento) [C2]: CUANDO llega el aviso de un pago no avisado de un cobro anterior, EL SISTEMA reproducirá el sonido de pago recibido, con las condiciones de RF-054 y RF-055.
+- **RF-044** (Dirigido por evento) [C2]: CUANDO llega el aviso de un pago no avisado de un cobro anterior, EL SISTEMA reproducirá el sonido de pago recibido (el de la spec 005, RF-036 y RF-037), con las condiciones de RF-054 y RF-055 (C-16).
 - **RF-045** (Dirigido por evento) [C2]: CUANDO llega el aviso de un pago no avisado de un cobro anterior, EL SISTEMA mostrará un aviso con el monto recibido y el concepto de ese cobro, sin quitar la vista actual ni lo que el dueño esté escribiendo.
+- **RF-080** (Dirigido por evento) [C2]: CUANDO la página se abre desde la notificación de un pago de un cobro que ya no está en escucha, EL SISTEMA mostrará el aviso de RF-045 con el monto y el concepto de ese pago, sin cambiar la vista en curso ni volver a escuchar ese cobro (spec 005, RF-034, C-16).
 
 **Cancelar un cobro**
 
@@ -311,7 +312,7 @@ Cada RF lleva su corte: **[C1]** o **[C2]** (§1.2).
 - **RF-051** (Dirigido por evento) [C2]: CUANDO la página se vuelve a abrir en el mismo celular, EL SISTEMA recuperará los cobros que estaban en escucha y siguen dentro de su ventana de escucha, con el tiempo restante de cada cobro que vence o con "Sin vencimiento" si no vence (C-13).
 - **RF-052** (Dirigido por evento) [C2]: CUANDO recupera los cobros, EL SISTEMA mostrará el cobro que estaba en pantalla en la vista que corresponde a su estado.
 - **RF-053** (No deseado) [C2]: SI el cobro que estaba en pantalla recibió pagos mientras la página estaba cerrada, ENTONCES EL SISTEMA los mostrará como pagados, con su número de pagos y su total recibido, sin sonido ni vibración (E-9).
-- **RF-075** (No deseado) [C2]: SI un cobro anterior recuperado recibió pagos mientras la página estaba cerrada, ENTONCES EL SISTEMA mostrará el aviso de RF-045 de cada uno, sin sonido ni vibración (QA-6).
+- **RF-075** (No deseado) [C2]: SI un cobro anterior recuperado recibió pagos mientras la página estaba cerrada, ENTONCES EL SISTEMA mostrará el aviso de RF-045 de cada uno, sin sonido ni vibración (QA-6). Vale igual si esos pagos ya llegaron por notificación (spec 005, RF-035, C-16).
 - **RF-076** (No deseado) [C2]: SI el celular no deja guardar los cobros en escucha, ENTONCES EL SISTEMA mostrará la vista Teclado vacía al volver a abrir la página (QA-6).
 - **RF-054** (Estado, no deseado y dirigido por evento) [C1 ante un bloqueo o al volver a la página. C2 al recuperar]: MIENTRAS el dueño no haya tocado la pantalla después de recuperar los cobros, EL SISTEMA mostrará «Toca para activar el sonido». SI el navegador rechaza reproducir el sonido de un pago nuevo, ENTONCES EL SISTEMA mostrará ese aviso y reintentará el sonido en el primer toque. CUANDO la página vuelva a estar visible o reciba `pageshow`, EL SISTEMA preparará un desbloqueo para el primer toque (C-5).
 - **RF-055** (No deseado) [C2]: SI llega un pago no avisado antes de que el dueño toque la pantalla tras recuperar los cobros, ENTONCES EL SISTEMA lo mostrará sin sonido.
@@ -408,13 +409,13 @@ La pantalla no crea datos de negocio: muestra los del servidor.
 | Fuera de alcance | Dónde se resuelve |
 |---|---|
 | Cambios al servidor | Spec 001; si hacen falta, como cambio `C-n` (§8.2) |
-| Instalar la web como app (PWA con ícono y uso sin conexión) | #22 |
+| Instalar la web como app (PWA con ícono y uso sin conexión) | Resuelto por la spec 005 (C-16): web instalable con ícono, mensaje sin conexión y notificación de pago con la web en segundo plano o cerrada |
 | Registro e inicio de sesión del negocio | #30, #24 |
 | Historial de cobros y corte del día (más allá de los cobros en escucha) | #39, #38 |
 | Recuperar los cobros en otro celular o en otro navegador | #24 (requiere cuentas) |
 | Cupones y plan Premium | #40, #37 |
 | Identidad visual completa (logo final, paleta y tipografía). La pantalla solo lleva el nombre PAGO FÁCIL y colores simples, como pide el #64 | #21 |
-| Sonido y animación finales de pago recibido | #33 |
+| Sonido y animación finales de pago recibido | Resuelto por la spec 005 (C-16): sonido de #33 cuando se entregue y animación de confirmación |
 | Revisión de accesibilidad (incluidos el zoom al 200 % y los lectores de pantalla) y pruebas con usuarios reales | #42, #43 |
 | Manejo avanzado de estados sin conexión más allá de esta spec | #41 |
 | QR permanente o impreso para el mostrador | Resuelto por la spec 004 (C-13): calculadora (`+`, `×`, `⌫`, `C`), duración elegida (incluida Sin vencimiento), aviso de fin de escucha a las 24 horas, acotado a 20 minutos como cobro anterior y botón Descargar QR |
@@ -508,6 +509,7 @@ La pantalla no crea datos de negocio: muestra los del servidor.
 | C-2 | 001 | RF-008 agrega "la hora actual del servidor" a cada cobro que se devuelve (crear, ver y cancelar) y a los eventos del canal, para que la cuenta regresiva no dependa del reloj del celular (RF-019). Afecta a RF-008, a `contracts/crear-cobro.md` (objeto cobro) y a `contracts/canal-avisos.md`. Se aplica antes del corte 1 de esta spec. | QA-2 | Aprobado por Hugo el 2026-11-15 y aplicado el mismo día en la 001: campo `hora_servidor` (plan 001 TK-6, tasks 001 F9) |
 | C-3 | 002 (esta) | Nuevo RF (No deseado) [C1]: SI el cobro creado llega sin imagen del QR, ENTONCES EL SISTEMA mostrará en la vista Teclado "No se pudo mostrar el QR. Intenta de nuevo." y conservará el monto y el concepto. Más su fila en §4, y RF-015 lo excluye. | DP-2 y DP-3 del plan (la pantalla usa la imagen de pey, que puede llegar vacía) | Aprobado y aplicado por Hugo el 2026-11-15 (RF-078, RF-014, RF-015, §4, historia 1 escenario 12) |
 | C-4 | 002 (esta) | Consulta cada 8 s con SSE abierto, un solo GET en curso por cobro y el mismo registro de pagos avisados (RF-079, CE-017). | Eventos retenidos por el túnel rápido de Cloudflare en las pruebas de Android e iPhone. | Aprobado por Hugo el 2026-11-16. Verificación manual pendiente. |
+| C-16 | 002 (esta) | Spec 005: el sonido de pago recibido de RF-022 y RF-044 es el de la spec 005; RF-023 suma la animación de confirmación; RF-029 y RF-075 cuentan como avisado el pago que ya llegó por notificación; nuevo RF-080 para abrir desde la notificación un pago de un cobro que ya no está en escucha; §5 da por resueltos #22 y #33. | Spec 005, borrador, E-2, E-5, QA erratas | Aprobado por Hugo el 2026-11-29 y aplicado el mismo día |
 | C-5 | 002 (esta) | Amplía RF-054 para el rechazo de `play()`, el reintento con un toque y el desbloqueo al volver a la página (CE-018). | El navegador podía rechazar el sonido sin mostrar el aviso para activarlo. | Aprobado por Hugo el 2026-11-16. Verificación manual pendiente. |
 
 ### 8.3 Propuestas
