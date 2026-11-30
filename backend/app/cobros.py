@@ -76,6 +76,7 @@ class Cobro:
     qr: str = ""
     qr_imagen: str | None = None
     cancelado_en: int | None = None
+    dispositivo_hash: str | None = None
     pagos: list[Pago] = field(default_factory=list)
     ultima_consulta_pey: float = field(default=0.0, repr=False)
 
@@ -170,12 +171,21 @@ class RepositorioCobros:
         self._avisos: set[str] = set()
         self._candados: dict[str, asyncio.Lock] = {}
 
-    def nuevo(self, monto: Decimal | None, concepto: str, expiracion: int, ahora: float) -> Cobro:
+    def nuevo(
+        self,
+        monto: Decimal | None,
+        concepto: str,
+        expiracion: int,
+        ahora: float,
+        dispositivo_hash: str | None = None,
+    ) -> Cobro:
         """Arma el cobro con la hora del reloj, sin guardarlo (spec 001, RF-008; spec 004, RF-008).
 
         ``monto`` None es un cobro de monto libre: no hay cantidad pedida.
         ``expiracion`` 0 no vence: ``expira_en`` queda vacío y la ventana cierra a las 24 h
         (spec 004, RF-010).
+        ``dispositivo_hash`` se fija aquí y no cambia después. ``publico`` no lo incluye
+        (spec 005, RF-018, RF-052, RF-053).
         """
         creado_en = int(ahora)
         if expiracion == 0:
@@ -194,6 +204,7 @@ class RepositorioCobros:
             expira_en=expira_en,
             fin_ventana=fin_ventana,
             reloj=self._reloj,
+            dispositivo_hash=dispositivo_hash,
         )
 
     async def guardar_nuevo(self, cobro: Cobro, espera: float = 2) -> None:

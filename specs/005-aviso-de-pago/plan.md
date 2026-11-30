@@ -419,4 +419,5 @@ Revisión en una sola pasada, 2026-11-29 (Claude). Hugo decidió los 8 hallazgos
 
 | # | Fecha | Qué | Por qué | Afecta |
 |---|---|---|---|---|
-| — | — | Sin entradas todavía | — | — |
+| TK-1 | 2026-11-29 | AlmacenEnMemoria rechaza con ErrorDeDatos las reservas sin pago, cobro o dispositivo y las marcas fuera de los checks de 0005 | Revisión de F1: el doble debe fallar como PostgreSQL para que F2 pruebe en memoria la falla de reserva (QT-3) | backend/app/almacen.py, backend/tests/test_almacen.py |
+| TK-2 | 2026-11-29 | Las lecturas de cobros siguen en la tabla cobros; T009 decía cobros_con_estado por errata | Revisión de F1: la vista no aporta nada a esas lecturas | backend/app/almacen_postgres.py, tasks.md T009 |

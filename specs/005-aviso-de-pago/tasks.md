@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-29 (`E-1` a `E-7`, `QA-1` a `QA-9`; `C-15`, `C-16` y `C-17` aplicados en las specs 001, 002 y 003)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-29 (`DP-1` a `DP-17`, `QP-1` a `QP-8`)
 - **Fecha**: 2026-11-29
-- **Estado**: `Aprobado`. Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas. Aprobar no autoriza a empezar F1: se espera a que Hugo lo pida.
+- **Estado**: `Aprobado` · F1 terminada (Grok, 2026-11-29), con las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
 - **Entrada**: los documentos de `specs/005-aviso-de-pago/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -102,7 +102,7 @@
 
 **⚠️ Ninguna historia del servidor (F2) empieza antes de cerrar esta fase.**
 
-- [ ] T001 Agregar `pywebpush` 2.x al backend con `uv add --directory backend "pywebpush>=2,<3"` en `backend/pyproject.toml` y `backend/uv.lock`
+- [X] T001 Agregar `pywebpush` 2.x al backend con `uv add --directory backend "pywebpush>=2,<3"` en `backend/pyproject.toml` y `backend/uv.lock`
   - Decisión de Hugo del 2026-11-29 (`plan.md §9.2`, R-1): solo se usan `WebPusher.encode` y `py_vapid.Vapid`.
   - **RF**: RF-047 (prerrequisito)
   - **Dep.**: ninguna
@@ -110,7 +110,7 @@
 
 ### Pruebas de F1 (primero, deben fallar antes de implementar)
 
-- [ ] T002 [P] Pruebas de la configuración VAPID y del script de llaves en `backend/tests/test_notificaciones.py`
+- [X] T002 [P] Pruebas de la configuración VAPID y del script de llaves en `backend/tests/test_notificaciones.py`
   - `test_los_avisos_quedan_activos_solo_con_las_tres_variables`: sin alguna de `VAPID_LLAVE_PRIVADA`, `VAPID_LLAVE_PUBLICA` o `VAPID_CONTACTO`, `Configuracion.avisos_activos` es falso.
   - `test_un_contacto_vapid_sin_mailto_ni_https_apaga_los_avisos` (QP-8): `"hugo@ejemplo.test"` o `"http://x"` apagan; `"mailto:prueba@ejemplo.test"` y `"https://ejemplo.test"` encienden (datos ficticios).
   - `test_la_llave_privada_no_sale_en_repr`: `repr(config)` no contiene el valor (es `SecretStr`).
@@ -120,7 +120,7 @@
   - **RF**: RF-047
   - **Dep.**: T001
   - **Hecho cuando**: las pruebas existen y fallan porque faltan los campos de `config.py` y el script.
-- [ ] T003 [P] Pruebas del dispositivo del cobro en `backend/tests/test_dispositivo_del_cobro.py`
+- [X] T003 [P] Pruebas del dispositivo del cobro en `backend/tests/test_dispositivo_del_cobro.py`
   - `test_el_dispositivo_se_guarda_con_hash_y_no_sale_en_el_cobro` (CE-015): `POST /api/cobros` con un `dispositivo` ficticio de 43 caracteres guarda `cobro.dispositivo_hash == sha256(dispositivo).hexdigest()`; ni el valor ni el hash aparecen en la respuesta 201, en `GET /api/cobros/{id}`, en `POST /api/cobros/{id}/cancelar`, en los eventos del canal ni en los registros (`caplog`).
   - `test_un_dispositivo_mal_formado_se_rechaza`: 42 o 44 caracteres, `+`, `/`, `=`, número, lista u objeto → 422 con `{"detail": "No se pudo identificar este dispositivo. Recarga la página."}`, cero solicitudes en `PeySimulado`, ningún cobro guardado y sin gastar el límite por IP.
   - `test_un_cobro_sin_dispositivo_se_crea_igual`: sin la clave o con `null` → 201 y `dispositivo_hash is None`.
@@ -128,7 +128,7 @@
   - **RF**: RF-018, RF-051, RF-052, RF-053 (spec 001 RF-044 a RF-046; CE-015)
   - **Dep.**: T001
   - **Hecho cuando**: las pruebas existen y fallan porque `crear_cobro` ignora `dispositivo` y `Cobro` no tiene `dispositivo_hash`.
-- [ ] T004 [P] Pruebas del almacén de dispositivos y notificaciones en `backend/tests/test_almacen.py` (parametrizadas en memoria y Postgres)
+- [X] T004 [P] Pruebas del almacén de dispositivos y notificaciones en `backend/tests/test_almacen.py` (parametrizadas en memoria y Postgres)
   - `test_un_cobro_guarda_y_recupera_su_dispositivo_hash` (también después de `cargar_por_id` y `cargar_por_codi_qr`).
   - `test_guardar_un_dispositivo_lo_da_de_alta_y_confirmarlo_no_duplica`: segunda llamada con otro `endpoint` actualiza `endpoint`, llaves y `confirmado_en` y conserva `creado_en` (RF-012).
   - `test_retirar_un_dispositivo_lo_deja_sin_suscripcion_vigente` y `test_una_suscripcion_nueva_reactiva_un_dispositivo_retirado` (vacía `retirado_en`).
@@ -138,7 +138,7 @@
   - **RF**: RF-012, RF-020, RF-024 (spec 003 RF-062, RF-063)
   - **Dep.**: T001
   - **Hecho cuando**: las pruebas existen y fallan porque faltan los métodos del almacén.
-- [ ] T005 [P] Pruebas SQL de la migración `0005` en `backend/tests/test_esquema_postgres.py` y `backend/tests/test_migraciones_postgres.py`
+- [X] T005 [P] Pruebas SQL de la migración `0005` en `backend/tests/test_esquema_postgres.py` y `backend/tests/test_migraciones_postgres.py`
   - Lo hace o lo revisa Juan.
   - `cobros.dispositivo_hash` es `char(64)` opcional con el check «`dispositivo_hash is null or dispositivo_hash ~ '^[0-9a-f]{64}$'`»: un valor con mayúsculas o de 63 caracteres se rechaza.
   - `dispositivos`: llave primaria `dispositivo_hash`; `endpoint`, `p256dh`, `auth`, `creado_en` y `confirmado_en` obligatorios; `retirado_en` opcional.
@@ -152,14 +152,14 @@
 
 ### Implementación de F1
 
-- [ ] T006 Campos VAPID y `avisos_activos` en `backend/app/config.py`, y variables vacías en `backend/.env.example`
+- [X] T006 Campos VAPID y `avisos_activos` en `backend/app/config.py`, y variables vacías en `backend/.env.example`
   - `vapid_llave_privada: SecretStr = SecretStr("")`, `vapid_llave_publica: str = ""`, `vapid_contacto: str = ""`.
   - Propiedad `avisos_activos`: verdadera solo si las tres tienen valor y el contacto empieza con `mailto:` o `https:` (QP-8).
   - `backend/.env.example`: un bloque comentado con `VAPID_LLAVE_PRIVADA=`, `VAPID_LLAVE_PUBLICA=` y `VAPID_CONTACTO=`, explicando que las llaves las genera el script y que el contacto lo pone Hugo.
   - **RF**: RF-047
   - **Dep.**: T002
   - **Hecho cuando**: las pruebas de configuración de T002 pasan.
-- [ ] T007 Script de llaves en `backend/scripts/generar_llaves_vapid.py`
+- [X] T007 Script de llaves en `backend/scripts/generar_llaves_vapid.py`
   - Genera el par P-256 con `cryptography`: la privada como 32 bytes en base64url sin relleno y la pública como punto sin comprimir (65 bytes) en base64url sin relleno (QP-8, R-7).
   - Escribe `VAPID_LLAVE_PRIVADA` y `VAPID_LLAVE_PUBLICA` en el archivo de `--archivo` (por defecto `backend/.env`; en F6, `backend/.env.demo`). No toca las demás líneas ni `VAPID_CONTACTO`.
   - Si ya hay llaves, sale con un mensaje en español y código distinto de cero, salvo con `--reemplazar`.
@@ -168,37 +168,37 @@
   - **RF**: RF-047
   - **Dep.**: T002
   - **Hecho cuando**: las pruebas del script de T002 pasan.
-- [ ] T008 Migración `supabase/migraciones/0005_notificaciones.sql`
+- [X] T008 Migración `supabase/migraciones/0005_notificaciones.sql`
   - Lo hace Juan o la revisa Juan.
   - Columna, tablas, checks, llaves y RLS exactamente como `data-model.md` §1 a §3 y T005.
   - Vuelve a crear `cobros_con_estado` con `create or replace view … with (security_invoker = true)`, igual que `0004` (plan H-8), y repite `revoke all on cobros_con_estado from anon, authenticated`.
   - **RF**: RF-020 (spec 003 RF-018, RF-022, RF-062)
   - **Dep.**: T005
   - **Hecho cuando**: T005 pasa con PostgreSQL desechable.
-- [ ] T009 `Cobro.dispositivo_hash` en `backend/app/cobros.py` y su lectura y escritura en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`
+- [X] T009 `Cobro.dispositivo_hash` en `backend/app/cobros.py` y su lectura y escritura en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`
   - Campo `dispositivo_hash: str | None = None` en `Cobro`; parámetro `dispositivo_hash: str | None = None` en `RepositorioCobros.nuevo`. `Cobro.publico()` **no** lo incluye (RF-052).
-  - Memoria: `_CobroPlano` y `_armar` lo guardan y lo leen. Postgres: el `insert into cobros` (`backend/app/almacen_postgres.py:30`) lo escribe y la carga desde `cobros_con_estado` lo lee. No se agrega ningún `update` (RF-053).
+  - Memoria: `_CobroPlano` y `_armar` lo guardan y lo leen. Postgres: el `insert into cobros` (`backend/app/almacen_postgres.py:30`) lo escribe y la carga desde `cobros` lo lee. No se agrega ningún `update` (RF-053).
   - **RF**: RF-018, RF-052, RF-053
   - **Dep.**: T003, T004, T008
   - **Hecho cuando**: las pruebas de dispositivo de T004 pasan.
-- [ ] T010 Métodos de dispositivos y notificaciones en `Almacen` y `AlmacenEnMemoria` (`backend/app/almacen.py`)
+- [X] T010 Métodos de dispositivos y notificaciones en `Almacen` y `AlmacenEnMemoria` (`backend/app/almacen.py`)
   - Firmas abstractas (con `espera: float = 5` como los demás): `guardar_dispositivo(dispositivo_hash, endpoint, p256dh, auth, ahora)`, `dispositivo_vigente(dispositivo_hash) -> Suscripcion | None`, `retirar_dispositivo(dispositivo_hash, ahora)`, `reservar_notificacion(transaccion_id, cobro_id, dispositivo_hash, ahora) -> bool`, `marcar_notificacion(transaccion_id, estado, intentos, clase_error, ahora)` y `notificaciones_pendientes(ahora) -> list[NotificacionPendiente]`.
   - `Suscripcion` y `NotificacionPendiente` son dataclasses pequeñas sin datos personales.
   - **RF**: RF-012, RF-020, RF-024 (spec 003 RF-062, RF-063)
   - **Dep.**: T004
   - **Hecho cuando**: T004 pasa en memoria.
-- [ ] T011 Los mismos métodos en `AlmacenPostgres` (`backend/app/almacen_postgres.py`)
+- [X] T011 Los mismos métodos en `AlmacenPostgres` (`backend/app/almacen_postgres.py`)
   - `guardar_dispositivo` con `insert … on conflict (dispositivo_hash) do update` que vacía `retirado_en`; `reservar_notificacion` con `insert … on conflict do nothing` y devuelve si insertó; errores convertidos en `ErrorDeAlmacen` y `ErrorDeDatos` como el resto del archivo.
   - **RF**: RF-012, RF-020, RF-024 (spec 003 RF-062, RF-063)
   - **Dep.**: T008, T010
   - **Hecho cuando**: T004 pasa también con PostgreSQL desechable.
-- [ ] T012 Campo `dispositivo` en `crear_cobro` (`backend/app/main.py`)
+- [X] T012 Campo `dispositivo` en `crear_cobro` (`backend/app/main.py`)
   - `leer_solicitud` (`backend/app/main.py:121`) lee `cuerpo.get("dispositivo")`: `None` o ausente → sin dispositivo; si no es un string que cumpla `^[A-Za-z0-9_-]{43}$` → `HTTPException(422, "No se pudo identificar este dispositivo. Recarga la página.")`, antes de `limite.permitir(ip)` (`contracts/crear-cobro-dispositivo.md`).
   - Pasa `hashlib.sha256(dispositivo.encode()).hexdigest()` a `cobros.nuevo(..., dispositivo_hash=…)`. El valor nunca se escribe en los registros.
   - **RF**: RF-018, RF-051, RF-052 (spec 001 RF-044, RF-046)
   - **Dep.**: T003, T009
   - **Hecho cuando**: T003 pasa y toda la suite del backend sigue en verde.
-- [ ] T013 Cierre de F1: pruebas, ruff y PostgreSQL desechable en verde; crear `specs/005-aviso-de-pago/verification-guide.md` con la sección F1; commit sugerido
+- [X] T013 Cierre de F1: pruebas, ruff y PostgreSQL desechable en verde; crear `specs/005-aviso-de-pago/verification-guide.md` con la sección F1; commit sugerido
   - Commit sugerido: `feat(005): llaves VAPID, migración 0005, almacén de avisos y dispositivo del cobro (F1)`.
   - F1 y F2 van en la misma rama de `#122`; el PR se abre al cerrar F2.
   - **RF**: RF-012, RF-018, RF-020, RF-047, RF-051 a RF-053

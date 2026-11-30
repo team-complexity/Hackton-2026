@@ -14,6 +14,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from psycopg import sql
 
 from app.migraciones import ejecutar
 
@@ -133,3 +134,220 @@ def test_vista_cobros_con_estado_no_vence_cobro_sin_expira_en(
     ).fetchone()
     assert fila is not None
     assert fila[0] == "pendiente"
+
+
+def _columnas(conexion: psycopg.Connection, tabla: str) -> dict[str, tuple]:
+    """Nombre → (nullable, tipo, largo). Vacío si la tabla no existe (spec 005, T005)."""
+    filas = conexion.execute(
+        """
+        select column_name, is_nullable, data_type, character_maximum_length
+        from information_schema.columns
+        where table_schema = 'public' and table_name = %s
+        """,
+        (tabla,),
+    ).fetchall()
+    return {str(fila[0]): (fila[1], fila[2], fila[3]) for fila in filas}
+
+
+def _definiciones(conexion: psycopg.Connection, tabla: str, tipo: str) -> list[str]:
+    filas = conexion.execute(
+        """
+        select pg_get_constraintdef(oid)
+        from pg_constraint
+        where conrelid = %s::regclass and contype = %s
+        """,
+        (f"public.{tabla}", tipo),
+    ).fetchall()
+    return [str(fila[0]).lower() for fila in filas]
+
+
+def test_cobros_dispositivo_hash_es_char_64_y_rechaza_mayusculas_o_63(
+    conexion: psycopg.Connection,
+) -> None:
+    """Hash opcional de 64 hex minúsculas. Mayúsculas o 63 caracteres no pasan (RF-018)."""
+    columna = _columnas(conexion, "cobros").get("dispositivo_hash")
+    assert columna == ("YES", "character", 64)
+    checks = " ".join(_definiciones(conexion, "cobros", "c"))
+    assert "dispositivo_hash" in checks
+    assert "[0-9a-f]{64}" in checks
+
+    conexion.execute(
+        """
+        insert into cobros (id, concepto, num_ref, creado_en, expira_en, fin_ventana)
+        values ('hash-ok-1', 'Tacos', '1234567', now(), now() + interval '10 min',
+                now() + interval '20 min')
+        """
+    )
+    conexion.execute(
+        "update cobros set dispositivo_hash = %s where id = 'hash-ok-1'",
+        ("ab" * 32,),
+    )
+    fila = conexion.execute("select dispositivo_hash from cobros where id = 'hash-ok-1'").fetchone()
+    assert fila is not None
+    assert str(fila[0]).strip() == "ab" * 32
+    conexion.commit()
+
+    for valor in ("AB" * 32, "a" * 63):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conexion.execute(
+                "update cobros set dispositivo_hash = %s where id = 'hash-ok-1'",
+                (valor,),
+            )
+        conexion.rollback()
+
+
+def test_dispositivos_guarda_la_suscripcion_con_retirado_opcional(
+    conexion: psycopg.Connection,
+) -> None:
+    """La suscripción exige endpoint y llaves; retirado_en puede faltar (spec 005, RF-012)."""
+    columnas = _columnas(conexion, "dispositivos")
+    assert set(columnas) == {
+        "dispositivo_hash",
+        "endpoint",
+        "p256dh",
+        "auth",
+        "creado_en",
+        "confirmado_en",
+        "retirado_en",
+    }
+    assert columnas["dispositivo_hash"] == ("NO", "character", 64)
+    assert columnas["endpoint"][:2] == ("NO", "text")
+    assert columnas["p256dh"][:2] == ("NO", "text")
+    assert columnas["auth"][:2] == ("NO", "text")
+    assert columnas["creado_en"][:2] == ("NO", "timestamp with time zone")
+    assert columnas["confirmado_en"][:2] == ("NO", "timestamp with time zone")
+    assert columnas["retirado_en"][:2] == ("YES", "timestamp with time zone")
+    primarias = conexion.execute(
+        """
+        select a.attname
+        from pg_index i
+        join pg_attribute a
+          on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
+        where i.indrelid = 'public.dispositivos'::regclass and i.indisprimary
+        """
+    ).fetchall()
+    assert [fila[0] for fila in primarias] == ["dispositivo_hash"]
+
+
+def test_notificaciones_referencia_el_pago_y_solo_acepta_sus_estados(
+    conexion: psycopg.Connection,
+) -> None:
+    """Una notificación por pago, con estado, intentos y clase acotados (spec 005, RF-020)."""
+    columnas = _columnas(conexion, "notificaciones")
+    assert columnas["transaccion_id"][0] == "NO"
+    assert columnas["cobro_id"][:2] == ("NO", "text")
+    assert columnas["dispositivo_hash"] == ("NO", "character", 64)
+    assert columnas["estado"][:2] == ("NO", "text")
+    assert columnas["intentos"][:2] == ("NO", "integer")
+    assert columnas["creada_en"][0] == "NO"
+    assert columnas["actualizada_en"][0] == "NO"
+    assert columnas["clase_error"][0] == "YES"
+    for texto in _definiciones(conexion, "notificaciones", "f"):
+        assert "references" in texto
+    referencias = " ".join(_definiciones(conexion, "notificaciones", "f"))
+    assert "references pagos" in referencias
+    assert "references cobros" in referencias
+    assert "references dispositivos" in referencias
+    checks = " ".join(_definiciones(conexion, "notificaciones", "c"))
+    for estado in ("pendiente", "mandada", "fallida", "vencida"):
+        assert estado in checks
+    assert "intentos" in checks
+    for clase in ("temporal", "rechazada", "vencida"):
+        assert clase in checks
+
+    conexion.execute(
+        """
+        insert into cobros (id, concepto, num_ref, creado_en, expira_en, fin_ventana)
+        values ('cobro-aviso', 'Tacos', '1234567', now(), now() + interval '10 min',
+                now() + interval '20 min')
+        """
+    )
+    conexion.execute(
+        """
+        insert into pagos (cobro_id, transaccion_id, numero, monto_recibido, pagado_en, fuente)
+        values ('cobro-aviso', 'tx-aviso-1', 1, 1.00, now(), 'aviso')
+        """
+    )
+    conexion.execute(
+        """
+        insert into dispositivos (
+            dispositivo_hash, endpoint, p256dh, auth, creado_en, confirmado_en
+        )
+        values (%s, 'https://fcm.googleapis.com/ficticio', 'llave', 'auth', now(), now())
+        """,
+        ("ab" * 32,),
+    )
+    conexion.execute(
+        """
+        insert into notificaciones (
+            transaccion_id, cobro_id, dispositivo_hash, estado, intentos,
+            creada_en, actualizada_en, clase_error
+        )
+        values ('tx-aviso-1', 'cobro-aviso', %s, 'pendiente', 0, now(), now(), null)
+        """,
+        ("ab" * 32,),
+    )
+    conexion.commit()
+
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        conexion.execute(
+            """
+            insert into notificaciones (
+                transaccion_id, cobro_id, dispositivo_hash, estado, intentos,
+                creada_en, actualizada_en
+            )
+            values ('tx-inexistente', 'cobro-aviso', %s, 'pendiente', 0, now(), now())
+            """,
+            ("ab" * 32,),
+        )
+    conexion.rollback()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conexion.execute(
+            "update notificaciones set estado = 'otra' where transaccion_id = 'tx-aviso-1'"
+        )
+    conexion.rollback()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conexion.execute(
+            "update notificaciones set intentos = -1 where transaccion_id = 'tx-aviso-1'"
+        )
+    conexion.rollback()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conexion.execute(
+            "update notificaciones set clase_error = 'otra' where transaccion_id = 'tx-aviso-1'"
+        )
+    conexion.rollback()
+
+
+def test_las_tablas_nuevas_tienen_rls_y_anon_no_entra(conexion: psycopg.Connection) -> None:
+    """RLS activo y anon y authenticated sin permisos (spec 003, RF-022; spec 005)."""
+    filas = conexion.execute(
+        """
+        select c.relname, c.relrowsecurity
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'
+          and c.relname in ('dispositivos', 'notificaciones')
+        order by c.relname
+        """
+    ).fetchall()
+    assert filas == [("dispositivos", True), ("notificaciones", True)]
+    for rol in ("anon", "authenticated"):
+        for tabla in ("dispositivos", "notificaciones"):
+            conexion.execute(sql.SQL("set role {}").format(sql.Identifier(rol)))
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conexion.execute(sql.SQL("select * from {}").format(sql.Identifier(tabla)))
+            conexion.rollback()
+            conexion.execute("reset role")
+
+
+def test_la_vista_trae_dispositivo_hash_con_security_invoker(
+    conexion: psycopg.Connection,
+) -> None:
+    """cobros_con_estado sigue con security_invoker y ahora trae el hash (spec 005, plan H-8)."""
+    columnas_vista = _columnas(conexion, "cobros_con_estado")
+    assert columnas_vista.get("dispositivo_hash") is not None
+    opciones = conexion.execute(
+        "select reloptions from pg_class where relname = 'cobros_con_estado'"
+    ).fetchone()
+    assert opciones is not None and opciones[0] is not None
+    assert "security_invoker=true" in opciones[0]

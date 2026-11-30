@@ -6,7 +6,7 @@ reloj del almacén, igual que hará la base de datos.
 
 import logging
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TypedDict
 
@@ -81,7 +81,61 @@ class _CobroPlano(TypedDict):
     qr: str
     qr_imagen: str | None
     cancelado_en: int | None
+    dispositivo_hash: str | None
     pagos: list[_PagoPlano]
+
+
+class _DispositivoPlano(TypedDict):
+    dispositivo_hash: str
+    endpoint: str
+    p256dh: str
+    auth: str
+    creado_en: float
+    confirmado_en: float
+    retirado_en: float | None
+
+
+class _NotificacionPlana(TypedDict):
+    transaccion_id: str
+    cobro_id: str
+    dispositivo_hash: str
+    estado: str
+    intentos: int
+    clase_error: str | None
+    creada_en: float
+    actualizada_en: float
+
+
+# El TTL del mensaje: una pendiente más vieja ya no se manda (data-model §3).
+_EDAD_MAXIMA_PENDIENTE = 86_400
+# Valores permitidos por los checks de 0005_notificaciones.sql (spec 005, RF-023, RF-024).
+_ESTADOS_NOTIFICACION = frozenset({"pendiente", "mandada", "fallida", "vencida"})
+_CLASES_ERROR_NOTIFICACION = frozenset({"temporal", "rechazada", "vencida"})
+
+
+@dataclass(frozen=True)
+class Suscripcion:
+    """Suscripción de un dispositivo, sin datos de una persona (spec 005, RF-012)."""
+
+    dispositivo_hash: str
+    endpoint: str
+    p256dh: str
+    auth: str
+    creado_en: float
+    confirmado_en: float
+
+
+@dataclass(frozen=True)
+class NotificacionPendiente:
+    """Constancia de una notificación, sin datos de quien paga (spec 005, RF-020)."""
+
+    transaccion_id: str
+    cobro_id: str
+    dispositivo_hash: str
+    estado: str
+    intentos: int
+    clase_error: str | None
+    creada_en: float
 
 
 @dataclass
@@ -93,6 +147,8 @@ class _Datos:
     transacciones: set[str]
     avisos: dict[str, str]
     conciliado_hasta: float | None
+    dispositivos: dict[str, _DispositivoPlano] = field(default_factory=dict)
+    notificaciones: dict[str, _NotificacionPlana] = field(default_factory=dict)
 
     @classmethod
     def vacios(cls) -> "_Datos":
@@ -181,6 +237,62 @@ class Almacen(ABC):
     @abstractmethod
     async def guardar_conciliado_hasta(self, momento: float, espera: float = 5) -> None:
         """Deja la marca del latido en ``momento`` (spec 003, RF-061)."""
+
+    @abstractmethod
+    async def guardar_dispositivo(
+        self,
+        dispositivo_hash: str,
+        endpoint: str,
+        p256dh: str,
+        auth: str,
+        ahora: float,
+        espera: float = 5,
+    ) -> None:
+        """Da de alta o confirma la suscripción y vacía el retiro (spec 005, RF-012)."""
+
+    @abstractmethod
+    async def dispositivo_vigente(
+        self, dispositivo_hash: str, espera: float = 5
+    ) -> Suscripcion | None:
+        """La suscripción si no está retirada, o nada (spec 005, RF-012, RF-024)."""
+
+    @abstractmethod
+    async def retirar_dispositivo(
+        self, dispositivo_hash: str, ahora: float, espera: float = 5
+    ) -> None:
+        """Marca la suscripción como retirada (spec 005, RF-024)."""
+
+    @abstractmethod
+    async def reservar_notificacion(
+        self,
+        transaccion_id: str,
+        cobro_id: str,
+        dispositivo_hash: str,
+        ahora: float,
+        espera: float = 5,
+    ) -> bool:
+        """Reserva una notificación. Falso si ese pago ya tenía una (spec 005, RF-020)."""
+
+    @abstractmethod
+    async def marcar_notificacion(
+        self,
+        transaccion_id: str,
+        estado: str,
+        intentos: int,
+        clase_error: str | None,
+        ahora: float,
+        espera: float = 5,
+    ) -> None:
+        """Actualiza estado, intentos y clase (spec 005, RF-023, RF-024)."""
+
+    @abstractmethod
+    async def notificaciones_pendientes(
+        self, ahora: float, espera: float = 5
+    ) -> list[NotificacionPendiente]:
+        """Pendientes de menos de 24 h con menos de 4 intentos.
+
+        Las pendientes más viejas pasan a ``fallida`` (spec 005, data-model §3).
+        """
 
     @abstractmethod
     async def responde(self, espera: float = 2) -> bool:
@@ -334,6 +446,127 @@ class AlmacenEnMemoria(Almacen):
         del espera
         self.datos.conciliado_hasta = momento
 
+    async def guardar_dispositivo(
+        self,
+        dispositivo_hash: str,
+        endpoint: str,
+        p256dh: str,
+        auth: str,
+        ahora: float,
+        espera: float = 5,
+    ) -> None:
+        """Crea la suscripción o actualiza la vigente sin mover ``creado_en`` (spec 005, RF-012)."""
+        del espera
+        actual = self.datos.dispositivos.get(dispositivo_hash)
+        if actual is None:
+            self.datos.dispositivos[dispositivo_hash] = {
+                "dispositivo_hash": dispositivo_hash,
+                "endpoint": endpoint,
+                "p256dh": p256dh,
+                "auth": auth,
+                "creado_en": ahora,
+                "confirmado_en": ahora,
+                "retirado_en": None,
+            }
+            return
+        actual["endpoint"] = endpoint
+        actual["p256dh"] = p256dh
+        actual["auth"] = auth
+        actual["confirmado_en"] = ahora
+        actual["retirado_en"] = None
+
+    async def dispositivo_vigente(
+        self, dispositivo_hash: str, espera: float = 5
+    ) -> Suscripcion | None:
+        """Nada si no hay fila o ya fue retirada (spec 005, RF-012, RF-024)."""
+        del espera
+        fila = self.datos.dispositivos.get(dispositivo_hash)
+        if fila is None or fila["retirado_en"] is not None:
+            return None
+        return _suscripcion(fila)
+
+    async def retirar_dispositivo(
+        self, dispositivo_hash: str, ahora: float, espera: float = 5
+    ) -> None:
+        """Deja ``retirado_en`` en la hora pedida (spec 005, RF-024)."""
+        del espera
+        fila = self.datos.dispositivos.get(dispositivo_hash)
+        if fila is not None:
+            fila["retirado_en"] = ahora
+
+    async def reservar_notificacion(
+        self,
+        transaccion_id: str,
+        cobro_id: str,
+        dispositivo_hash: str,
+        ahora: float,
+        espera: float = 5,
+    ) -> bool:
+        """Inserta la constancia una sola vez (spec 005, RF-020)."""
+        del espera
+        if transaccion_id in self.datos.notificaciones:
+            return False
+        if (
+            transaccion_id not in self.datos.transacciones
+            or cobro_id not in self.datos.cobros
+            or dispositivo_hash not in self.datos.dispositivos
+        ):
+            raise ErrorDeDatos("reservar notificación", "ForeignKeyViolation")
+        self.datos.notificaciones[transaccion_id] = {
+            "transaccion_id": transaccion_id,
+            "cobro_id": cobro_id,
+            "dispositivo_hash": dispositivo_hash,
+            "estado": "pendiente",
+            "intentos": 0,
+            "clase_error": None,
+            "creada_en": ahora,
+            "actualizada_en": ahora,
+        }
+        return True
+
+    async def marcar_notificacion(
+        self,
+        transaccion_id: str,
+        estado: str,
+        intentos: int,
+        clase_error: str | None,
+        ahora: float,
+        espera: float = 5,
+    ) -> None:
+        """Cambia estado, intentos y clase de la constancia (spec 005, RF-023, RF-024)."""
+        del espera
+        fila = self.datos.notificaciones.get(transaccion_id)
+        if fila is None:
+            return
+        if (
+            estado not in _ESTADOS_NOTIFICACION
+            or intentos < 0
+            or (clase_error is not None and clase_error not in _CLASES_ERROR_NOTIFICACION)
+        ):
+            raise ErrorDeDatos("marcar notificación", "CheckViolation")
+        fila["estado"] = estado
+        fila["intentos"] = intentos
+        fila["clase_error"] = clase_error
+        fila["actualizada_en"] = ahora
+
+    async def notificaciones_pendientes(
+        self, ahora: float, espera: float = 5
+    ) -> list[NotificacionPendiente]:
+        """Devuelve las que todavía se pueden mandar y marca fallidas las viejas (data-model §3)."""
+        del espera
+        limite = ahora - _EDAD_MAXIMA_PENDIENTE
+        for fila in self.datos.notificaciones.values():
+            if fila["estado"] == "pendiente" and fila["creada_en"] <= limite:
+                fila["estado"] = "fallida"
+                fila["actualizada_en"] = ahora
+        pendientes = [
+            fila
+            for fila in self.datos.notificaciones.values()
+            if fila["estado"] == "pendiente" and fila["intentos"] < 4
+        ]
+        pendientes.sort(key=lambda fila: fila["creada_en"])
+        return [_pendiente(fila) for fila in pendientes]
+
     async def responde(self, espera: float = 2) -> bool:
         """La memoria siempre responde (spec 003, RF-023, DP-31)."""
         del espera
@@ -367,6 +600,7 @@ class AlmacenEnMemoria(Almacen):
             qr=plano["qr"] or "",
             qr_imagen=plano["qr_imagen"],
             cancelado_en=plano["cancelado_en"],
+            dispositivo_hash=plano["dispositivo_hash"],
             pagos=pagos,
         )
 
@@ -400,5 +634,29 @@ def _plano_de(cobro: Cobro) -> _CobroPlano:
         "qr": cobro.qr,
         "qr_imagen": cobro.qr_imagen,
         "cancelado_en": cobro.cancelado_en,
+        "dispositivo_hash": cobro.dispositivo_hash,
         "pagos": [],
     }
+
+
+def _suscripcion(fila: _DispositivoPlano) -> Suscripcion:
+    return Suscripcion(
+        dispositivo_hash=fila["dispositivo_hash"],
+        endpoint=fila["endpoint"],
+        p256dh=fila["p256dh"],
+        auth=fila["auth"],
+        creado_en=fila["creado_en"],
+        confirmado_en=fila["confirmado_en"],
+    )
+
+
+def _pendiente(fila: _NotificacionPlana) -> NotificacionPendiente:
+    return NotificacionPendiente(
+        transaccion_id=fila["transaccion_id"],
+        cobro_id=fila["cobro_id"],
+        dispositivo_hash=fila["dispositivo_hash"],
+        estado=fila["estado"],
+        intentos=fila["intentos"],
+        clase_error=fila["clase_error"],
+        creada_en=fila["creada_en"],
+    )

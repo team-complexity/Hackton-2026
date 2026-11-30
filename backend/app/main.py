@@ -1,8 +1,10 @@
 """API de PAGO FÁCIL: crea cobros CoDi con pey y avisa a la web cuando se pagan."""
 
 import asyncio
+import hashlib
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal, InvalidOperation
@@ -40,6 +42,8 @@ MENSAJE_CANCELAR = "No se pudo cancelar el cobro. Intenta de nuevo."
 MENSAJE_AVISO_PENDIENTE = "No se pudo registrar el aviso. Se reintentará."
 MENSAJE_AVISO_INVALIDO = "Aviso con datos no válidos"
 MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"
+MENSAJE_DISPOSITIVO = "No se pudo identificar este dispositivo. Recarga la página."
+_DISPOSITIVO = re.compile(r"^[A-Za-z0-9_-]{43}$")
 AVISO_SIN_BASE = "Sin DATABASE_URL: los cobros se guardan en memoria"
 DURACION_MINIMA_SEGUNDOS = 360
 DURACION_MAXIMA_SEGUNDOS = 86_400
@@ -118,12 +122,21 @@ def validar_duracion(
     return valor
 
 
+def validar_dispositivo(valor: object) -> str | None:
+    """El identificador, o None si no vino. Si vino mal, 422 (spec 005, RF-051)."""
+    if valor is None:
+        return None
+    if not isinstance(valor, str) or _DISPOSITIVO.fullmatch(valor) is None:
+        raise HTTPException(422, MENSAJE_DISPOSITIVO)
+    return valor
+
+
 async def leer_solicitud(
     request: Request, monto_maximo: Decimal, expiracion_por_defecto: int
-) -> tuple[Decimal | None, str, int]:
-    """Lee el JSON y valida monto, concepto y duración antes del límite por IP.
+) -> tuple[Decimal | None, str, int, str | None]:
+    """Lee el JSON y valida monto, concepto, duración y dispositivo antes del límite por IP.
 
-    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006, RF-008).
+    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006, RF-008; spec 005, RF-051).
     """
     try:
         bruto = await request.body()
@@ -139,7 +152,8 @@ async def leer_solicitud(
         permitir_sin_vencimiento=True,
         por_defecto=expiracion_por_defecto,
     )
-    return monto, concepto, duracion
+    dispositivo = validar_dispositivo(cuerpo.get("dispositivo"))
+    return monto, concepto, duracion, dispositivo
 
 
 def configurar_registros() -> None:
@@ -324,19 +338,24 @@ def crear_app(
         """Crea un cobro y su QR en pey (spec 001, RF-001, RF-003, RF-006, RF-009, RF-010).
 
         La duración sale de la solicitud o del defecto de 10 minutos (spec 004, RF-001, RF-003).
+        Si viene un dispositivo válido, se guarda solo su hash (spec 005, RF-018, RF-052).
         """
-        monto, concepto, duracion = await leer_solicitud(
+        monto, concepto, duracion, dispositivo = await leer_solicitud(
             request, config.monto_maximo, config.expiracion_segundos
         )
         ip = request.client.host if request.client else "desconocida"
         if not limite.permitir(ip):
             raise HTTPException(429, "Demasiados cobros seguidos. Espera un minuto.")
 
+        dispositivo_hash = (
+            None if dispositivo is None else hashlib.sha256(dispositivo.encode()).hexdigest()
+        )
         cobro = cobros.nuevo(
             monto,
             concepto,
             duracion,
             ahora=app.state.reloj.ahora(),
+            dispositivo_hash=dispositivo_hash,
         )
         try:
             await cobros.guardar_nuevo(cobro)
