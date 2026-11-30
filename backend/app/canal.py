@@ -19,7 +19,7 @@ def _espera(cobro: Cobro, reloj: Reloj) -> float:
     ahora = reloj.ahora()
     falta_fin = cobro.fin_ventana - ahora
     espera = min(5.0, falta_fin)
-    if ahora < cobro.expira_en:
+    if cobro.expira_en is not None and ahora < cobro.expira_en:
         espera = min(espera, cobro.expira_en - ahora)
     return espera
 

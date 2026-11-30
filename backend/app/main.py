@@ -1,35 +1,56 @@
 """API de PAGO FÁCIL: crea cobros CoDi con pey y avisa a la web cuando se pagan."""
 
+import asyncio
+import hashlib
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from app.almacen import Almacen, AlmacenEnMemoria, ErrorDeAlmacen, ErrorDeDatos, registrar_falla
+from app.almacen_postgres import AlmacenPostgres
+from app.avisos import TopeDeCuerpo, incluir_avisos
 from app.canal import flujo_de_avisos
 from app.cobros import Cobro, NoSePuedeCancelar, RepositorioCobros
-from app.config import Configuracion, obtener_configuracion
+from app.config import RAIZ_BACKEND, Configuracion, obtener_configuracion
 from app.eventos import Difusor, LimiteDeCanales, LimitePorIp
+from app.notificaciones import Mensajero, Notificador
+from app.origen import OrigenEnPosts
 from app.pey import ClientePey, ErrorPey
 from app.reloj import Reloj
 from app.respaldo import ConsultaDeRespaldo
+from app.tareas import EVENTO_QR_PAGADO, LatidoDeConciliacion, ReintentosDeAvisos, correr_tareas
 
 registro = logging.getLogger("pago_facil")
 _registro_listo = False
 
-EVENTO_QR_PAGADO = "codi.qr.payment_received"
-
-
 MENSAJE_MONTO = "Escribe un monto mayor a $0 con máximo 2 decimales"
 MENSAJE_CONCEPTO_LARGO = "El concepto puede tener máximo 40 letras"
 MENSAJE_CONCEPTO_RARO = "El concepto tiene caracteres no válidos"
+MENSAJE_GUARDAR = "No se pudo guardar el cobro. Intenta de nuevo en un momento."
+MENSAJE_CONSULTAR = "No se pudo consultar el cobro. Intenta de nuevo."
+MENSAJE_CANCELAR = "No se pudo cancelar el cobro. Intenta de nuevo."
+MENSAJE_AVISO_PENDIENTE = "No se pudo registrar el aviso. Se reintentará."
+MENSAJE_AVISO_INVALIDO = "Aviso con datos no válidos"
+MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"
+MENSAJE_DISPOSITIVO = "No se pudo identificar este dispositivo. Recarga la página."
+_DISPOSITIVO = re.compile(r"^[A-Za-z0-9_-]{43}$")
+AVISO_SIN_BASE = "Sin DATABASE_URL: los cobros se guardan en memoria"
+DURACION_MINIMA_SEGUNDOS = 360
+DURACION_MAXIMA_SEGUNDOS = 86_400
+CACHE_SALUD_SEGUNDOS = 10
 
 
 def validar_monto(valor: object, maximo: Decimal) -> Decimal | None:
@@ -81,8 +102,45 @@ def validar_concepto(valor: object) -> str:
     return limpio
 
 
-async def leer_solicitud(request: Request, monto_maximo: Decimal) -> tuple[Decimal | None, str]:
-    """Lee el JSON y valida monto y concepto antes del límite por IP (spec 001, RF-004, RF-034)."""
+def validar_duracion(
+    valor: object,
+    *,
+    permitir_sin_vencimiento: bool = False,
+    por_defecto: int,
+) -> int:
+    """Duración del QR en segundos, o ``por_defecto`` si falta (spec 004, RF-001, RF-006, RF-008).
+
+    ``por_defecto`` es ``config.expiracion_segundos``. Con
+    ``permitir_sin_vencimiento`` el 0 es un cobro que no vence. Lo demás
+    fuera de 360..86400, y lo que no es entero, se rechaza.
+    """
+    if valor is None:
+        return por_defecto
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        raise HTTPException(422, MENSAJE_DURACION)
+    if valor == 0 and permitir_sin_vencimiento:
+        return 0
+    if valor < DURACION_MINIMA_SEGUNDOS or valor > DURACION_MAXIMA_SEGUNDOS:
+        raise HTTPException(422, MENSAJE_DURACION)
+    return valor
+
+
+def validar_dispositivo(valor: object) -> str | None:
+    """El identificador, o None si no vino. Si vino mal, 422 (spec 005, RF-051)."""
+    if valor is None:
+        return None
+    if not isinstance(valor, str) or _DISPOSITIVO.fullmatch(valor) is None:
+        raise HTTPException(422, MENSAJE_DISPOSITIVO)
+    return valor
+
+
+async def leer_solicitud(
+    request: Request, monto_maximo: Decimal, expiracion_por_defecto: int
+) -> tuple[Decimal | None, str, int, str | None]:
+    """Lee el JSON y valida monto, concepto, duración y dispositivo antes del límite por IP.
+
+    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006, RF-008; spec 005, RF-051).
+    """
     try:
         bruto = await request.body()
         cuerpo = json.loads(bruto or b"{}", parse_float=Decimal)
@@ -91,7 +149,14 @@ async def leer_solicitud(request: Request, monto_maximo: Decimal) -> tuple[Decim
     if not isinstance(cuerpo, dict):
         raise HTTPException(422, MENSAJE_MONTO)
     monto = validar_monto(cuerpo.get("monto"), monto_maximo)
-    return monto, validar_concepto(cuerpo.get("concepto"))
+    concepto = validar_concepto(cuerpo.get("concepto"))
+    duracion = validar_duracion(
+        cuerpo.get("duracion_segundos"),
+        permitir_sin_vencimiento=True,
+        por_defecto=expiracion_por_defecto,
+    )
+    dispositivo = validar_dispositivo(cuerpo.get("dispositivo"))
+    return monto, concepto, duracion, dispositivo
 
 
 def configurar_registros() -> None:
@@ -108,12 +173,64 @@ def configurar_registros() -> None:
     registro.info("Registros de pago_facil activos")
 
 
+def _monto_del_aviso(datos: dict) -> Decimal | None:
+    """Amount finito, o None si falta o no se puede leer (spec 003, DP-34)."""
+    if "amount" not in datos:
+        return None
+    valor = datos["amount"]
+    if isinstance(valor, bool) or valor is None:
+        return None
+    try:
+        monto = Decimal(str(valor))
+    except (InvalidOperation, ValueError):
+        return None
+    if not monto.is_finite():
+        return None
+    return monto
+
+
+def _pago_para_reintento(
+    datos: dict, monto: Decimal | None
+) -> tuple[str, str, Decimal, int | None] | None:
+    """Datos del pago válido para reintentar, sin metadata (spec 003, RF-014, RF-009)."""
+    if datos.get("type") != EVENTO_QR_PAGADO or monto is None or monto <= 0:
+        return None
+    codi_qr_id = datos.get("codiQrId")
+    transaccion_id = datos.get("transactionId")
+    if not codi_qr_id or not transaccion_id:
+        return None
+    pagado = datos.get("datePaid")
+    pagado_en = pagado if isinstance(pagado, int) and not isinstance(pagado, bool) else None
+    return str(codi_qr_id), str(transaccion_id), monto, pagado_en
+
+
+def _elegir_almacen(config: Configuracion, reloj: Reloj, almacen: Almacen | None) -> Almacen:
+    """El que se inyecta, PostgreSQL si hay URL, o la memoria con aviso (spec 003, DP-16).
+
+    Elegir no abre el pool: eso queda en el ciclo de vida (QT-8, CE-011).
+    """
+    if almacen is not None:
+        return almacen
+    if config.database_url.get_secret_value():
+        return AlmacenPostgres(config.database_url, reloj)
+    registro.warning(AVISO_SIN_BASE)
+    return AlmacenEnMemoria(reloj=reloj)
+
+
 def crear_app(
     config: Configuracion | None = None,
     cliente_pey: ClientePey | None = None,
     reloj: Reloj | None = None,
+    almacen: Almacen | None = None,
+    tareas_en_segundo_plano: bool = True,
+    cliente_push: httpx.AsyncClient | None = None,
 ) -> FastAPI:
-    """Crea la API con reloj, registros y el modelo de cobros (spec 001, RF-008, RF-039)."""
+    """Crea la API con reloj, almacén y la lista de reintentos (spec 003, RF-020, RF-048).
+
+    Si `carpeta_web` tiene valor, entrega esa carpeta en `/` después de las rutas
+    del API (spec 003, RF-024, RF-029). El pool solo se abre al arrancar.
+    `cliente_push` permite inyectar el transporte de avisos (spec 005, RF-023, TK-7).
+    """
     config = config or obtener_configuracion()
     configurar_registros()
     reloj_de_la_app = reloj or Reloj()
@@ -121,15 +238,70 @@ def crear_app(
     cliente_final = cliente_pey or ClientePey(
         config.pey_api_base_url, config.pey_api_key.get_secret_value()
     )
+    almacen_de_la_app = _elegir_almacen(config, reloj_de_la_app, almacen)
+    cobros = RepositorioCobros(almacen_de_la_app, reloj_de_la_app, config.gracia_segundos)
+    difusor = Difusor()
+    consulta = ConsultaDeRespaldo(cliente_final, cobros, difusor, reloj_de_la_app)
+    reintentos = ReintentosDeAvisos(cobros, consulta)
+    latido = LatidoDeConciliacion(cobros, cliente_final, reloj_de_la_app, almacen_de_la_app)
+    mensajero = None
+    notificador = None
+    if config.avisos_activos:
+        mensajero = Mensajero(
+            config.vapid_llave_privada.get_secret_value(),
+            config.vapid_contacto,
+            cliente_push,
+        )
+        notificador = Notificador(almacen_de_la_app, mensajero, reloj_de_la_app)
+        cobros.agregar_oyente(notificador.al_pagar)
+    cache_salud: list[tuple[float, str] | None] = [None]
 
     @asynccontextmanager
-    async def ciclo_de_vida(app: FastAPI):
-        app.state.pey = cliente_final
-        yield
-        await cliente_final.cerrar()
+    async def ciclo_de_vida(_app: FastAPI) -> AsyncIterator[None]:
+        """Abre el almacén, corre reintentos y latido, y al apagar cancela (spec 003, RF-061)."""
+        _app.state.pey = cliente_final
+        tarea: asyncio.Task[None] | None = None
+        try:
+            await almacen_de_la_app.abrir()
+            if notificador is not None:
+                await notificador.arrancar()
+            if tareas_en_segundo_plano:
+                tarea = asyncio.create_task(correr_tareas(reintentos, reloj_de_la_app, latido))
+            yield
+        finally:
+            try:
+                if tarea is not None:
+                    tarea.cancel()
+                    try:
+                        await tarea
+                    except asyncio.CancelledError:
+                        pass
+            finally:
+                try:
+                    if notificador is not None:
+                        await notificador.apagar()
+                finally:
+                    try:
+                        await almacen_de_la_app.cerrar()
+                    finally:
+                        try:
+                            await cliente_final.cerrar()
+                        finally:
+                            if mensajero is not None:
+                                await mensajero.cerrar()
 
     app = FastAPI(title="PAGO FÁCIL", version="0.1.0", lifespan=ciclo_de_vida)
     app.state.reloj = reloj_de_la_app
+    app.state.almacen = almacen_de_la_app
+    app.state.cobros = cobros
+    app.state.reintentos = reintentos
+    app.state.latido = latido
+    app.state.mensajero = mensajero
+    app.state.notificador = notificador
+    # Por dentro de los dos: ProxyHeaders ajusta la petición y CORS responde el
+    # preflight antes de este rechazo, que no llega a las rutas (spec 001, C-11).
+    app.add_middleware(TopeDeCuerpo)
+    app.add_middleware(OrigenEnPosts, origenes=config.origenes_web)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.origenes_web,
@@ -139,62 +311,110 @@ def crear_app(
     # La IP del límite es la del cliente, no la del proxy del hosting (RF-034, R-5).
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=config.proxies_confiables)
 
-    cobros = RepositorioCobros(reloj_de_la_app, config.gracia_segundos)
-    difusor = Difusor()
-    consulta = ConsultaDeRespaldo(cliente_final, cobros, difusor, reloj_de_la_app)
     limite = LimitePorIp(config.limite_cobros_por_minuto, reloj_de_la_app)
     limite_canales = LimiteDeCanales(config.canales_por_ip)
     app.state.limite_canales = limite_canales
 
-    def buscar(cobro_id: str) -> Cobro:
-        cobro = cobros.obtener(cobro_id)
+    async def buscar(cobro_id: str, mensaje_falla: str) -> Cobro:
+        try:
+            cobro = await cobros.obtener(cobro_id)
+        except (ErrorDeAlmacen, ErrorDeDatos) as error:
+            registrar_falla(error, cobro_id)
+            raise HTTPException(503, mensaje_falla) from None
         if cobro is None:
             raise HTTPException(404, "Ese cobro no existe")
         return cobro
 
+    async def base_de_datos() -> str:
+        """«sin configurar», o si responde, guardado 10 s (spec 003, RF-023, DP-31)."""
+        if not almacen_de_la_app.configurado:
+            return "sin configurar"
+        ahora = reloj_de_la_app.ahora()
+        guardado = cache_salud[0]
+        if guardado is not None and ahora - guardado[0] < CACHE_SALUD_SEGUNDOS:
+            return guardado[1]
+        try:
+            viva = await almacen_de_la_app.responde(espera=2)
+        except (ErrorDeAlmacen, ErrorDeDatos):
+            viva = False
+        valor = "responde" if viva else "no responde"
+        cache_salud[0] = (ahora, valor)
+        return valor
+
     @app.get("/salud")
     async def salud() -> dict:
+        """Credenciales y si la base responde, sin valores (spec 001, RF-038; spec 003, RF-023)."""
         return {
             "estado": "ok",
             "llave_pey": bool(config.pey_api_key.get_secret_value()),
             "secreto_aviso_pey": bool(config.pey_webhook_secret.get_secret_value()),
+            "base_de_datos": await base_de_datos(),
         }
 
     @app.exception_handler(RequestValidationError)
     async def errores_de_validacion(
-        _solicitud: Request, _error: RequestValidationError
+        solicitud: Request, error: RequestValidationError
     ) -> JSONResponse:
-        """Un texto en español en lugar de la lista de pydantic (spec 001, RF-004)."""
-        return JSONResponse(
-            status_code=422,
-            content={"detail": "Los datos del cobro no son válidos."},
-        )
+        """Texto en español. En avisos el mensaje depende de la ruta (spec 001, RF-004; DP-17)."""
+        path = solicitud.url.path
+        if path == "/api/avisos/suscripcion":
+            detalle = "La suscripción no es válida"
+            campo = "cuerpo"
+            errores = error.errors()
+            if errores:
+                loc = errores[0].get("loc") or ()
+                if loc:
+                    campo = str(loc[-1])
+            registro.info("Suscripción rechazada motivo=%s", campo)
+        elif path == "/api/avisos/prueba":
+            detalle = "La solicitud no es válida"
+        else:
+            detalle = "Los datos del cobro no son válidos."
+        return JSONResponse(status_code=422, content={"detail": detalle})
 
     @app.post("/api/cobros", status_code=201)
     async def crear_cobro(request: Request) -> dict:
-        """Crea un cobro y su QR en pey (spec 001, RF-001, RF-003, RF-006, RF-009, RF-010)."""
-        monto, concepto = await leer_solicitud(request, config.monto_maximo)
+        """Crea un cobro y su QR en pey (spec 001, RF-001, RF-003, RF-006, RF-009, RF-010).
+
+        La duración sale de la solicitud o del defecto de 10 minutos (spec 004, RF-001, RF-003).
+        Si viene un dispositivo válido, se guarda solo su hash (spec 005, RF-018, RF-052).
+        """
+        monto, concepto, duracion, dispositivo = await leer_solicitud(
+            request, config.monto_maximo, config.expiracion_segundos
+        )
         ip = request.client.host if request.client else "desconocida"
         if not limite.permitir(ip):
             raise HTTPException(429, "Demasiados cobros seguidos. Espera un minuto.")
 
+        dispositivo_hash = (
+            None if dispositivo is None else hashlib.sha256(dispositivo.encode()).hexdigest()
+        )
         cobro = cobros.nuevo(
             monto,
             concepto,
-            config.expiracion_segundos,
+            duracion,
             ahora=app.state.reloj.ahora(),
+            dispositivo_hash=dispositivo_hash,
         )
+        try:
+            await cobros.guardar_nuevo(cobro)
+        except (ErrorDeAlmacen, ErrorDeDatos) as error:
+            registrar_falla(error, cobro.id)
+            raise HTTPException(503, MENSAJE_GUARDAR) from None
         try:
             # pey usa amount 0 cuando el cliente escribe la cantidad (RF-003).
             qr = await app.state.pey.crear_qr(
                 monto=cobro.monto if cobro.monto is not None else Decimal(0),
                 concepto=cobro.concepto,
-                expiracion=config.expiracion_segundos,
+                expiracion=duracion,
                 num_ref=cobro.num_ref,
                 metadata={"cobroId": cobro.id},
             )
         except ErrorPey as error:
-            cobros.descartar(cobro)
+            try:
+                await cobros.descartar(cobro)
+            except (ErrorDeAlmacen, ErrorDeDatos) as falla:
+                registrar_falla(falla, cobro.id)
             registro.error(
                 "pey no creó el cobro %s (requestId=%s)",
                 cobro.id,
@@ -210,34 +430,49 @@ def crear_app(
                 )
             raise HTTPException(502, "No se pudo crear el cobro con pey. Intenta de nuevo.")
 
-        cobros.vincular_qr(cobro, qr.id, qr.qr_string, qr.qr_image)
+        try:
+            await cobros.vincular_qr(cobro, qr.id, qr.qr_string, qr.qr_image)
+        except (ErrorDeAlmacen, ErrorDeDatos) as error:
+            # El cobro queda en la base sin QR: se suelta de la memoria (RF-013, TK-16).
+            cobros.olvidar(cobro)
+            registrar_falla(error, cobro.id)
+            raise HTTPException(503, MENSAJE_GUARDAR) from None
         if qr.request_id:
             registro.info(
-                "QR creado cobro=%s codi_qr_id=%s requestId=%s",
+                "QR creado cobro=%s codi_qr_id=%s requestId=%s duracion_segundos=%s",
                 cobro.id,
                 qr.id,
                 qr.request_id,
+                cobro.duracion_segundos,
             )
         else:
-            registro.info("QR creado cobro=%s codi_qr_id=%s", cobro.id, qr.id)
+            registro.info(
+                "QR creado cobro=%s codi_qr_id=%s duracion_segundos=%s",
+                cobro.id,
+                qr.id,
+                cobro.duracion_segundos,
+            )
         return cobro.publico()
 
     @app.get("/api/cobros/{cobro_id}")
     async def ver_cobro(cobro_id: str) -> dict:
-        cobro = buscar(cobro_id)
+        cobro = await buscar(cobro_id, MENSAJE_CONSULTAR)
         await consulta.consultar(cobro, intervalo_minimo=3)
         return cobro.publico()
 
     @app.post("/api/cobros/{cobro_id}/cancelar")
     async def cancelar_cobro(cobro_id: str) -> dict:
-        """Cancela un cobro pendiente y avisa por el canal (spec 001, RF-023, RF-024, RF-030)."""
-        cobro = buscar(cobro_id)
+        """Cancela un cobro pendiente y avisa por el canal (spec 001, RF-023; spec 003, RF-004)."""
+        cobro = await buscar(cobro_id, MENSAJE_CANCELAR)
         try:
-            cobros.cancelar(cobro, app.state.reloj.ahora())
+            await cobros.cancelar(cobro, app.state.reloj.ahora())
         except NoSePuedeCancelar:
             raise HTTPException(
                 409, "Solo se puede cancelar un cobro que todavía no se paga ni vence"
-            )
+            ) from None
+        except (ErrorDeAlmacen, ErrorDeDatos) as error:
+            registrar_falla(error, cobro_id)
+            raise HTTPException(503, MENSAJE_CANCELAR) from None
         registro.info("Cobro cancelado cobro=%s", cobro.id)
         difusor.publicar(cobro.id, "cancelado", cobro.publico())
         return cobro.publico()
@@ -245,7 +480,7 @@ def crear_app(
     @app.get("/api/cobros/{cobro_id}/eventos")
     async def eventos_cobro(cobro_id: str, request: Request) -> StreamingResponse:
         """Sirve el canal si la IP todavía tiene lugar (spec 001, RF-028, RF-041)."""
-        cobro = buscar(cobro_id)
+        cobro = await buscar(cobro_id, MENSAJE_CONSULTAR)
         ip = request.client.host if request.client else "desconocida"
         if not limite_canales.ocupar(ip):
             raise HTTPException(
@@ -267,7 +502,10 @@ def crear_app(
 
     @app.post("/webhooks/pey")
     async def webhook_pey(request: Request) -> dict:
-        """Recibe un aviso firmado y registra el pago sin llamar a pey (RF-011)."""
+        """Recibe un aviso firmado. Si la base falla, el pago válido queda para reintentar.
+
+        (spec 001, RF-011; spec 003, RF-014, RF-048, DP-34).
+        """
         secreto = config.pey_webhook_secret.get_secret_value()
         if not secreto:
             registro.warning("Aviso rechazado")
@@ -277,52 +515,79 @@ def crear_app(
             Webhook(secreto).verify(cuerpo, dict(request.headers))
         except WebhookVerificationError:
             registro.warning("Aviso rechazado")
-            raise HTTPException(401, "Firma no válida")
+            raise HTTPException(401, "Firma no válida") from None
         except json.JSONDecodeError:
             registro.warning("Aviso rechazado")
-            raise HTTPException(400, "Aviso con datos no válidos")
+            raise HTTPException(400, MENSAJE_AVISO_INVALIDO) from None
 
-        webhook_id = request.headers.get("webhook-id", "")
-        if cobros.aviso_ya_visto(webhook_id):
-            return {"recibido": True, "procesado": False}
+        # Antes del webhook-id: si esa revisión falla, un pago válido igual se reintenta (TK-18).
         try:
             datos = json.loads(cuerpo)
         except ValueError:
             registro.warning("Aviso rechazado")
-            raise HTTPException(400, "Aviso con datos no válidos")
+            raise HTTPException(400, MENSAJE_AVISO_INVALIDO) from None
         if not isinstance(datos, dict):
             registro.warning("Aviso rechazado")
-            raise HTTPException(400, "Aviso con datos no válidos")
-        if datos.get("type") != EVENTO_QR_PAGADO:
-            registro.info("Aviso ignorado")
-            cobros.marcar_aviso(webhook_id)
-            return {"recibido": True, "procesado": False}
-        try:
-            monto = Decimal(str(datos["amount"]))
-        except (KeyError, InvalidOperation):
-            monto = None
-        # NaN e Infinity se leen como Decimal, pero no son un monto (contrato aviso-pey).
-        if monto is None or not monto.is_finite():
+            raise HTTPException(400, MENSAJE_AVISO_INVALIDO)
+        tipo = str(datos.get("type") or "")
+        monto = _monto_del_aviso(datos)
+        # Solo el evento de pago exige un amount válido; los demás se ignoran como en la 001.
+        if tipo == EVENTO_QR_PAGADO and (monto is None or monto <= 0):
             registro.warning("Aviso rechazado")
-            raise HTTPException(400, "Aviso con datos no válidos")
+            raise HTTPException(400, MENSAJE_AVISO_INVALIDO)
 
-        codi_qr_id = str(datos.get("codiQrId", ""))
-        transaccion_id = datos.get("transactionId")
-        cobro = cobros.por_codi_qr(codi_qr_id)
-        if cobro is None or not transaccion_id:
-            registro.warning("Aviso ignorado codi_qr_id=%s", codi_qr_id)
-            cobros.marcar_aviso(webhook_id)
-            return {"recibido": True, "procesado": False}
-        pago = consulta.registrar_y_avisar(
-            cobro,
-            str(transaccion_id),
-            monto,
-            None,
-            datos.get("datePaid"),
-            "aviso",
-        )
-        cobros.marcar_aviso(webhook_id)
-        return {"recibido": True, "procesado": pago is not None}
+        webhook_id = request.headers.get("webhook-id", "")
+        para_reintento = _pago_para_reintento(datos, monto)
+        cobro: Cobro | None = None
+        try:
+            if await cobros.aviso_ya_visto(webhook_id):
+                return {"recibido": True, "procesado": False}
+            if tipo != EVENTO_QR_PAGADO:
+                registro.info("Aviso ignorado")
+                await cobros.marcar_aviso(webhook_id, tipo)
+                return {"recibido": True, "procesado": False}
+            codi_qr_id = str(datos.get("codiQrId", ""))
+            transaccion_id = datos.get("transactionId")
+            cobro = await cobros.por_codi_qr(codi_qr_id)
+            if cobro is None or not transaccion_id:
+                registro.warning("Aviso ignorado codi_qr_id=%s", codi_qr_id)
+                await cobros.marcar_aviso(webhook_id, tipo)
+                return {"recibido": True, "procesado": False}
+            pago = await consulta.registrar_y_avisar(
+                cobro,
+                str(transaccion_id),
+                monto,
+                None,
+                datos.get("datePaid"),
+                "aviso",
+                webhook_id=webhook_id,
+                tipo_aviso=tipo,
+            )
+            return {"recibido": True, "procesado": pago is not None}
+        except ErrorDeAlmacen as error:
+            registrar_falla(error, None if cobro is None else cobro.id)
+            if para_reintento is not None:
+                codi_qr_id, transaccion_id, monto_recibido, pagado_en = para_reintento
+                reintentos.agregar(
+                    webhook_id,
+                    codi_qr_id=codi_qr_id,
+                    transaccion_id=transaccion_id,
+                    monto_recibido=monto_recibido,
+                    pagado_en=pagado_en,
+                )
+            raise HTTPException(503, MENSAJE_AVISO_PENDIENTE) from None
+        except ErrorDeDatos as error:
+            registrar_falla(error, None if cobro is None else cobro.id)
+            raise HTTPException(400, MENSAJE_AVISO_INVALIDO) from None
+
+    incluir_avisos(app, config, almacen_de_la_app, notificador, reloj_de_la_app)
+
+    if config.carpeta_web:
+        # Relativa a backend/, no a la carpeta desde la que arrancó uvicorn (DP-21).
+        ruta_web = Path(config.carpeta_web)
+        if not ruta_web.is_absolute():
+            ruta_web = RAIZ_BACKEND / ruta_web
+        app.mount("/", StaticFiles(directory=ruta_web, html=True), name="web")
 
     return app
 

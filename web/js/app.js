@@ -1,0 +1,645 @@
+import {
+  desfase,
+  es_sin_vencimiento,
+  formato,
+  puede_reabrir_qr,
+  restante,
+  restante_ventana,
+} from "./cuenta.js";
+import { descargar_qr } from "./descarga.js";
+import { Escuchas } from "./escucha.js";
+import { desbloquear, sonar } from "./sonido.js";
+import { leer } from "./memoria.js";
+import { cancelar_cobro, crear_cobro } from "./servidor.js";
+import { aplicar_tecla, cobrar_activo, evaluar_expresion } from "./teclado.js";
+import {
+  fijar_mensaje_descarga,
+  fijar_mostrar_qr,
+  mostrar_activar_sonido,
+  mostrar_aviso_anterior,
+  mostrar_error,
+  mostrar_generando,
+  mostrar_pagado,
+  mostrar_qr,
+  mostrar_reconectando,
+  mostrar_recuperando,
+  mostrar_teclado,
+  mostrar_vencido,
+  ocultar_espera,
+} from "./vistas.js";
+
+const servidor = window.PAGO_FACIL.servidor;
+const AVISO_FIN_ESCUCHA =
+  "Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla.";
+
+const estado = {
+  vista: "teclado",
+  monto: "",
+  expresion: "",
+  concepto: "",
+  mensaje: "",
+  en_pantalla: null,
+  accion_en_curso: null,
+  sonido_desbloqueado: false,
+  qr_reabierto: false,
+  duracion_segundos: 600,
+};
+
+/** @type {number} */
+let cuenta_id = 0;
+
+/** La escucha de 24 h de un QR sin vencimiento ya se cerró en esta pantalla. */
+let escucha_sin_vencimiento_terminada = false;
+
+/** @type {object | null} */
+let cobro_actual = null;
+
+/** @type {object | null} */
+let ultimo_pago = null;
+
+/** @type {number} */
+let diferencia_cuenta = 0;
+
+/** @type {string} */
+let mensaje_cancelar = "";
+
+let desbloqueo_pendiente = false;
+let sonido_pendiente = false;
+/** @type {Promise<boolean> | undefined} */
+let ultimo_intento_sonoro;
+
+/**
+ * @param {object} cobro
+ * @param {object} pago
+ * @param {boolean} vigente
+ * @returns {void}
+ */
+function pintar_pagado(cobro, pago, vigente) {
+  mostrar_pagado({
+    monto_recibido: pago.monto_recibido,
+    concepto: typeof cobro.concepto === "string" ? cobro.concepto : "",
+    monto_pedido: cobro.monto,
+    monto_distinto: Boolean(pago.monto_distinto),
+    numero: pago.numero,
+    total: cobro.total_recibido,
+    vigente,
+  });
+}
+
+const escuchas = new Escuchas({
+  sonido: avisar_con_sonido,
+  recuperado(cobro, en_pantalla) {
+    if (!estado.sonido_desbloqueado) {
+      mostrar_activar_sonido(true);
+    }
+    if (en_pantalla) {
+      mostrar_cobro_recuperado(cobro);
+    }
+  },
+  pagado(pago, cobro) {
+    cobro_actual = cobro;
+    ultimo_pago = pago;
+    estado.vista = "pago_recibido";
+    estado.qr_reabierto = false;
+    const ahora = Date.now() / 1000;
+    pintar_pagado(cobro, pago, puede_reabrir_qr(cobro, diferencia_cuenta, ahora));
+  },
+  anterior(pago, cobro) {
+    mostrar_aviso_anterior(
+      pago.monto_recibido,
+      typeof cobro.concepto === "string" ? cobro.concepto : "",
+    );
+  },
+  cancelado() {
+    if (estado.accion_en_curso === "cancelando") {
+      return;
+    }
+    volver_al_teclado();
+  },
+  reconectando(visible) {
+    mostrar_reconectando(visible);
+  },
+  vencido(cobro) {
+    cobro_actual = cobro;
+    estado.vista = "qr_vencido";
+    mostrar_vencido(cobro, true);
+  },
+  error() {
+    parar_cuenta();
+    cobro_actual = null;
+    estado.vista = "error";
+    estado.en_pantalla = null;
+    mostrar_error();
+  },
+  fin() {
+    if (estado.vista === "recuperando") {
+      volver_al_teclado();
+    } else if (cobro_actual && es_sin_vencimiento(cobro_actual)) {
+      terminar_escucha_sin_vencimiento();
+    } else {
+      ocultar_espera();
+    }
+  },
+});
+
+mostrar_teclado(estado);
+conectar();
+recuperar();
+document.addEventListener("click", activar_sonido_al_tocar, { capture: true });
+window.addEventListener("pageshow", preparar_desbloqueo);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    preparar_desbloqueo();
+  }
+});
+registrar_trabajador();
+
+/**
+ * @returns {void}
+ */
+function conectar() {
+  const raiz = document.getElementById("vistas");
+  if (!raiz) {
+    return;
+  }
+  for (const boton of raiz.querySelectorAll('[data-prueba^="tecla-"]')) {
+    boton.addEventListener("click", al_tecla);
+  }
+  for (const chip of raiz.querySelectorAll('[data-prueba^="duracion-"]')) {
+    chip.addEventListener("click", () => {
+      const nombre = chip.getAttribute("data-prueba") ?? "";
+      const valor = Number(nombre.slice("duracion-".length));
+      if (!Number.isInteger(valor)) {
+        return;
+      }
+      estado.duracion_segundos = valor;
+      mostrar_teclado(estado);
+    });
+  }
+  const concepto = raiz.querySelector('[data-prueba="concepto"]');
+  if (concepto instanceof HTMLInputElement) {
+    concepto.addEventListener("input", () => {
+      estado.concepto = concepto.value;
+    });
+  }
+  const cobrar = raiz.querySelector('[data-prueba="cobrar"]');
+  if (cobrar) {
+    cobrar.addEventListener("click", () => {
+      void al_cobrar();
+    });
+  }
+  for (const boton of raiz.querySelectorAll('[data-prueba="nuevo-cobro"]')) {
+    boton.addEventListener("click", al_nuevo);
+  }
+  const libre = raiz.querySelector('[data-prueba="monto-libre"]');
+  if (libre) {
+    libre.addEventListener("click", () => {
+      void pedir_cobro(null);
+    });
+  }
+  const otra_vez = raiz.querySelector('[data-prueba="mostrar-qr"]');
+  if (otra_vez) {
+    otra_vez.addEventListener("click", al_mostrar_qr);
+  }
+  const descargar = raiz.querySelector('[data-prueba="descargar-qr"]');
+  if (descargar) {
+    descargar.addEventListener("click", al_descargar_qr);
+  }
+  const cancelar = raiz.querySelector('[data-prueba="cancelar"]');
+  if (cancelar) {
+    cancelar.addEventListener("click", () => {
+      void al_cancelar();
+    });
+  }
+}
+
+/**
+ * Nuevo cobro vacía el teclado y sigue escuchando el cobro como anterior
+ * (spec 002, RF-041, RF-042, RF-043).
+ *
+ * @returns {void}
+ */
+function al_nuevo() {
+  volver_al_teclado();
+}
+
+/**
+ * Deja el cobro en pantalla como anterior y vuelve al teclado vacío
+ * (spec 002, RF-042, RF-043, RF-048, RF-049, RF-074).
+ *
+ * @returns {void}
+ */
+function volver_al_teclado() {
+  escuchas.pasar_a_anterior();
+  parar_cuenta();
+  cobro_actual = null;
+  estado.vista = "teclado";
+  estado.monto = "";
+  estado.expresion = "";
+  estado.concepto = "";
+  estado.duracion_segundos = 600;
+  estado.mensaje = "";
+  estado.en_pantalla = null;
+  estado.qr_reabierto = false;
+  ultimo_pago = null;
+  mensaje_cancelar = "";
+  escucha_sin_vencimiento_terminada = false;
+  mostrar_reconectando(false);
+  fijar_mensaje_descarga("");
+  mostrar_teclado(estado);
+}
+
+/**
+ * Pide cancelar el cobro pendiente. Mientras responde, el botón no se repite
+ * (spec 002, RF-047, RF-050, RF-072, RF-073).
+ *
+ * @returns {Promise<void>}
+ */
+async function al_cancelar() {
+  if (escucha_sin_vencimiento_terminada) {
+    return;
+  }
+  if (estado.accion_en_curso || estado.vista !== "qr" || !cobro_actual) {
+    return;
+  }
+  if (cobro_actual.estado !== "pendiente") {
+    return;
+  }
+  const id = cobro_actual.id;
+  estado.accion_en_curso = "cancelando";
+  mensaje_cancelar = "";
+  pintar_qr_actual();
+  const resultado = await cancelar_cobro(id);
+  if (estado.accion_en_curso !== "cancelando") {
+    return;
+  }
+  estado.accion_en_curso = null;
+  if (resultado.cobro) {
+    volver_al_teclado();
+    return;
+  }
+  mensaje_cancelar = resultado.mensaje ?? "";
+  if (estado.vista === "qr" && cobro_actual) {
+    pintar_qr_actual();
+  }
+}
+
+/**
+ * @param {Event} evento
+ * @returns {void}
+ */
+function al_tecla(evento) {
+  const boton = evento.currentTarget;
+  if (!(boton instanceof HTMLElement)) {
+    return;
+  }
+  const nombre = boton.getAttribute("data-prueba") ?? "";
+  const actual = estado.expresion ?? estado.monto ?? "";
+  const siguiente = aplicar_tecla(actual, nombre.slice("tecla-".length));
+  estado.expresion = siguiente;
+  estado.monto = siguiente;
+  estado.mensaje = "";
+  estado.vista = "teclado";
+  mostrar_teclado(estado);
+}
+
+/**
+ * Pide el cobro. El segundo toque se ignora mientras el primero no termina
+ * (spec 002, RF-009, RF-010, RF-011, RF-014, RF-025).
+ *
+ * @returns {void}
+ */
+function al_cobrar() {
+  const expresion = estado.expresion ?? estado.monto ?? "";
+  const { monto_envio } = evaluar_expresion(expresion);
+  // Cobrar no debe disparar Monto libre: pedir_cobro(null) es solo ese botón (QT-2).
+  if (!cobrar_activo(expresion) || monto_envio === null) {
+    return;
+  }
+  void pedir_cobro(monto_envio);
+}
+
+/**
+ * Cobrar y Monto libre comparten el bloqueo mientras el servidor crea (spec 002, RF-008, RF-011).
+ *
+ * @param {number | null} monto
+ * @returns {Promise<void>}
+ */
+async function pedir_cobro(monto) {
+  if (estado.accion_en_curso) {
+    return;
+  }
+  if (!estado.sonido_desbloqueado) {
+    estado.sonido_desbloqueado = true;
+    void desbloquear();
+  }
+  estado.accion_en_curso = "creando";
+  estado.vista = "generando";
+  mostrar_generando(estado);
+  const resultado = await crear_cobro(monto, estado.concepto, estado.duracion_segundos);
+  estado.accion_en_curso = null;
+  if (resultado.cobro) {
+    estado.en_pantalla = resultado.cobro.id;
+    estado.vista = "qr";
+    empezar_cuenta(resultado.cobro);
+    escuchas.poner_en_pantalla(resultado.cobro);
+    return;
+  }
+  estado.mensaje = resultado.mensaje ?? "";
+  estado.vista = "teclado";
+  parar_cuenta();
+  mostrar_teclado(estado);
+}
+
+/**
+ * Guarda el PNG sin cerrar el QR ni la escucha (spec 004, RF-026, RF-027).
+ *
+ * @returns {void}
+ */
+function al_descargar_qr() {
+  const actual = cobro_actual;
+  if (!actual || estado.vista !== "qr") {
+    return;
+  }
+  const imagen = typeof actual.qr_imagen === "string" ? actual.qr_imagen : "";
+  const resultado = descargar_qr(imagen, actual);
+  fijar_mensaje_descarga(resultado.ok ? "" : resultado.mensaje);
+}
+
+/**
+ * Vuelve a la vista QR del mismo cobro mientras siga vigente (spec 002, RF-069, RF-070).
+ *
+ * @returns {void}
+ */
+function al_mostrar_qr() {
+  const actual = cobro_actual;
+  if (!actual || !ultimo_pago || estado.vista !== "pago_recibido") {
+    return;
+  }
+  const ahora = Date.now() / 1000;
+  if (!puede_reabrir_qr(actual, diferencia_cuenta, ahora)) {
+    return;
+  }
+  estado.qr_reabierto = true;
+  estado.vista = "qr";
+  pintar_qr_actual();
+}
+
+/**
+ * @returns {void}
+ */
+function parar_cuenta() {
+  if (cuenta_id !== 0) {
+    window.clearInterval(cuenta_id);
+    cuenta_id = 0;
+  }
+}
+
+/**
+ * Pinta el QR del cobro en pantalla, con Cancelar cobro si sigue pendiente
+ * (spec 002, RF-046, RF-050, RF-072).
+ *
+ * @returns {void}
+ */
+function pintar_qr_actual() {
+  const actual = cobro_actual;
+  if (!actual) {
+    return;
+  }
+  const sin_vencimiento = es_sin_vencimiento(actual);
+  const terminada = sin_vencimiento && escucha_sin_vencimiento_terminada;
+  let cuenta = "";
+  if (sin_vencimiento) {
+    cuenta = "Sin vencimiento";
+  } else {
+    const segundos = restante(actual, diferencia_cuenta, Date.now() / 1000);
+    cuenta = segundos == null ? "" : formato(segundos);
+  }
+  mostrar_qr({
+    qr_imagen: typeof actual.qr_imagen === "string" ? actual.qr_imagen : "",
+    monto: actual.monto,
+    concepto: typeof actual.concepto === "string" ? actual.concepto : "",
+    cuenta,
+    pendiente: terminada ? false : actual.estado === "pendiente",
+    aviso_fin_escucha: terminada ? AVISO_FIN_ESCUCHA : "",
+    cancelando: estado.accion_en_curso === "cancelando",
+    mensaje_cancelar,
+  });
+}
+
+/**
+ * Cierra una sola vez la escucha de 24 h de un QR sin vencimiento
+ * (spec 004, RF-022, RF-023).
+ *
+ * La bandera se marca antes de cerrar el canal: ese cierre vuelve a llamar a fin.
+ *
+ * @returns {void}
+ */
+function terminar_escucha_sin_vencimiento() {
+  if (escucha_sin_vencimiento_terminada) {
+    return;
+  }
+  escucha_sin_vencimiento_terminada = true;
+  parar_cuenta();
+  escuchas.cerrar_en_pantalla();
+  if (estado.vista === "qr") {
+    pintar_qr_actual();
+    return;
+  }
+  if (estado.vista === "pago_recibido") {
+    fijar_mostrar_qr(false);
+  }
+}
+
+/**
+ * @param {object} cobro
+ * @returns {boolean}
+ */
+function tiene_pagos(cobro) {
+  return Array.isArray(cobro.pagos) && cobro.pagos.length > 0;
+}
+
+/**
+ * Fija el desfase al recibir el cobro. Recalcularlo en cada tick dejaría la cuenta quieta
+ * (spec 002, RF-018, RF-019, DP-8).
+ *
+ * @param {{ qr_imagen?: string, monto?: number | null, concepto?: string, expira_en: number, hora_servidor?: number | null }} cobro
+ * @returns {void}
+ */
+function empezar_cuenta(cobro) {
+  parar_cuenta();
+  escucha_sin_vencimiento_terminada = false;
+  cobro_actual = cobro;
+  diferencia_cuenta = desfase(cobro, Date.now() / 1000);
+  fijar_mensaje_descarga("");
+  const pintar = () => {
+    const actual = cobro_actual;
+    if (!actual) {
+      return;
+    }
+    const ahora = Date.now() / 1000;
+    if (es_sin_vencimiento(actual)) {
+      // null < 1 es true en JS: la ventana decide, no expira_en (spec 004, QT-2, QP-4).
+      if (restante_ventana(actual, diferencia_cuenta, ahora) < 1) {
+        terminar_escucha_sin_vencimiento();
+        return;
+      }
+      if (estado.vista === "qr") {
+        pintar_qr_actual();
+      }
+      if (estado.vista === "pago_recibido") {
+        fijar_mostrar_qr(puede_reabrir_qr(actual, diferencia_cuenta, ahora));
+      }
+      return;
+    }
+    const segundos = restante(actual, diferencia_cuenta, ahora);
+    // 0:00 es lo que se ve cuando queda menos de un segundo (RF-035, RF-071).
+    if (segundos < 1 && estado.qr_reabierto && ultimo_pago) {
+      estado.qr_reabierto = false;
+      estado.vista = "pago_recibido";
+      pintar_pagado(actual, ultimo_pago, false);
+      return;
+    }
+    if (segundos < 1 && !tiene_pagos(actual) && estado.vista === "qr") {
+      parar_cuenta();
+      estado.vista = "qr_vencido";
+      mostrar_vencido(actual, true);
+      return;
+    }
+    if (estado.vista === "qr") {
+      pintar_qr_actual();
+    }
+    if (estado.vista === "pago_recibido") {
+      fijar_mostrar_qr(puede_reabrir_qr(actual, diferencia_cuenta, ahora));
+    }
+  };
+  pintar();
+  cuenta_id = window.setInterval(pintar, 250);
+}
+
+/**
+ * Muestra un cobro recuperado sin sonar (spec 002, RF-052, RF-053).
+ *
+ * @param {object} cobro
+ * @returns {void}
+ */
+function mostrar_cobro_recuperado(cobro) {
+  mostrar_reconectando(false);
+  if (cobro.estado === "cancelado") {
+    volver_al_teclado();
+    return;
+  }
+  const pagos = Array.isArray(cobro.pagos) ? cobro.pagos : [];
+  estado.en_pantalla = cobro.id;
+  if (pagos.length > 0) {
+    const pago = pagos[pagos.length - 1];
+    ultimo_pago = pago;
+    estado.vista = "pago_recibido";
+    empezar_cuenta(cobro);
+    const ahora = Date.now() / 1000;
+    pintar_pagado(cobro, pago, puede_reabrir_qr(cobro, diferencia_cuenta, ahora));
+    return;
+  }
+  if (cobro.estado === "vencido") {
+    cobro_actual = cobro;
+    estado.vista = "qr_vencido";
+    mostrar_vencido(cobro, true);
+    return;
+  }
+  estado.vista = "qr";
+  empezar_cuenta(cobro);
+}
+
+/**
+ * Avisa el resultado del intento más reciente, aunque dos pagos lleguen juntos
+ * (spec 002, RF-054).
+ *
+ * @returns {void}
+ */
+function avisar_con_sonido() {
+  const intento = sonar();
+  ultimo_intento_sonoro = intento;
+  void intento.then((iniciado) => {
+    if (intento === ultimo_intento_sonoro) {
+      sonido_pendiente = !iniciado;
+      mostrar_activar_sonido(sonido_pendiente);
+    }
+  });
+}
+
+/** Prepara el desbloqueo para el siguiente toque (spec 002, RF-054). */
+function preparar_desbloqueo() {
+  desbloqueo_pendiente = true;
+}
+
+/**
+ * Inicia play desde el gesto para que el navegador lo permita (spec 002, RF-054, RF-055).
+ *
+ * @param {MouseEvent} evento
+ * @returns {void}
+ */
+function activar_sonido_al_tocar(evento) {
+  if (!evento.isTrusted || (!desbloqueo_pendiente && !sonido_pendiente)) {
+    return;
+  }
+  desbloqueo_pendiente = false;
+  estado.sonido_desbloqueado = true;
+  escuchas.fijar_sin_sonido(false);
+  if (sonido_pendiente) {
+    sonido_pendiente = false;
+    avisar_con_sonido();
+    return;
+  }
+  mostrar_activar_sonido(false);
+  void desbloquear();
+}
+
+/**
+ * Al abrir la página, recupera los cobros guardados en este celular
+ * (spec 002, RF-051, RF-052, RF-056, RF-057, RF-076).
+ *
+ * @returns {void}
+ */
+function recuperar() {
+  const recordado = leer();
+  if (!recordado || (!recordado.en_pantalla && recordado.anteriores.length === 0)) {
+    return;
+  }
+  preparar_desbloqueo();
+  escuchas.fijar_sin_sonido(true);
+  if (recordado.en_pantalla) {
+    estado.vista = "recuperando";
+    mostrar_recuperando();
+  }
+  escuchas.recuperar(recordado);
+}
+
+/**
+ * Registra el trabajador para que la web instalada tome la versión nueva.
+ * Si el navegador no lo tiene, o el registro falla, el cobro sigue igual
+ * (spec 005, RF-004).
+ *
+ * @returns {void}
+ */
+function registrar_trabajador() {
+  if (!("serviceWorker" in navigator)) {
+    return;
+  }
+  const trabajador = navigator.serviceWorker;
+  if (!trabajador || typeof trabajador.register !== "function") {
+    return;
+  }
+  try {
+    const registro = trabajador.register("/sw.js", {
+      scope: "/",
+      updateViaCache: "none",
+    });
+    if (registro && typeof registro.catch === "function") {
+      registro.catch(() => {});
+    }
+  } catch (_error) {
+    // Sin trabajador no se actualiza en segundo plano, pero el cobro sigue.
+  }
+}
+
+export { servidor };

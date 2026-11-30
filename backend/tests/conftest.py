@@ -6,6 +6,7 @@ lleva un transporte simulado y una base que no es la de pey.
 
 import base64
 import json
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 
 import httpx
@@ -14,10 +15,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from standardwebhooks.webhooks import Webhook
 
+from app.almacen import AlmacenEnMemoria
 from app.config import Configuracion
 from app.main import crear_app
 from app.pey import ClientePey
 from app.reloj import RelojFalso
+from tests.postgres_desechable import base_desechable
 
 CODI_QR_ID = "ab12cd34ef"
 LLAVE_FALSA = "llave-falsa-NO-DEBE-SALIR"
@@ -41,6 +44,28 @@ class PeySimulado:
         self.request_id = "r1"
         self.sin_conexion = False
         self.tiempo_agotado = False
+        # Se llama al responder POST /codi/qr; sirve para simular que pey tarda (C-2).
+        self.al_crear: Callable[[], None] | None = None
+        # El almacén rechaza un codi_qr_id repetido. Varias pruebas de la 001 crean
+        # más de un cobro sin cambiar id_qr: el primero usa ese id y los siguientes, otro.
+        self._base_entregada: str | None = None
+        self._repeticiones = 0
+        # Consulta de un QR concreto. Vacío: todos siguen la respuesta global.
+        self._por_qr: dict[str, tuple[list[dict] | None, int | None, bool]] = {}
+
+    def para_el_qr(
+        self,
+        codi_qr_id: str,
+        *,
+        transacciones: list[dict] | None = None,
+        estado: int | None = None,
+        sin_conexion: bool = False,
+    ) -> None:
+        """La consulta de este QR responde esto; los demás no cambian (spec 003, T068).
+
+        ``estado`` es un 4xx o un 5xx. ``sin_conexion`` es una falla pasajera sin respuesta.
+        """
+        self._por_qr[codi_qr_id] = (transacciones, estado, sin_conexion)
 
     def __call__(self, solicitud: httpx.Request) -> httpx.Response:
         self.solicitudes.append(solicitud)
@@ -55,12 +80,21 @@ class PeySimulado:
         return self._error(404)
 
     def _respuesta_crear(self) -> httpx.Response:
+        if self.al_crear is not None:
+            self.al_crear()
         if self.estado_crear != 201:
             return self._error(self.estado_crear)
+        identificador = self.id_qr
+        if identificador == self._base_entregada:
+            self._repeticiones += 1
+            identificador = f"{self.id_qr}-{self._repeticiones}"
+        else:
+            self._base_entregada = self.id_qr
+            self._repeticiones = 0
         return httpx.Response(
             201,
             json={
-                "id": self.id_qr,
+                "id": identificador,
                 "qrString": self.qr_string,
                 "qrImage": self.qr_imagen,
                 "requestId": self.request_id,
@@ -68,6 +102,22 @@ class PeySimulado:
         )
 
     def _respuesta_consulta(self, solicitud: httpx.Request) -> httpx.Response:
+        codi_qr_id = solicitud.url.path.rsplit("/", 1)[-1]
+        propio = self._por_qr.get(codi_qr_id)
+        if propio is not None:
+            transacciones, estado, sin_conexion = propio
+            if sin_conexion:
+                raise httpx.ConnectError("sin conexión")
+            if estado is not None and estado != 200:
+                return self._error(estado)
+            return httpx.Response(
+                200,
+                json={
+                    "items": transacciones if transacciones is not None else [],
+                    "nextToken": None,
+                    "requestId": self.request_id,
+                },
+            )
         if self.estado_consulta != 200:
             return self._error(self.estado_consulta)
         return httpx.Response(200, json=self._pagina(solicitud))
@@ -168,7 +218,13 @@ def app(configuracion: Configuracion, pey: PeySimulado, reloj: RelojFalso) -> Fa
         configuracion.pey_api_key.get_secret_value(),
         http,
     )
-    return crear_app(configuracion, cliente_pey, reloj)
+    return crear_app(
+        configuracion,
+        cliente_pey,
+        reloj,
+        almacen=AlmacenEnMemoria(reloj=reloj),
+        tareas_en_segundo_plano=False,
+    )
 
 
 @pytest.fixture
@@ -176,3 +232,12 @@ def cliente(app: FastAPI):
     """Cliente HTTP contra la app de prueba."""
     with TestClient(app) as cliente_http:
         yield cliente_http
+
+
+@pytest.fixture
+def base_vacia() -> Iterator[str]:
+    """Base vacía que se borra al terminar (spec 003, R-10, CE-011).
+
+    Sin ``PRUEBAS_DATABASE_URL`` la prueba se salta. No imprime la URL.
+    """
+    yield from base_desechable()

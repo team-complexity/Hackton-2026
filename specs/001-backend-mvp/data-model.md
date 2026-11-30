@@ -2,7 +2,7 @@
 
 - **Fecha**: 2026-11-14
 - **Plan**: [plan.md](plan.md)
-- **Almacenamiento**: en memoria, en un solo proceso. Se pierde al reiniciar (limitación aceptada hasta #23).
+- **Almacenamiento**: los cobros, pagos y avisos se guardan en la base de datos (spec 003). Los límites por IP y los canales siguen en memoria, en un solo proceso.
 
 ---
 
@@ -18,8 +18,8 @@
 | `qr` | texto | `qrString` de pey | RF-008 |
 | `qr_imagen` | texto o vacío | PNG en base64 si pey lo entrega | RF-008 |
 | `creado_en` | entero (Unix) | Según el `Reloj` | RF-008 |
-| `expira_en` | entero (Unix) | `creado_en + 600` | RF-006, RF-021 |
-| `fin_ventana` | entero (Unix) | `expira_en + GRACIA` (0 en el corte M0, 600 desde el corte 2) | RF-022, RF-032 |
+| `expira_en` | entero (Unix) o vacío | `creado_en + duración` si la duración está entre 360 y 86 400. Vacío (`None`) si la duración es 0: el cobro no vence (C-12) | RF-006, RF-008, RF-021 |
+| `fin_ventana` | entero (Unix) | Si vence: `expira_en + GRACIA` (0 en el corte M0, 600 desde el corte 2). Si no vence: `creado_en + 86400` (C-12) | RF-022, RF-032 |
 | `cancelado_en` | entero o vacío | Hora de la cancelación (corte 2) | RF-023 |
 | `pagos` | lista de Pago | En orden de registro, sin límite (desde el corte M0, C-1) | RF-015, RF-016 |
 | `ultima_consulta_pey` | número | Hora de la última consulta de respaldo; no se publica | RF-025, RF-040 |
@@ -31,6 +31,7 @@
 - `total_recibido` = suma de `monto_recibido` de los pagos.
 - `pagado_en` = hora del último pago.
 - `estado`: ver §3.
+- `duracion_segundos` = `0` si `expira_en` está vacío; si no, `expira_en − creado_en`. Sale en la respuesta del cobro (C-12, RF-008).
 - `en_ventana(ahora)` = `ahora < fin_ventana`.
 
 ## 2. Pago
@@ -51,24 +52,26 @@
 El estado se calcula con la hora del `Reloj` (`ahora`):
 
 ```text
-si hay pagos                         → pagado
-si no, si cancelado_en               → cancelado
-si no, si ahora ≥ expira_en          → vencido
-si no                                → pendiente
+si hay pagos                              → pagado
+si no, si cancelado_en                    → cancelado
+si no, si expira_en y ahora ≥ expira_en   → vencido
+si no                                     → pendiente
 ```
 
+Si `expira_en` está vacío, el cobro no llega a *vencido* (C-12).
+
 ```text
-            primer pago                       primer pago
-pendiente ─────────────→ pagado ←───────────── vencido
-    │  └──── 10 min ─────────────────────────────↑
-    │                       ↑ primer pago
+            primer pago                          primer pago
+pendiente ─────────────→ pagado ←──────────────── vencido
+    │  └──── duración elegida ─────────────────────↑
+    │                          ↑ primer pago
     └── cancelar (C2) ──→ cancelado
 ```
 
 | Desde | Hacia | Disparador | Requisitos |
 |---|---|---|---|
 | *pendiente* | *pagado* | Primer pago, por aviso o por consulta | RF-017 |
-| *pendiente* | *vencido* | `ahora ≥ expira_en` | RF-021 |
+| *pendiente* | *vencido* | `expira_en` existe y `ahora ≥ expira_en`. Con duración 0 no hay esta transición (C-12) | RF-021 |
 | *pendiente* | *cancelado* | El negocio cancela (corte 2) | RF-023 |
 | *vencido* | *pagado* | Primer pago (pago tardío) | RF-017, RF-022 |
 | *cancelado* | *pagado* | Primer pago al QR cancelado | RF-017 |
@@ -85,7 +88,9 @@ pendiente ─────────────→ pagado ←─────�
 3. Si `monto_distinto`, se deja una advertencia (RF-020) y se publica en el pago (RF-019).
 4. Cada pago agregado publica el evento `pago` en el canal del cobro (RF-029).
 
-## 5. Repositorio en memoria
+## 5. Repositorio
+
+Los cobros, pagos y avisos se guardan en la base de datos (spec 003). El proceso guarda además esta copia en memoria:
 
 | Índice | Para qué |
 |---|---|
@@ -95,6 +100,8 @@ pendiente ─────────────→ pagado ←─────�
 | `webhook-id vistos` (conjunto) | Primera barrera contra reenvíos (principio II) |
 
 ## 6. Límites de la demo (en memoria)
+
+Los límites por IP y los canales siguen en memoria. Los cobros, pagos y avisos se guardan en la base de datos (spec 003).
 
 | Límite | Ventana | Valor | Requisitos |
 |---|---|---|---|

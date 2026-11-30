@@ -20,6 +20,7 @@ MENSAJE_SIN_LLAVE = "El servidor no tiene configurada la llave de pey"
 MENSAJE_LLAVE_RECHAZADA = "pey rechazó la llave del servidor"
 MENSAJE_MANTENIMIENTO = "pey está en mantenimiento. Intenta de nuevo en unos minutos."
 MENSAJE_REINTENTAR = "No se pudo crear el cobro con pey. Intenta de nuevo."
+MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"
 CAMPOS_COBRO = {
     "id",
     "codi_qr_id",
@@ -30,12 +31,14 @@ CAMPOS_COBRO = {
     "qr",
     "qr_imagen",
     "creado_en",
+    "duracion_segundos",
     "expira_en",
     "fin_ventana",
     "numero_de_pagos",
     "total_recibido",
     "pagado_en",
     "pagos",
+    "hora_servidor",
 }
 
 
@@ -98,7 +101,7 @@ def test_crear_cobro_pide_el_qr_a_pey_con_vigencia_de_10_minutos_y_el_id_del_cob
 
 
 def test_el_cobro_devuelve_todos_sus_campos(cliente) -> None:
-    """La respuesta trae los 15 campos del objeto cobro (RF-008, RF-022)."""
+    """La respuesta trae los 17 campos del objeto cobro (RF-008, RF-022, C-2, spec 004 RF-007)."""
     cobro = cliente.post("/api/cobros", json={"monto": 0.01, "concepto": "Tacos"}).json()
     assert set(cobro) == CAMPOS_COBRO
     assert re.fullmatch(r"[A-Za-z0-9_-]{12}", cobro["id"])
@@ -197,7 +200,7 @@ def _cliente_sin_llave(configuracion, pey, reloj) -> TestClient:
     sin_llave = configuracion.model_copy(update={"pey_api_key": ""})
     http = httpx.AsyncClient(transport=httpx.MockTransport(pey))
     cliente_pey = ClientePey(BASE_PEY_DE_PRUEBA, "", http)
-    return TestClient(crear_app(sin_llave, cliente_pey, reloj))
+    return TestClient(crear_app(sin_llave, cliente_pey, reloj, tareas_en_segundo_plano=False))
 
 
 def _id_intentado(cliente_http, pey, caplog) -> str:
@@ -254,3 +257,135 @@ def test_si_pey_tarda_mas_de_10_segundos_al_crear_responde_intenta_de_nuevo(clie
     assert respuesta.status_code == 502
     assert respuesta.json()["detail"] == MENSAJE_REINTENTAR
     assert pey.solicitudes[0].extensions["timeout"]["read"] == 10.0
+
+
+def test_crear_cobro_descuenta_lo_que_tardo_pey_en_la_hora_del_servidor(
+    cliente, pey, reloj
+) -> None:
+    """Si pey tarda 9 s, creado_en queda antes y hora_servidor después (RF-008, C-2)."""
+    inicio = int(reloj.ahora())
+    pey.al_crear = lambda: reloj.avanzar(9)
+    cobro = cliente.post("/api/cobros", json={"monto": 1, "concepto": "Tacos"}).json()
+    assert cobro["creado_en"] == inicio
+    assert cobro["hora_servidor"] == inicio + 9
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        {"monto": 10, "concepto": "Tacos"},
+        {"monto": 10, "concepto": "Tacos", "duracion_segundos": None},
+    ],
+    ids=["ausente", "null"],
+)
+def test_sin_duracion_usa_diez_minutos_por_defecto(cliente, pey, cuerpo) -> None:
+    """Sin duración, pey recibe 600 s y el cobro la devuelve (spec 004, RF-001, CE-004)."""
+    respuesta = cliente.post("/api/cobros", json=cuerpo)
+    assert respuesta.status_code == 201
+    cobro = respuesta.json()
+    enviada = json.loads(pey.solicitudes[-1].content)
+    assert enviada["expiration"] == 600
+    assert cobro["duracion_segundos"] == 600
+
+
+@pytest.mark.parametrize("duracion", [360, 1800, 86400])
+@pytest.mark.parametrize(
+    ("cuerpo_base", "monto_libre"),
+    [
+        ({"monto": 95, "concepto": "Tacos"}, False),
+        ({"monto": None, "concepto": "Mostrador"}, True),
+    ],
+    ids=["monto_fijo", "monto_libre"],
+)
+def test_duracion_finita_valida_se_envia_a_pey_y_fija_vencimiento(
+    cliente, pey, caplog, duracion, cuerpo_base, monto_libre
+) -> None:
+    """La duración válida llega a pey y fija el vencimiento (spec 004, RF-003, RF-007)."""
+    caplog.set_level(logging.INFO, logger="pago_facil")
+    respuesta = cliente.post("/api/cobros", json=cuerpo_base | {"duracion_segundos": duracion})
+    assert respuesta.status_code == 201
+    cobro = respuesta.json()
+    enviada = json.loads(pey.solicitudes[-1].content)
+    assert enviada["expiration"] == duracion
+    assert cobro["monto_libre"] is monto_libre
+    assert cobro["duracion_segundos"] == duracion
+    assert cobro["expira_en"] == cobro["creado_en"] + duracion
+    assert cobro["fin_ventana"] == cobro["expira_en"] + 600
+    lineas = [
+        registro.getMessage()
+        for registro in caplog.records
+        if registro.name == "pago_facil" and registro.levelno == logging.INFO
+    ]
+    assert any(
+        linea.startswith("QR creado")
+        and cobro["id"] in linea
+        and cobro["codi_qr_id"] in linea
+        and f"duracion_segundos={duracion}" in linea
+        and LLAVE_FALSA not in linea
+        and "Bearer" not in linea
+        for linea in lineas
+    )
+
+
+@pytest.mark.parametrize(
+    ("cuerpo_base", "monto_libre"),
+    [
+        ({"monto": 95, "concepto": "Tacos"}, False),
+        ({"monto": None, "concepto": "Mostrador"}, True),
+    ],
+    ids=["monto_fijo", "monto_libre"],
+)
+def test_cobro_sin_vencimiento_envia_cero_a_pey_y_no_tiene_expira_en(
+    cliente, pey, cuerpo_base, monto_libre
+) -> None:
+    """Con duración 0, pey recibe 0 y la ventana cierra a las 24 h (spec 004, RF-008, RF-010)."""
+    respuesta = cliente.post("/api/cobros", json=cuerpo_base | {"duracion_segundos": 0})
+    assert respuesta.status_code == 201
+    cobro = respuesta.json()
+    enviada = json.loads(pey.solicitudes[-1].content)
+    assert enviada["expiration"] == 0
+    assert cobro["monto_libre"] is monto_libre
+    assert cobro["duracion_segundos"] == 0
+    assert cobro["expira_en"] is None
+    assert cobro["fin_ventana"] == cobro["creado_en"] + 86400
+
+
+@pytest.mark.parametrize(
+    "duracion",
+    [359, 86401, -600, 600.5, True, False, "600", [], {}],
+    ids=[
+        "359",
+        "86401",
+        "negativo",
+        "decimal",
+        "true",
+        "false",
+        "texto",
+        "lista",
+        "objeto",
+    ],
+)
+def test_duracion_invalida_se_rechaza_sin_llamar_a_pey(cliente, pey, duracion) -> None:
+    """Una duración inválida responde 422, sin pey y sin gastar el límite (spec 004, RF-006)."""
+    ids_antes = set(cliente.app.state.cobros._por_id)
+    respuesta = cliente.post(
+        "/api/cobros",
+        json={"monto": 10, "concepto": "Tacos", "duracion_segundos": duracion},
+    )
+    assert respuesta.status_code == 422
+    assert respuesta.json() == {"detail": MENSAJE_DURACION}
+    assert pey.solicitudes == []
+    assert set(cliente.app.state.cobros._por_id) == ids_antes
+    estados = [
+        cliente.post("/api/cobros", json={"monto": 1, "concepto": "Tacos"}).status_code
+        for _ in range(5)
+    ]
+    assert estados == [201] * 5
+
+
+def test_ver_cobro_trae_la_hora_actual_del_servidor(cliente, reloj) -> None:
+    """Al ver un cobro, hora_servidor es la hora de la consulta (RF-008, C-2)."""
+    cobro = cliente.post("/api/cobros", json={"monto": 1, "concepto": "Tacos"}).json()
+    reloj.avanzar(30)
+    visto = cliente.get(f"/api/cobros/{cobro['id']}").json()
+    assert visto["hora_servidor"] == cobro["creado_en"] + 30

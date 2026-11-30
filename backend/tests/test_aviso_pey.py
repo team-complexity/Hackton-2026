@@ -190,7 +190,9 @@ def test_sin_secreto_configurado_todo_aviso_se_rechaza(configuracion, pey, reloj
     sin_secreto = configuracion.model_copy(update={"pey_webhook_secret": SecretStr("")})
     http = httpx.AsyncClient(transport=httpx.MockTransport(pey))
     cliente_pey = ClientePey(BASE_PEY_DE_PRUEBA, LLAVE_FALSA, http)
-    with TestClient(crear_app(sin_secreto, cliente_pey, reloj)) as cliente_http:
+    with TestClient(
+        crear_app(sin_secreto, cliente_pey, reloj, tareas_en_segundo_plano=False)
+    ) as cliente_http:
         cliente_http.post("/api/cobros", json={"monto": 0.01, "concepto": "Tacos"})
         respuesta = cliente_http.post("/webhooks/pey", json=pago())
         assert respuesta.status_code == 503
@@ -203,3 +205,52 @@ def test_el_aviso_de_pey_no_hace_peticiones_a_pey(cliente, pey) -> None:
     hechas = len(pey.solicitudes)
     assert enviar_aviso(cliente, pago()).json()["procesado"] is True
     assert len(pey.solicitudes) == hechas
+
+
+def test_aviso_firmado_a_las_48_horas_registra_pago_en_cobro_sin_vencimiento(
+    cliente, reloj
+) -> None:
+    """Un aviso firmado 48 h después registra el pago una sola vez (spec 004, RF-012, CE-010)."""
+    respuesta = cliente.post(
+        "/api/cobros",
+        json={"monto": 0.01, "concepto": "Tacos", "duracion_segundos": 0},
+    )
+    assert respuesta.status_code == 201
+    cobro = respuesta.json()
+    reloj.avanzar(172800)
+    assert cliente.get(f"/api/cobros/{cobro['id']}").json()["estado"] == "pendiente"
+    assert enviar_aviso(cliente, pago()).json()["procesado"] is True
+    assert enviar_aviso(cliente, pago()).json()["procesado"] is False
+    assert enviar_aviso(cliente, pago(), webhook_id="msg_2").json()["procesado"] is False
+    estado = cliente.get(f"/api/cobros/{cobro['id']}").json()
+    assert estado["estado"] == "pagado"
+    assert estado["numero_de_pagos"] == 1
+    assert estado["total_recibido"] == 0.01
+
+
+def test_cancelar_cobro_sin_vencimiento_pendiente_registra_pago_si_llega_aviso_firmado(
+    cliente, reloj
+) -> None:
+    """Cancelar tras 10 min no impide un aviso firmado posterior (spec 004, RF-010, RF-012)."""
+    respuesta = cliente.post(
+        "/api/cobros",
+        json={"monto": 10, "concepto": "Tacos", "duracion_segundos": 0},
+    )
+    assert respuesta.status_code == 201
+    cobro = respuesta.json()
+    reloj.avanzar(601)
+    assert cliente.get(f"/api/cobros/{cobro['id']}").json()["estado"] == "pendiente"
+    cancelado = cliente.post(f"/api/cobros/{cobro['id']}/cancelar")
+    assert cancelado.status_code == 200
+    assert cancelado.json()["estado"] == "cancelado"
+    aviso = enviar_aviso(cliente, pago() | {"amount": 10})
+    assert aviso.status_code == 200
+    assert aviso.json()["procesado"] is True
+    assert (
+        enviar_aviso(cliente, pago() | {"amount": 10}, webhook_id="msg_2").json()["procesado"]
+        is False
+    )
+    estado = cliente.get(f"/api/cobros/{cobro['id']}").json()
+    assert estado["estado"] == "pagado"
+    assert estado["numero_de_pagos"] == 1
+    assert estado["total_recibido"] == 10
