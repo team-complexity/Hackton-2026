@@ -34,6 +34,27 @@ button {
   min-height: 44px;
 }
 
+.avisos {
+  margin-top: 0.75rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.avisos summary {
+  width: fit-content;
+  min-height: 44px;
+  padding-block: 0.75rem;
+}
+
+.avisos p:empty {
+  margin: 0;
+}
+
+.avisos button {
+  max-width: 100%;
+  font: inherit;
+}
+
 [data-prueba="qr"] {
   display: block;
   width: 70vw;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from conftest import abrir, reloj, sonidos, tocar
+from conftest import abrir, reloj, sin_dispositivo, sonidos, tocar
 from playwright.sync_api import Page, expect
 from servidor_simulado import ServidorSimulado
 
@@ -51,11 +51,9 @@ def test_monto_libre_solo_esta_activo_sin_monto_y_crea_un_cobro_sin_monto(
     tocar(pagina, "monto-libre")
     expect(pagina.locator('[data-prueba="qr-monto"]')).to_have_text("Monto libre")
     expect(pagina.locator('[data-prueba="qr-concepto"]')).to_have_text("Propina")
-    assert (
-        "POST",
-        "/api/cobros",
-        {"monto": None, "concepto": "Propina", "duracion_segundos": 600},
-    ) in _posts(servidor)
+    assert {"monto": None, "concepto": "Propina", "duracion_segundos": 600} in [
+        sin_dispositivo(cuerpo) for _, _, cuerpo in _posts(servidor)
+    ]
 
 
 def test_mientras_se_crea_un_monto_libre_se_ignoran_otros_toques(

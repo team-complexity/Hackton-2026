@@ -71,20 +71,27 @@ _ARRANQUE = """
   window.EventSource = EventSourceEnvuelto;
 
   window.__trabajadores = [];
-  window.__permiso_notificacion = "default";
+  window.__permiso_notificacion ??= "default";
   window.__permisos_pedidos = 0;
-  window.__suscripcion = null;
+  window.__suscripcion ??= null;
   window.__suscripciones_pedidas = 0;
 
   if (window.__usar_trabajador_real !== true) {
+    const mensajes = new EventTarget();
+    window.__mensaje_del_trabajador = (datos) =>
+      mensajes.dispatchEvent(new MessageEvent("message", { data: datos }));
     const registroFalso = {
       scope: "/",
       pushManager: {
         subscribe(opciones) {
           window.__suscripciones_pedidas += 1;
           const pedidas = opciones || {};
+          const llave = pedidas.applicationServerKey;
           window.__ultima_suscripcion = {
             userVisibleOnly: pedidas.userVisibleOnly === true,
+            applicationServerKey: llave instanceof ArrayBuffer
+              ? Array.from(new Uint8Array(llave))
+              : ArrayBuffer.isView(llave) ? Array.from(llave) : llave,
           };
           if (window.__error_suscripcion) {
             return Promise.reject(new Error("No se pudo suscribir"));
@@ -100,7 +107,7 @@ _ARRANQUE = """
               return {
                 endpoint: this.endpoint,
                 expirationTime: null,
-                keys: { p256dh: "prueba", auth: "prueba" },
+                keys: { p256dh: "B" + "a".repeat(86), auth: "b".repeat(22) },
               };
             },
           };
@@ -142,14 +149,22 @@ _ARRANQUE = """
       get controller() {
         return null;
       },
-      addEventListener() {},
-      removeEventListener() {},
+      addEventListener: mensajes.addEventListener.bind(mensajes),
+      removeEventListener: mensajes.removeEventListener.bind(mensajes),
     };
     try {
+      Object.defineProperty(navigator, "standalone", {
+        configurable: true,
+        get: () => "__standalone" in window ? window.__standalone : true,
+      });
       Object.defineProperty(navigator, "serviceWorker", {
         configurable: true,
         enumerable: true,
-        value: serviceWorkerFalso,
+        get: () => window.__sin_trabajador ? undefined : serviceWorkerFalso,
+      });
+      Object.defineProperty(window, "PushManager", {
+        configurable: true,
+        get: () => window.__sin_push ? undefined : function PushManager() {},
       });
     } catch (_error) {
       // Algunos motores no dejan reemplazar serviceWorker.
@@ -173,8 +188,7 @@ _ARRANQUE = """
   try {
     Object.defineProperty(window, "Notification", {
       configurable: true,
-      writable: true,
-      value: NotificacionFalsa,
+      get: () => window.__sin_notificaciones ? undefined : NotificacionFalsa,
     });
   } catch (_error) {
     // Algunos motores no dejan reemplazar Notification.
@@ -243,6 +257,12 @@ def tocar(pagina: Page, *nombres: str) -> None:
     """Pulsa cada control por su `data-prueba`, en el orden recibido (spec 002, plan §7)."""
     for nombre in nombres:
         pagina.locator(f'[data-prueba="{nombre}"]').click()
+
+
+def sin_dispositivo(cuerpo: object) -> dict[str, object]:
+    """Campos del cobro que comprueban las specs 002 y 004, aparte del RF-051 de la 005."""
+    assert isinstance(cuerpo, dict)
+    return {clave: valor for clave, valor in cuerpo.items() if clave != "dispositivo"}
 
 
 def sonidos(pagina: Page) -> int:

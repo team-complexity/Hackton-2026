@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 
 import pytest
-from conftest import abrir, tocar
+from conftest import abrir, sin_dispositivo, tocar
 from playwright.sync_api import Page, Route, expect
 from servidor_simulado import ServidorSimulado
 
@@ -431,7 +431,7 @@ def test_cobrar_envia_el_total_calculado_y_conserva_el_concepto(
     pagina.locator('[data-prueba="concepto"]').fill("Nota aparte")
     tocar(pagina, "cobrar")
     expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
-    assert _posts(servidor)[-1][2] == {
+    assert sin_dispositivo(_posts(servidor)[-1][2]) == {
         "monto": 95,
         "concepto": "Nota aparte",
         "duracion_segundos": 600,

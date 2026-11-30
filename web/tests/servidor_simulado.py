@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
+import re
 import secrets
 import socket
 import string
@@ -13,6 +15,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
@@ -44,6 +47,28 @@ _DETALLE_CREAR = {
     503: "El servidor no tiene configurada la llave de pey",
 }
 _DETALLE_GENERICO = "No se pudo crear el cobro."
+_DISPOSITIVO = re.compile(r"[A-Za-z0-9_-]{43}")
+_P256 = re.compile(r"[A-Za-z0-9_-]{87}")
+_AUTH = re.compile(r"[A-Za-z0-9_-]{22}")
+_DETALLE_DISPOSITIVO = "No se pudo identificar este dispositivo. Recarga la página."
+_DETALLE_SUSCRIPCION = "La suscripción no es válida"
+_DETALLE_PRUEBA = "La solicitud no es válida"
+_SIN_LLAVES = "Los avisos de pago no están configurados en el servidor"
+_LLAVE_VAPID_FICTICIA = base64.urlsafe_b64encode(bytes([4, *range(64)])).decode().rstrip("=")
+_RESPUESTAS_AVISOS = {
+    "llave": {200: {"llave_publica": _LLAVE_VAPID_FICTICIA}, 503: {"detail": _SIN_LLAVES}},
+    "suscripcion": {
+        200: {"activo": True},
+        429: {"detail": "Demasiados intentos. Espera un minuto."},
+        503: {"detail": "No se pudieron activar los avisos. Intenta de nuevo."},
+    },
+    "prueba": {
+        202: {"enviado": True},
+        404: {"detail": "Activa los avisos de pago antes de probar"},
+        429: {"detail": "Espera un minuto para volver a probar"},
+        503: {"detail": _SIN_LLAVES},
+    },
+}
 _DETALLE_CANAL = {
     404: _DETALLE_NO_EXISTE,
     429: "Tienes demasiadas pantallas abiertas. Cierra otras e intenta de nuevo.",
@@ -146,6 +171,36 @@ def _normalizar_pago(pago: dict[str, object], numero: int, hora: int) -> dict[st
     }
 
 
+def _forma_valida(valor: object, patron: re.Pattern[str]) -> bool:
+    return isinstance(valor, str) and patron.fullmatch(valor) is not None
+
+
+def _anfitrion_permitido(endpoint: object) -> bool:
+    if not isinstance(endpoint, str) or len(endpoint) > 2048:
+        return False
+    try:
+        url = urlsplit(endpoint)
+        if url.scheme != "https" or url.username is not None or url.port is not None:
+            return False
+        anfitrion = url.hostname or ""
+    except ValueError:
+        return False
+    return anfitrion in ("fcm.googleapis.com", "updates.push.services.mozilla.com") or (
+        anfitrion.endswith((".push.apple.com", ".notify.windows.com"))
+    )
+
+
+def _suscripcion_valida(suscripcion: object) -> bool:
+    if not isinstance(suscripcion, dict) or not _anfitrion_permitido(suscripcion.get("endpoint")):
+        return False
+    llaves = suscripcion.get("keys")
+    return (
+        isinstance(llaves, dict)
+        and _forma_valida(llaves.get("p256dh"), _P256)
+        and _forma_valida(llaves.get("auth"), _AUTH)
+    )
+
+
 class _RegistrarPeticiones:
     """Anota método, ruta y cuerpo sin retener el flujo del canal."""
 
@@ -194,6 +249,7 @@ class ServidorSimulado:
         self._hora = int(time.time())
         self._guardados: dict[str, _Cobro] = {}
         self._programa: _Programa | None = None
+        self._avisos: dict[str, tuple[int, dict[str, object]]] = {}
         self._demora_cancelar = 0.0
         self._config_js: str | None = None
         self._rechazos: dict[str, int] = {}
@@ -261,6 +317,7 @@ class ServidorSimulado:
             self._guardados.clear()
             self.peticiones.clear()
             self._programa = None
+            self._avisos.clear()
             self._demora_cancelar = 0.0
             self._config_js = None
             self._rechazos.clear()
@@ -325,6 +382,16 @@ class ServidorSimulado:
         """Programa la respuesta del siguiente POST /api/cobros (spec 002, R-2)."""
         with self._candado:
             self._programa = _Programa(codigo, cuerpo, demora, sin_respuesta)
+
+    def responder_aviso(
+        self, ruta: str, codigo: int, cuerpo: dict[str, object] | None = None
+    ) -> None:
+        """Configura llave, suscripción o prueba hasta el próximo reinicio (spec 005, T034)."""
+        with self._candado:
+            self._avisos[ruta] = (
+                codigo,
+                cuerpo if cuerpo is not None else _RESPUESTAS_AVISOS[ruta][codigo],
+            )
 
     def agregar_pago(
         self,
@@ -416,7 +483,10 @@ class ServidorSimulado:
         @api.post("/api/cobros")
         async def crear_cobro(request: Request) -> Response:
             """Crea un cobro de prueba o responde lo programado (spec 002, R-2)."""
-            await request.body()
+            datos = await self._leer_json(request)
+            dispositivo = None if datos is None else datos.get("dispositivo")
+            if dispositivo is not None and not _forma_valida(dispositivo, _DISPOSITIVO):
+                return JSONResponse({"detail": _DETALLE_DISPOSITIVO}, status_code=422)
             programa = self._tomar_programa()
             if programa is not None and programa.demora > 0:
                 sigue = await self._seguir_conectado(request, programa.demora)
@@ -437,7 +507,6 @@ class ServidorSimulado:
                     cobro = self._desde_dict(programa.cuerpo)
                     self._guardados[cobro.id] = cobro
                     return JSONResponse(self._publico(cobro), status_code=201)
-            datos = await self._leer_json(request)
             if datos is None:
                 return JSONResponse({"detail": _DETALLE_CREAR[422]}, status_code=422)
             monto = datos["monto"] if "monto" in datos else None
@@ -465,6 +534,23 @@ class ServidorSimulado:
                 )
                 self._guardados[cobro.id] = cobro
                 return JSONResponse(self._publico(cobro), status_code=201)
+
+        @api.get("/api/avisos/llave")
+        async def pedir_llave() -> JSONResponse:
+            return self._respuesta_de_aviso("llave", 200)
+
+        @api.post("/api/avisos/suscripcion")
+        async def suscribir(request: Request) -> JSONResponse:
+            datos = await self._leer_aviso(request)
+            if datos is None or not _suscripcion_valida(datos.get("suscripcion")):
+                return JSONResponse({"detail": _DETALLE_SUSCRIPCION}, status_code=422)
+            return self._respuesta_de_aviso("suscripcion", 200)
+
+        @api.post("/api/avisos/prueba")
+        async def probar(request: Request) -> JSONResponse:
+            if await self._leer_aviso(request) is None:
+                return JSONResponse({"detail": _DETALLE_PRUEBA}, status_code=422)
+            return self._respuesta_de_aviso("prueba", 202)
 
         @api.get("/api/cobros/{cobro_id}")
         async def ver_cobro(cobro_id: str) -> JSONResponse:
@@ -579,6 +665,19 @@ class ServidorSimulado:
             programa = self._programa
             self._programa = None
             return programa
+
+    def _respuesta_de_aviso(self, ruta: str, exito: int) -> JSONResponse:
+        with self._candado:
+            codigo, cuerpo = self._avisos.get(ruta, (exito, _RESPUESTAS_AVISOS[ruta][exito]))
+        return JSONResponse(cuerpo, status_code=codigo)
+
+    async def _leer_aviso(self, request: Request) -> dict[str, object] | None:
+        if len(await request.body()) > 4096:
+            return None
+        datos = await self._leer_json(request)
+        if datos is None or not _forma_valida(datos.get("dispositivo"), _DISPOSITIVO):
+            return None
+        return datos
 
     async def _leer_json(self, request: Request) -> dict[str, object] | None:
         bruto = await request.body()

@@ -109,6 +109,10 @@ function crear_teclado() {
   const mensaje = document.createElement("p");
   mensaje.setAttribute("data-prueba", "mensaje");
   vista.append(mensaje);
+  const avisos = document.getElementById("plantilla-avisos");
+  if (avisos instanceof HTMLTemplateElement) {
+    vista.append(avisos.content.cloneNode(true));
+  }
   return vista;
 }
 
@@ -638,12 +642,12 @@ export function mostrar_error() {
  *
  * @param {number | string | null | undefined} monto
  * @param {string} concepto
- * @returns {void}
+ * @returns {HTMLButtonElement | null}
  */
 export function mostrar_aviso_anterior(monto, concepto) {
   const raiz = document.getElementById("vistas");
   if (!raiz) {
-    return;
+    return null;
   }
   let caja = raiz.querySelector('[data-prueba="avisos-anteriores"]');
   if (!(caja instanceof HTMLElement)) {
@@ -659,6 +663,7 @@ export function mostrar_aviso_anterior(monto, concepto) {
     aviso.hidden = true;
   });
   caja.append(aviso);
+  return aviso;
 }
 
 /**

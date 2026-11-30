@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
-from conftest import abrir, canales, reloj, tocar
+from conftest import abrir, canales, reloj, sin_dispositivo, tocar
 from playwright.sync_api import Page, expect
 from servidor_simulado import ServidorSimulado
 
@@ -109,7 +109,7 @@ def test_crear_cobro_y_monto_libre_envian_duracion_elegida(
     _elegir(pagina, 1800)
     pagina.locator('[data-prueba="concepto"]').fill("Tacos")
     _cobrar_un_peso(pagina)
-    assert _posts(servidor)[-1][2] == {
+    assert sin_dispositivo(_posts(servidor)[-1][2]) == {
         "monto": 1,
         "concepto": "Tacos",
         "duracion_segundos": 1800,
@@ -119,7 +119,7 @@ def test_crear_cobro_y_monto_libre_envian_duracion_elegida(
     pagina.locator('[data-prueba="concepto"]').fill("Propina")
     tocar(pagina, "monto-libre")
     expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
-    assert _posts(servidor)[-1][2] == {
+    assert sin_dispositivo(_posts(servidor)[-1][2]) == {
         "monto": None,
         "concepto": "Propina",
         "duracion_segundos": 360,
@@ -645,7 +645,7 @@ def test_selector_incluye_sin_vencimiento_y_crea_cobro_con_etiqueta_sin_vencimie
     _elegir(pagina, 0)
     pagina.locator('[data-prueba="concepto"]').fill("Tacos")
     _cobrar_un_peso(pagina)
-    assert _posts(servidor)[-1][2] == {
+    assert sin_dispositivo(_posts(servidor)[-1][2]) == {
         "monto": 1,
         "concepto": "Tacos",
         "duracion_segundos": 0,
@@ -669,7 +669,7 @@ def test_selector_incluye_sin_vencimiento_y_crea_cobro_con_etiqueta_sin_vencimie
     pagina.locator('[data-prueba="concepto"]').fill("Propina")
     tocar(pagina, "monto-libre")
     expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
-    assert _posts(servidor)[-1][2] == {
+    assert sin_dispositivo(_posts(servidor)[-1][2]) == {
         "monto": None,
         "concepto": "Propina",
         "duracion_segundos": 0,

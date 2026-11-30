@@ -314,3 +314,102 @@ feat(005): web instalable con manifiesto, íconos provisionales y trabajador red
 
 El pull request lo abre Hugo después de la revisión de Claude, con `Refs #22`. No cierra el issue: cierra en F6. Esta fase no abre el PR.
 
+
+## F4 Avisos en la web y apertura del pago desde la notificación
+
+Fecha 2026-11-30. Implementada por Codex en `feature/123-aviso-en-la-web` para el issue #123.
+
+En la vista Teclado, abre «Avisos» debajo de los controles. Se puede activar el permiso, suscribir el navegador con la llave pública que devuelve el servidor y pedir un aviso de prueba. Si el permiso ya está concedido, la web confirma la suscripción al abrir y vuelve a suscribir si el navegador la retiró. El identificador se guarda en `pago_facil_dispositivo` y llega al servidor en los cuerpos de cobros y avisos. Si falla el almacenamiento, sigue disponible el cobro en la página.
+
+El trabajador muestra las notificaciones del sistema y las silencia cuando alguna ventana está a la vista. En segundo plano, el mensaje `notificado` conserva el aviso visual de la página y evita otro sonido o vibración para ese pago. Al tocar una notificación, la web consulta el pago identificado por cobro y número. Muestra Pago recibido para el cobro en pantalla o un aviso de cobro anterior sobre la vista en curso. La apertura comparte una consulta en curso para ese cobro y limpia la URL. El caso con 404 también conserva el teclado cuando coincide con el cobro recordado (TK-9).
+
+### Pruebas primero
+
+```bash
+uv run --directory backend pytest ../web/tests/test_avisos.py ../web/tests/test_abrir_desde_notificacion.py -q --tb=line
+```
+
+Antes de implementar se confirmaron 74 casos en rojo, 4 ya en verde y 18 omitidos por las marcas de navegador. Faltaban el identificador, el apartado, las rutas JS de avisos y los manejadores del trabajador. La página dejaba la consulta en la URL, ignoraba los mensajes del trabajador y sonaba al mostrar un pago ya notificado. En la primera corrida, seis casos usaron un selector ambiguo de «Nuevo cobro». Se acotó al botón visible y se repitieron esos casos junto con dos escenarios de recuperación. Los diez fallaron por los comportamientos pendientes. Durante T040 se comprobó en ambos motores que tocar una notificación podía iniciar una segunda consulta en curso. Tras compartir la petición, otro caso mostró que el mismo pago anterior podía aparecer dos veces. Esos cuatro casos se vieron fallar antes de la corrección correspondiente.
+
+Los dobles del navegador registran los bytes de `applicationServerKey`, devuelven una suscripción ficticia válida y permiten entregar un `MessageEvent` a la página. El doble simula la web instalada por defecto. Las pruebas de iPhone fijan por separado `standalone: false` y `undefined`. El servidor simulado registra los cuerpos, valida dispositivo y suscripción, y permite programar los códigos y textos de las tres rutas. Las siete comparaciones en cuatro archivos de las specs 002 y 004 comprueban todo el cuerpo de `POST /api/cobros` salvo `dispositivo`, que comprueba T034. El ajuste está registrado en TK-10. La prueba previa que invoca `crear_cobro` directamente conserva su comparación original.
+
+### Archivos de F4
+
+- Nuevos en la web: `web/js/avisos.js`, `web/tests/test_avisos.py` y `web/tests/test_abrir_desde_notificacion.py`.
+- Interfaz y lógica web: `web/index.html`, `web/estilos.css`, `web/js/vistas.js`, `web/js/app.js`, `web/js/escucha.js`, `web/js/servidor.js`, `web/js/sw_logica.js` y `web/sw.js`.
+- Dobles y regresiones: `web/tests/conftest.py`, `web/tests/servidor_simulado.py`, `web/tests/test_crear_y_mostrar_qr.py`, `web/tests/test_monto_libre_y_reuso.py`, `web/tests/test_teclado.py` y `web/tests/test_duracion_y_descarga.py`.
+- Documentación: `plan.md` (TK-9), `tasks.md` y esta guía.
+
+### Cobertura del contrato
+
+**§2 · Trabajador**
+
+- El registro, la instalación, la activación, la red primero y la exclusión del API siguen cubiertos por `test_instalable.py`. Incluye `test_la_pagina_registra_el_trabajador_sin_cache`, `test_al_activarse_borra_las_caches_viejas`, `test_el_trabajador_va_a_la_red_primero` y `test_el_trabajador_no_toca_el_api_ni_guarda_respuestas`.
+- `test_el_trabajador_siempre_muestra_una_notificacion` ejecuta el manejador real. Comprueba `waitUntil`, la búsqueda con `includeUncontrolled`, título, cuerpo, icono, insignia, datos, etiqueta, silencio, repetición del aviso de prueba y destinatarios de `notificado`. Los casos cubren cero ventanas, ventanas ocultas y una ventana visible entre varias.
+- `test_tocar_notificacion_cierra_y_enfoca_o_abre_la_ventana` comprueba el cierre, el enfoque, `abrir_pago` y la URL al abrir una ventana. Cubre pago y prueba con y sin ventana.
+
+**§3 · Apartado**
+
+- `test_el_identificador_se_crea_una_vez_y_viaja_en_cada_cobro` comprueba el uso de 32 bytes de `crypto.getRandomValues`, base64url sin relleno, persistencia al recargar y envío en los cuerpos. `test_sin_almacenamiento_el_cobro_omite_el_dispositivo` cubre errores de lectura y escritura.
+- `test_en_iphone_sin_instalar_se_muestran_los_pasos` distingue `standalone === false` de `undefined`. Las pruebas de navegador sin notificaciones prueban la ausencia de cada API, el permiso rechazado y un cobro completo en ambos escenarios.
+- `test_el_permiso_solo_se_pide_al_tocar_activar_avisos` comprueba la frase inicial, el gesto y el texto de permiso rechazado. `test_al_aceptar_el_permiso_se_registra_la_suscripcion_y_se_ve_activados` comprueba llave → suscripción → confirmación. `test_si_falla_activar_avisos_muestra_el_texto_y_se_puede_cobrar` conserva el flujo de cobro ante fallos en esos tres pasos.
+- `test_un_dispositivo_suscrito_confirma_su_registro_al_abrir`, `test_con_permiso_y_sin_suscripcion_el_alta_automatica_funciona` y `test_con_permiso_y_sin_suscripcion_se_vuelve_a_suscribir_sin_preguntar` cubren la confirmación, la renovación automática y el reintento sin diálogo.
+- `test_probar_aviso_muestra_el_mensaje_del_servidor` comprueba 202, los textos de errores y la presentación de un mensaje con marcas HTML como texto. `test_los_controles_de_avisos_caben_en_320_px_y_tienen_nombre_accesible` comprueba la ubicación, los nombres, el ancho y que se oculte el apartado en QR y Pago recibido.
+
+**§4 · Apertura y silencio**
+
+- `test_tocar_la_notificacion_del_cobro_en_pantalla_abre_pago_recibido` comprueba el monto de los pagos 1 y 2 del mismo cobro al abrir su URL, consulta el cobro al servidor y comprueba que se limpia la URL. `test_tocar_la_notificacion_de_un_cobro_anterior_muestra_su_aviso` comprueba el monto de ambos pagos al variar `numero` en `abrir_pago` y que se conserve lo escrito. `test_tocar_la_notificacion_de_un_cobro_fuera_de_escucha_muestra_su_aviso` comprueba que el canal no se reabre.
+- `test_un_cobro_que_no_existe_solo_limpia_la_url` y su variante con un cobro recordado cubren 404. `test_la_url_solo_se_usa_para_un_numero_entero` comprueba que un destino inválido se ignore.
+- `test_un_pago_notificado_igual_se_muestra_al_llegar_por_el_canal` comprueba tanto el canal como la consulta. El pago sigue mostrándose sin sonido ni vibración y el siguiente sí suena. `test_un_pago_ya_notificado_no_vuelve_a_sonar` comprueba que la marca corresponde al par de cobro y número.
+- `test_la_apertura_unifica_la_consulta_y_el_aviso_de_un_anterior_recordado` y `test_abrir_pago_comparte_una_consulta_en_curso` comprueban una sola consulta y un solo aviso cuando coincide la apertura con la recuperación o la consulta periódica. Volver a tocar la notificación repone el aviso anterior si ya se cerró.
+
+### Cierre automático
+
+```bash
+uv run --directory backend pytest ../web -q
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+uv run --directory backend pytest -q
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+- Web en Chromium y WebKit. Pasaron 422, se omitieron 63 por las marcas de navegador y hubo 1 aviso de deprecación de pytest en 250.33 s. Las pruebas de F4 aportaron 82 casos aprobados y 18 omitidos.
+- Ruff de la web aprobó el lint y confirmó 16 archivos formateados.
+- Backend en una copia temporal sin credenciales locales y con el entorno limpio. Pasaron 322, se omitieron 50 de PostgreSQL desechable y hubo un aviso de deprecación de Starlette.
+- Ruff del backend aprobó el lint y confirmó 45 archivos formateados.
+
+### Correcciones de la revisión
+
+1. **H1 · Abrir el pago indicado.** `test_tocar_la_notificacion_del_cobro_en_pantalla_abre_pago_recibido` y `test_tocar_la_notificacion_de_un_cobro_anterior_muestra_su_aviso` ahora prueban ambos números de pago. El caso `pago-2` exige $5.00 en Pago recibido para la URL y en el aviso de cobro anterior para el mensaje `abrir_pago`.
+2. **H2 · Comparaciones de las specs 002 y 004 (TK-10).** El plan registra las siete comparaciones en cuatro archivos que usan `sin_dispositivo()` para comparar el cuerpo de `POST /api/cobros` salvo ese campo. `test_el_identificador_se_crea_una_vez_y_viaja_en_cada_cobro` comprueba `dispositivo` por separado (T034, RF-051).
+3. **H3 · Confirmación silenciosa al abrir.** `activar_avisos` escribe el error solo si `por_toque` es verdadero, tanto si el intento devuelve fallo como si lanza una excepción. `test_con_permiso_y_sin_suscripcion_se_vuelve_a_suscribir_sin_preguntar` comprueba el 503 silencioso al abrir, el mismo 503 con mensaje al tocar y el reintento exitoso. `test_si_falla_la_confirmacion_al_abrir_solo_se_muestra_el_boton_para_reintentar` cubre el 503 al confirmar una suscripción existente y el reintento. `test_si_la_suscripcion_falla_al_abrir_solo_se_muestra_el_boton` cubre el fallo por excepción al abrir (cuando `subscribe()` rechaza sin suscripción previa), el error al tocar el botón y el reintento exitoso. En los tres flujos el permiso concedido se conserva.
+
+#### Pruebas primero de la revisión
+
+- **H1.** En una copia temporal de `web/`, se sustituyó la búsqueda por número por `cobro.pagos[0]`. Los cuatro casos `pago-2` fallaron en Chromium y WebKit. Las dos rutas mostraron $2.00 y las pruebas esperaban $5.00.
+- **H3.** Las dos pruebas de 503 fallaron en ambos motores antes de corregir. Tras el 503 automático, `mensaje-avisos` contenía «No se pudieron activar los avisos. Intenta de nuevo.» y las pruebas esperaban que quedara vacío. Al quitar la corrección en la copia temporal volvieron a fallar los mismos cuatro casos por ese motivo. Para el fallo por excepción al abrir, en otra copia temporal de `web/` se quitó `if (por_toque)` del bloque `catch` de `activar_avisos` en `js/avisos.js` (`mensaje.textContent = ERROR_ACTIVAR;` directo); al correr `test_si_la_suscripcion_falla_al_abrir_solo_se_muestra_el_boton`, falló en Chromium y WebKit (`2 failed`) al comprobar `mensaje-avisos` vacío tras abrir porque mostró «No se pudieron activar los avisos. Intenta de nuevo.».
+
+#### Resultados finales de la revisión
+
+- `uv run --directory backend pytest ../web/tests/test_avisos.py ../web/tests/test_abrir_desde_notificacion.py -q` aprobó 90 casos y omitió 18 por las marcas de navegador (`23.30 s`). Hubo un aviso de deprecación de pytest.
+- `uv run --directory backend pytest ../web -q` aprobó 430 pruebas en Chromium y WebKit, con 63 omitidas y cero fallos. Hubo 1 aviso de deprecación de pytest en 254.18 s.
+- `uv run --directory backend ruff check --config pyproject.toml ../web` dio `All checks passed!`.
+- `uv run --directory backend ruff format --config pyproject.toml --check ../web` confirmó 16 archivos formateados.
+
+### Comprobación por el túnel
+
+Hugo y Leonel hacen estas comprobaciones en Android y iPhone con la demo HTTPS instalada. `GET /api/avisos/llave` debe dar 200 para poder probar avisos reales. El cobro real de $0.01 corresponde a F6 y requiere autorización de Hugo al ejecutarlo. Ver [quickstart §3](quickstart.md#3-comprobación-manual-del-corte-1).
+
+1. Abre la web desde el ícono. En «Avisos» toca «Activar avisos de pago» y concede el permiso. Debe aparecer «Avisos de pago activados» y el botón «Probar aviso».
+2. Toca «Probar aviso». Debe llegar «PAGO FÁCIL · Aviso de prueba: así te avisaremos cuando te paguen». El cuarto intento dentro de un minuto debe mostrar «Espera un minuto para volver a probar».
+3. En F6, crea el cobro de $0.01 desde la web instalada, ponla en segundo plano y paga desde CoDi en la app del banco. La notificación debe mostrar $0.01 y el concepto. Tócala y confirma el pago indicado en la web, sin un segundo sonido de la página.
+4. Repite con otro cobro y la web cerrada. Al tocar la notificación, debe abrir el aviso del pago indicado en menos de tres segundos. Confirma que la web queda en `/` y que la página no vuelve a sonar.
+
+### Commit sugerido
+
+```text
+feat(005): activar y probar avisos, notificación en la web instalada y abrir el pago al tocarla (F4)
+```
+
+Hugo abre el pull request con `Refs #123` después de la revisión de Claude.
