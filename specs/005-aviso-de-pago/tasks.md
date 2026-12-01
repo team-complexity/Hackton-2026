@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-29 (`E-1` a `E-7`, `QA-1` a `QA-9`; `C-15`, `C-16` y `C-17` aplicados en las specs 001, 002 y 003)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-29 (`DP-1` a `DP-17`, `QP-1` a `QP-8`)
 - **Fecha**: 2026-11-29
-- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). F5 terminada (Codex, 2026-11-30). F5 incluye las correcciones de pruebas de las revisiones de Claude y de Gemini, aplicadas por Claude (TK-11). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
+- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). F5 terminada (Codex, 2026-11-30). F5 incluye las correcciones de pruebas de las revisiones de Claude y de Gemini, aplicadas por Claude (TK-11). F6 terminada (Hugo, con Claude, 2026-12-01). Pruebas reales en Android, iPhone y computadora, con TK-12 a TK-14. CE-013 queda pendiente de #33. F6 cerró antes del jueves 3, así que se cumple la condición de QP-6 para construir F7; lo decide Hugo en T052. Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
 - **Entrada**: los documentos de `specs/005-aviso-de-pago/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -546,24 +546,24 @@
 
 **Prueba independiente**: la guía de `quickstart.md` §3 completa, con los tiempos anotados.
 
-- [ ] T048 Llaves VAPID de la demo en `backend/.env.demo` (Hugo)
+- [X] T048 Llaves VAPID de la demo en `backend/.env.demo` (Hugo)
   - `cd backend && uv run python scripts/generar_llaves_vapid.py --archivo .env.demo`; Hugo escribe `VAPID_CONTACTO` en `backend/.env.demo` (y en `backend/.env` si hace falta).
   - **RF**: RF-047
   - **Dep.**: T025, T042, T047
   - **Hecho cuando**: `GET /api/avisos/llave` en la demo responde 200, sin que nadie haya visto la llave privada.
-- [ ] T049 Migración `0005` en la base de la demo (Hugo · Juan)
+- [X] T049 Migración `0005` en la base de la demo (Hugo · Juan)
   - Exportar antes la copia de la base de la demo (spec 003 RF-051) y aplicar `0005` con el comando de la spec 003 (RF-017).
   - **RF**: RF-020 (spec 003 RF-017, RF-018, RF-051, RF-054)
   - **Dep.**: T048
   - **Hecho cuando**: `GET /salud` responde bien y la migración figura como aplicada.
-- [ ] T050 Verificación real del corte 1 con `specs/005-aviso-de-pago/quickstart.md` §3 (Hugo · Juan), con la autorización de Hugo para cada $0.01
+- [X] T050 Verificación real del corte 1 con `specs/005-aviso-de-pago/quickstart.md` §3 (Hugo · Juan), con la autorización de Hugo para cada $0.01
   - Los pasos 1 a 12 de `quickstart.md` §3 en Android, iPhone instalado y computadora. En iPhone, el cobro se crea desde la web instalada.
   - Anotar cada tiempo de CE-001 y CE-002 (9 de cada 10 en menos de 5 s), CE-003, CE-010, CE-012 y CE-013 (4 de 4 integrantes).
   - Cómo se mide CE-001 y CE-002 (QT-4): con cronómetro, desde que la app del banco confirma el pago hasta que aparece la notificación. Es una cota superior que incluye el tiempo de pey. Si un intento pasa de 5 s, se revisa el `tras=` de su registro para separar la parte del servidor.
   - **RF**: RF-001 a RF-040, RF-047 a RF-055 (CE-001 a CE-003, CE-010, CE-012, CE-013)
   - **Dep.**: T049
   - **Hecho cuando**: cada paso tiene su resultado anotado; lo que falle se anota como `TK-n` en `plan.md §14`.
-- [ ] T051 Cierre de F6 y del corte 1: sección F6 en `verification-guide.md`, entrega a Miguel y PR de cierre
+- [X] T051 Cierre de F6 y del corte 1: sección F6 en `verification-guide.md`, entrega a Miguel y PR de cierre
   - Entregar `quickstart.md` y `verification-guide.md` a Miguel (`#87`) para la guía QA de `docs/qa/`; si no existe, anotarlo en el PR.
   - Anotar en el Estado la fecha de cierre de F6: decide si F7 se construye (QP-6).
   - Commit sugerido: `docs(005): cierre del corte 1 con notificación real en Android y iPhone (F6)`.
