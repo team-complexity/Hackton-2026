@@ -78,6 +78,9 @@ _TIPOS = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
 }
 
 _Mensaje = tuple[str, dict[str, object]] | None
@@ -250,6 +253,7 @@ class ServidorSimulado:
         self._guardados: dict[str, _Cobro] = {}
         self._programa: _Programa | None = None
         self._avisos: dict[str, tuple[int, dict[str, object]]] = {}
+        self._sonidos: dict[str, tuple[int, str | bytes]] = {}
         self._demora_cancelar = 0.0
         self._config_js: str | None = None
         self._rechazos: dict[str, int] = {}
@@ -318,6 +322,7 @@ class ServidorSimulado:
             self.peticiones.clear()
             self._programa = None
             self._avisos.clear()
+            self._sonidos.clear()
             self._demora_cancelar = 0.0
             self._config_js = None
             self._rechazos.clear()
@@ -392,6 +397,11 @@ class ServidorSimulado:
                 codigo,
                 cuerpo if cuerpo is not None else _RESPUESTAS_AVISOS[ruta][codigo],
             )
+
+    def responder_sonido(self, nombre: str, cuerpo: str | bytes, codigo: int = 200) -> None:
+        """Programa el manifiesto o un audio hasta el próximo reinicio (spec 005, T043)."""
+        with self._candado:
+            self._sonidos[f"sonidos/{nombre}"] = (codigo, cuerpo)
 
     def agregar_pago(
         self,
@@ -646,6 +656,7 @@ class ServidorSimulado:
             return Response(status_code=204)
         with self._candado:
             config = self._config_js
+            sonido = self._sonidos.get(limpio)
         if limpio == "config.js":
             if config is None:
                 config = _CONFIG_POR_DEFECTO
@@ -656,6 +667,9 @@ class ServidorSimulado:
         # Se mira la ruta ya resuelta: "js/../tests/x" también cae en tests/.
         if destino.relative_to(_WEB).parts[0] == "tests":
             raise HTTPException(status_code=404, detail="No encontrado")
+        if sonido is not None:
+            codigo, cuerpo = sonido
+            return Response(cuerpo, status_code=codigo, media_type=_TIPOS.get(destino.suffix))
         if not destino.is_file():
             raise HTTPException(status_code=404, detail="No encontrado")
         return FileResponse(destino, media_type=_TIPOS.get(destino.suffix))

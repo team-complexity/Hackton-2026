@@ -8,7 +8,32 @@ try {
 }
 
 const audio = new Audio(URL.createObjectURL(wav_dos_tonos()));
+const NOMBRE_SONIDO = /^[a-z0-9_-]{1,40}\.(?:mp3|wav)$/;
+let fuente_pendiente = null;
 let ultimo_intento = 0;
+
+void cargar_sonido_de_pago();
+
+/** Prepara el sonido de #33 si el manifiesto lo indica (spec 005, RF-037, TK-11). */
+async function cargar_sonido_de_pago() {
+  try {
+    const manifiesto = await fetch("/sonidos/sonidos.json");
+    if (manifiesto.status !== 200) {
+      return;
+    }
+    const nombre = (await manifiesto.json())?.pago;
+    if (typeof nombre !== "string" || !NOMBRE_SONIDO.test(nombre)) {
+      return;
+    }
+    const respuesta = await fetch(`/sonidos/${nombre}`);
+    if (respuesta.status === 200) {
+      // El trabajador pierde Range al reenviar una petición de audio de Safari.
+      fuente_pendiente = URL.createObjectURL(await respuesta.blob());
+    }
+  } catch {
+    // Si falla la descarga o el JSON, queda disponible el WAV generado (TK-11).
+  }
+}
 
 /**
  * WAV PCM de unos 0.6 s con dos tonos, armado en memoria (spec 002, R-7, DP-10).
@@ -94,6 +119,11 @@ async function reproducir(volumen) {
   const silencio = volumen === 0;
   const motivo = silencio ? "desbloqueo" : "aviso";
   try {
+    if (fuente_pendiente !== null) {
+      // Cambiar src al terminar la descarga podría abortar un play() pendiente.
+      audio.src = fuente_pendiente;
+      fuente_pendiente = null;
+    }
     rebobinar();
     audio.muted = silencio;
     audio.volume = volumen;
