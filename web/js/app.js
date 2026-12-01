@@ -186,6 +186,7 @@ function iniciar_herramientas() {
   navigator.serviceWorker?.addEventListener("message", recibir_del_trabajador);
   document.addEventListener("click", activar_sonido_al_tocar, { capture: true });
   window.addEventListener("pageshow", preparar_desbloqueo);
+  preparar_desbloqueo();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       preparar_desbloqueo();

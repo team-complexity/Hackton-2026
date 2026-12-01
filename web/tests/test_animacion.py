@@ -154,6 +154,9 @@ def registro_de_animaciones(pagina: Page) -> Page:
     pagina.add_init_script(
         """window.__animaciones = [];
         document.addEventListener("animationstart", (evento) => {
+          if (!["confirmar-pago", "dibujar-palomita"].includes(evento.animationName)) {
+            return;
+          }
           const animacion = evento.target.getAnimations()
             .find(({ animationName }) => animationName === evento.animationName);
           if (!animacion) {
