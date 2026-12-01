@@ -259,6 +259,13 @@ class ServidorSimulado:
         self._rechazos: dict[str, int] = {}
         self._canales_mudos: set[str] = set()
         self._permitir_sin_vencimiento = True
+        self._autenticada = True
+        self._cuenta = {
+            "id": "negocio-demo",
+            "nombre": "Negocio de prueba",
+            "correo": "demo@example.com",
+        }
+        self._contrasena = "Segura-demo-123!"
         self._suscriptores: dict[str, list[asyncio.Queue[_Mensaje]]] = {}
         self._candado = threading.Lock()
         self._bucle: asyncio.AbstractEventLoop | None = None
@@ -328,6 +335,13 @@ class ServidorSimulado:
             self._rechazos.clear()
             self._canales_mudos.clear()
             self._permitir_sin_vencimiento = True
+            self._autenticada = True
+            self._cuenta = {
+                "id": "negocio-demo",
+                "nombre": "Negocio de prueba",
+                "correo": "demo@example.com",
+            }
+            self._contrasena = "Segura-demo-123!"
             self._hora = int(time.time())
             self.retry_ms = 3000
         self._en_bucle(self._cerrar_todos)
@@ -471,6 +485,15 @@ class ServidorSimulado:
         with self._candado:
             self._config_js = texto
 
+    def quitar_sesion(self) -> None:
+        """Hace que la próxima navegación vea el formulario de acceso."""
+        with self._candado:
+            self._autenticada = False
+
+    def _sesion_activa(self) -> bool:
+        with self._candado:
+            return self._autenticada
+
     def _anotar(self, metodo: str, ruta: str, partes: list[bytes]) -> None:
         bruto = b"".join(partes)
         cuerpo: object = None
@@ -490,9 +513,81 @@ class ServidorSimulado:
 
         api = FastAPI(lifespan=vida)
 
+        @api.get("/api/auth/sesion")
+        async def ver_sesion() -> JSONResponse:
+            with self._candado:
+                if not self._autenticada:
+                    return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
+                return JSONResponse(dict(self._cuenta))
+
+        @api.post("/api/auth/registro")
+        async def registrar_cuenta(request: Request) -> JSONResponse:
+            datos = await self._leer_json(request)
+            if (
+                datos is None
+                or not isinstance(datos.get("nombre"), str)
+                or not 2 <= len(datos["nombre"].strip()) <= 80
+                or not isinstance(datos.get("correo"), str)
+                or "@" not in datos["correo"]
+                or not isinstance(datos.get("contrasena"), str)
+                or len(datos["contrasena"]) < 12
+            ):
+                return JSONResponse(
+                    {"detail": "Los datos de acceso no son válidos."}, status_code=422
+                )
+            with self._candado:
+                self._cuenta = {
+                    "id": "negocio-registro",
+                    "nombre": datos["nombre"].strip(),
+                    "correo": datos["correo"].strip().lower(),
+                }
+                self._contrasena = datos["contrasena"]
+                self._autenticada = True
+                cuenta = dict(self._cuenta)
+            respuesta = JSONResponse(cuenta, status_code=201)
+            respuesta.set_cookie(
+                "pago_facil_sesion", "sesion-de-prueba", httponly=True, samesite="lax"
+            )
+            return respuesta
+
+        @api.post("/api/auth/iniciar-sesion")
+        async def iniciar_sesion(request: Request) -> JSONResponse:
+            datos = await self._leer_json(request)
+            if datos is None:
+                return JSONResponse(
+                    {"detail": "Los datos de acceso no son válidos."}, status_code=422
+                )
+            with self._candado:
+                coincide = (
+                    datos.get("correo", "").strip().lower() == self._cuenta["correo"]
+                    and datos.get("contrasena") == self._contrasena
+                )
+                if coincide:
+                    self._autenticada = True
+                    cuenta = dict(self._cuenta)
+                else:
+                    cuenta = None
+            if cuenta is None:
+                return JSONResponse({"detail": "Correo o contraseña incorrectos"}, status_code=401)
+            respuesta = JSONResponse(cuenta)
+            respuesta.set_cookie(
+                "pago_facil_sesion", "sesion-de-prueba", httponly=True, samesite="lax"
+            )
+            return respuesta
+
+        @api.post("/api/auth/cerrar-sesion", status_code=204)
+        async def cerrar_sesion() -> Response:
+            with self._candado:
+                self._autenticada = False
+            respuesta = Response(status_code=204)
+            respuesta.delete_cookie("pago_facil_sesion", httponly=True, samesite="lax")
+            return respuesta
+
         @api.post("/api/cobros")
         async def crear_cobro(request: Request) -> Response:
             """Crea un cobro de prueba o responde lo programado (spec 002, R-2)."""
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
             datos = await self._leer_json(request)
             dispositivo = None if datos is None else datos.get("dispositivo")
             if dispositivo is not None and not _forma_valida(dispositivo, _DISPOSITIVO):
@@ -551,6 +646,8 @@ class ServidorSimulado:
 
         @api.post("/api/avisos/suscripcion")
         async def suscribir(request: Request) -> JSONResponse:
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
             datos = await self._leer_aviso(request)
             if datos is None or not _suscripcion_valida(datos.get("suscripcion")):
                 return JSONResponse({"detail": _DETALLE_SUSCRIPCION}, status_code=422)
@@ -558,6 +655,8 @@ class ServidorSimulado:
 
         @api.post("/api/avisos/prueba")
         async def probar(request: Request) -> JSONResponse:
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
             if await self._leer_aviso(request) is None:
                 return JSONResponse({"detail": _DETALLE_PRUEBA}, status_code=422)
             return self._respuesta_de_aviso("prueba", 202)
@@ -565,6 +664,8 @@ class ServidorSimulado:
         @api.get("/api/cobros/{cobro_id}")
         async def ver_cobro(cobro_id: str) -> JSONResponse:
             """Devuelve el cobro guardado, o 404 si no está (spec 002, R-2)."""
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
             with self._candado:
                 cobro = self._guardados.get(cobro_id)
                 if cobro is None:
@@ -574,6 +675,8 @@ class ServidorSimulado:
         @api.post("/api/cobros/{cobro_id}/cancelar")
         async def cancelar_cobro(cobro_id: str, request: Request) -> Response:
             """Cancela un cobro pendiente y avisa por el canal (spec 001, RF-023)."""
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
             await request.body()
             with self._candado:
                 demora = self._demora_cancelar
@@ -594,6 +697,8 @@ class ServidorSimulado:
         @api.get("/api/cobros/{cobro_id}/eventos")
         async def eventos_cobro(cobro_id: str) -> Response:
             """Abre el canal: retry, estado y después lo que se empuje (spec 002, R-2)."""
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
             with self._candado:
                 rechazo = self._rechazos.get(cobro_id)
                 cobro = self._guardados.get(cobro_id)

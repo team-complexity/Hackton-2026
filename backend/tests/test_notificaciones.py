@@ -35,6 +35,7 @@ from tests.conftest import (
     LLAVE_FALSA,
     SECRETO_FALSO,
     PeySimulado,
+    autenticar_de_prueba,
     enviar_aviso,
     pago,
 )
@@ -469,6 +470,7 @@ def entorno():
     """App con pey simulado y el servicio de avisos aún sin enganchar."""
     mundo = _Entorno()
     with TestClient(mundo.app) as cliente:
+        autenticar_de_prueba(cliente)
         mundo.cliente = cliente
         yield mundo
 

@@ -29,6 +29,7 @@ from tests.conftest import (
     LLAVE_FALSA,
     SECRETO_FALSO,
     PeySimulado,
+    autenticar_de_prueba,
     enviar_aviso,
     pago,
 )
@@ -169,6 +170,7 @@ def cliente_avisos(
         cliente_push,
     )
     with TestClient(aplicacion) as cliente:
+        autenticar_de_prueba(cliente)
         cliente.publica = config.vapid_llave_publica
         yield cliente
 
@@ -223,6 +225,7 @@ def test_con_llaves_la_app_engancha_el_notificador(
     aplicacion = _app_con_avisos(_configuracion_avisos(), pey, reloj, almacen, cliente_push)
 
     with TestClient(aplicacion) as cliente:
+        autenticar_de_prueba(cliente)
         assert cliente.post("/api/avisos/suscripcion", json=_cuerpo()).status_code == 200
         cobro = cliente.post("/api/cobros", json={"monto": 1, "dispositivo": DISPOSITIVO})
         assert cobro.status_code == 201
@@ -427,7 +430,9 @@ def test_probar_aviso_responde_sin_esperar_el_envio(
 
     async def comprobar_respuesta() -> None:
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=aplicacion), base_url="http://testserver"
+            transport=httpx.ASGITransport(app=aplicacion),
+            base_url="http://testserver",
+            cookies={"pago_facil_sesion": cliente.cookies.get("pago_facil_sesion")},
         ) as http:
             solicitud = asyncio.create_task(
                 http.post("/api/avisos/prueba", json={"dispositivo": DISPOSITIVO})
@@ -446,6 +451,7 @@ def test_probar_aviso_responde_sin_esperar_el_envio(
                 await solicitud
 
     with TestClient(aplicacion) as cliente:
+        autenticar_de_prueba(cliente)
         assert cliente.post("/api/avisos/suscripcion", json=_cuerpo()).status_code == 200
         cliente.portal.call(comprobar_respuesta)
         cliente.portal.call(aplicacion.state.notificador.esperar_envios)

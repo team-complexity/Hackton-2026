@@ -10,7 +10,7 @@ const consultas_en_curso = new Map();
  * @param {string} ruta
  * @returns {string}
  */
-function direccion(ruta) {
+export function direccion(ruta) {
   return window.PAGO_FACIL.servidor + ruta;
 }
 
@@ -42,6 +42,7 @@ export async function crear_cobro(monto, concepto, duracion_segundos, dispositiv
   try {
     const respuesta = await fetch(direccion("/api/cobros"), {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cuerpo),
       signal: controlador.signal,
@@ -95,7 +96,10 @@ export function ver_cobro(id) {
  */
 async function consultar_cobro(id) {
   try {
-    const respuesta = await fetch(direccion(`/api/cobros/${id}`), { cache: "no-store" });
+    const respuesta = await fetch(direccion(`/api/cobros/${id}`), {
+      cache: "no-store",
+      credentials: "include",
+    });
     if (respuesta.status === 200) {
       return { cobro: await respuesta.json() };
     }
@@ -119,6 +123,7 @@ export async function cancelar_cobro(id) {
   try {
     const respuesta = await fetch(direccion(`/api/cobros/${id}/cancelar`), {
       method: "POST",
+      credentials: "include",
     });
     if (respuesta.status === 200) {
       return { cobro: await respuesta.json() };
@@ -185,6 +190,7 @@ async function pedir_aviso(ruta, estado_de_exito, cuerpo) {
     const respuesta = await fetch(direccion(`/api/avisos/${ruta}`), {
       ...opciones,
       signal: controlador.signal,
+      credentials: "include",
     });
     const datos = await respuesta.json();
     if (respuesta.status === estado_de_exito) {

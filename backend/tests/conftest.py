@@ -228,10 +228,35 @@ def app(configuracion: Configuracion, pey: PeySimulado, reloj: RelojFalso) -> Fa
 
 
 @pytest.fixture
-def cliente(app: FastAPI):
-    """Cliente HTTP contra la app de prueba."""
+def cliente_sin_sesion(app: FastAPI):
+    """Cliente HTTP anónimo para probar las rutas de acceso."""
     with TestClient(app) as cliente_http:
         yield cliente_http
+
+
+def autenticar_de_prueba(cliente_http: TestClient) -> None:
+    """Registra una cuenta o la reutiliza tras reiniciar una app sobre el mismo almacén."""
+    respuesta = cliente_http.post(
+        "/api/auth/registro",
+        json={
+            "nombre": "Negocio de prueba",
+            "correo": "negocio-prueba@example.com",
+            "contrasena": "Contrasena-segura-123",
+        },
+    )
+    if respuesta.status_code == 409:
+        respuesta = cliente_http.post(
+            "/api/auth/iniciar-sesion",
+            json={"correo": "negocio-prueba@example.com", "contrasena": "Contrasena-segura-123"},
+        )
+    assert respuesta.status_code in (200, 201)
+
+
+@pytest.fixture
+def cliente(cliente_sin_sesion: TestClient):
+    """Cliente HTTP que ya tiene una cuenta de prueba autenticada."""
+    autenticar_de_prueba(cliente_sin_sesion)
+    yield cliente_sin_sesion
 
 
 @pytest.fixture

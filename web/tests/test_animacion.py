@@ -241,7 +241,7 @@ def test_al_terminar_la_animacion_la_palomita_queda_dibujada(
 
 
 def test_con_reducir_movimiento_no_hay_animacion(pagina: Page, servidor: ServidorSimulado) -> None:
-    """El fondo es verde y la palomita aparece completa sin movimiento (spec 005, RF-039)."""
+    """El fondo usa el tema y la palomita aparece completa sin movimiento (spec 005, RF-039)."""
     pagina.emulate_media(reduced_motion="reduce")
     abrir(pagina, servidor)
     _cobrar_y_recibir(pagina, servidor)
@@ -258,7 +258,7 @@ def test_con_reducir_movimiento_no_hay_animacion(pagina: Page, servidor: Servido
     assert not movimiento
     assert vista.locator(_PALOMITA).is_visible()
     expect(vista.locator(_TRAZO)).to_have_css("stroke-dashoffset", "0px")
-    expect(pagina.locator("body")).to_have_css("background-color", "rgb(18, 138, 62)")
+    expect(pagina.locator("body")).to_have_css("background-color", "rgb(8, 11, 18)")
 
 
 def test_un_segundo_pago_vuelve_a_animar(

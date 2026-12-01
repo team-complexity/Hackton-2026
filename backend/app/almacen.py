@@ -71,6 +71,7 @@ class _PagoPlano(TypedDict):
 
 class _CobroPlano(TypedDict):
     id: str
+    negocio_id: str | None
     monto: Decimal | None
     concepto: str
     num_ref: str
@@ -138,6 +139,20 @@ class NotificacionPendiente:
     creada_en: float
 
 
+@dataclass(frozen=True)
+class Cuenta:
+    """Cuenta del negocio que crea cobros (schema inicial, negocios)."""
+
+    id: str
+    nombre: str
+    correo: str
+    contrasena_hash: str
+
+    def publico(self) -> dict[str, str]:
+        """Datos de la cuenta que pueden llegar a la web, nunca el hash."""
+        return {"id": self.id, "nombre": self.nombre, "correo": self.correo}
+
+
 @dataclass
 class _Datos:
     """Diccionarios compartidos para simular un reinicio (spec 003, RF-005, DP-6)."""
@@ -149,6 +164,9 @@ class _Datos:
     conciliado_hasta: float | None
     dispositivos: dict[str, _DispositivoPlano] = field(default_factory=dict)
     notificaciones: dict[str, _NotificacionPlana] = field(default_factory=dict)
+    cuentas: dict[str, Cuenta] = field(default_factory=dict)
+    por_correo: dict[str, str] = field(default_factory=dict)
+    sesiones: dict[str, tuple[str, float]] = field(default_factory=dict)
 
     @classmethod
     def vacios(cls) -> "_Datos":
@@ -297,6 +315,34 @@ class Almacen(ABC):
     @abstractmethod
     async def responde(self, espera: float = 2) -> bool:
         """Verdadero si un ``select 1`` cabe en ``espera`` segundos (spec 003, RF-023, DP-31)."""
+
+    @abstractmethod
+    async def crear_cuenta(self, cuenta: Cuenta, espera: float = 5) -> None:
+        """Registra un negocio con correo único y hash de contraseña."""
+
+    @abstractmethod
+    async def cuenta_por_correo(self, correo: str, espera: float = 5) -> Cuenta | None:
+        """Busca una cuenta por su correo normalizado."""
+
+    @abstractmethod
+    async def cuenta_por_id(self, cuenta_id: str, espera: float = 5) -> Cuenta | None:
+        """Busca una cuenta por id, sin devolverla a una API pública directamente."""
+
+    @abstractmethod
+    async def guardar_sesion(
+        self, token_hash: str, cuenta_id: str, expira_en: float, espera: float = 5
+    ) -> None:
+        """Guarda una sesión opaca; solo se persiste el hash del token."""
+
+    @abstractmethod
+    async def cuenta_de_sesion(
+        self, token_hash: str, ahora: float, espera: float = 5
+    ) -> Cuenta | None:
+        """Devuelve la cuenta de una sesión vigente, o nada si expiró/no existe."""
+
+    @abstractmethod
+    async def revocar_sesion(self, token_hash: str, espera: float = 5) -> None:
+        """Revoca una sesión."""
 
 
 class AlmacenEnMemoria(Almacen):
@@ -572,6 +618,48 @@ class AlmacenEnMemoria(Almacen):
         del espera
         return True
 
+    async def crear_cuenta(self, cuenta: Cuenta, espera: float = 5) -> None:
+        del espera
+        correo = cuenta.correo.lower()
+        if cuenta.id in self.datos.cuentas or correo in self.datos.por_correo:
+            raise ErrorDeDatos("crear cuenta", "UniqueViolation")
+        self.datos.cuentas[cuenta.id] = cuenta
+        self.datos.por_correo[correo] = cuenta.id
+
+    async def cuenta_por_correo(self, correo: str, espera: float = 5) -> Cuenta | None:
+        del espera
+        cuenta_id = self.datos.por_correo.get(correo.lower())
+        return None if cuenta_id is None else self.datos.cuentas.get(cuenta_id)
+
+    async def cuenta_por_id(self, cuenta_id: str, espera: float = 5) -> Cuenta | None:
+        del espera
+        return self.datos.cuentas.get(cuenta_id)
+
+    async def guardar_sesion(
+        self, token_hash: str, cuenta_id: str, expira_en: float, espera: float = 5
+    ) -> None:
+        del espera
+        if cuenta_id not in self.datos.cuentas:
+            raise ErrorDeDatos("guardar sesión", "ForeignKeyViolation")
+        self.datos.sesiones[token_hash] = (cuenta_id, expira_en)
+
+    async def cuenta_de_sesion(
+        self, token_hash: str, ahora: float, espera: float = 5
+    ) -> Cuenta | None:
+        del espera
+        sesion = self.datos.sesiones.get(token_hash)
+        if sesion is None:
+            return None
+        cuenta_id, expira_en = sesion
+        if ahora >= expira_en:
+            self.datos.sesiones.pop(token_hash, None)
+            return None
+        return self.datos.cuentas.get(cuenta_id)
+
+    async def revocar_sesion(self, token_hash: str, espera: float = 5) -> None:
+        del espera
+        self.datos.sesiones.pop(token_hash, None)
+
     def _armar(self, plano: _CobroPlano) -> Cobro:
         """Cobro nuevo con el reloj de este almacén (spec 003, RF-006, DP-12)."""
         monto = plano["monto"]
@@ -589,6 +677,7 @@ class AlmacenEnMemoria(Almacen):
         ]
         return Cobro(
             id=plano["id"],
+            negocio_id=plano["negocio_id"],
             monto=monto,
             concepto=plano["concepto"],
             num_ref=plano["num_ref"],
@@ -624,6 +713,7 @@ def _plano_de(cobro: Cobro) -> _CobroPlano:
     """Copia los campos. Los pagos entran solo por ``registrar_pago`` (spec 003, RF-001, RF-002)."""
     return {
         "id": cobro.id,
+        "negocio_id": cobro.negocio_id,
         "monto": cobro.monto,
         "concepto": cobro.concepto,
         "num_ref": cobro.num_ref,

@@ -57,6 +57,8 @@ export class Escucha {
     this._terminada = false;
     /** @type {number | null} */
     this.tope_local = null;
+    /** @type {number | null} */
+    this._fecha_tope = null;
     /** @type {number} */
     this._tope = 0;
   }
@@ -66,19 +68,21 @@ export class Escucha {
    * @returns {void}
    */
   _fijar_tope(cobro) {
-    const ahora = Date.now() / 1000 + this.desfase;
+    const ahora_local = Date.now() / 1000;
+    const ahora = ahora_local + this.desfase;
     const fin = typeof cobro.fin_ventana === "number" ? cobro.fin_ventana : ahora + 86_400;
     this.tope_local = Math.min(fin, ahora + TOPE_ANTERIOR_LARGO_SEGUNDOS);
+    this._fecha_tope = ahora_local + (this.tope_local - ahora);
   }
 
   /**
    * @returns {boolean}
    */
   _ya_paso_el_tope() {
-    if (this.tope_local == null) {
+    if (this._fecha_tope == null) {
       return false;
     }
-    return Date.now() / 1000 + this.desfase >= this.tope_local;
+    return Date.now() / 1000 >= this._fecha_tope;
   }
 
   /**
@@ -99,7 +103,13 @@ export class Escucha {
     if (this.tope_local == null || this._terminada || !this.es_anterior) {
       return;
     }
-    const falta_ms = (this.tope_local - (Date.now() / 1000 + this.desfase)) * 1000;
+    if (this._fecha_tope == null) {
+      if (!this.cobro) {
+        return;
+      }
+      this._fecha_tope = this.tope_local - this.desfase;
+    }
+    const falta_ms = (this._fecha_tope - Date.now() / 1000) * 1000;
     if (falta_ms <= 0) {
       this._al_recibir({ tipo: "fin", escucha: this });
       this.terminar();
@@ -173,7 +183,7 @@ export class Escucha {
     }
     this.canal = "abriendo";
     const url = `${window.PAGO_FACIL.servidor}/api/cobros/${this.id}/eventos`;
-    const fuente = new EventSource(url);
+    const fuente = new EventSource(url, { withCredentials: true });
     this._fuente = fuente;
     fuente.addEventListener("open", () => {
       if (this._fuente !== fuente || this._terminada) {
@@ -453,6 +463,23 @@ export class Escuchas {
     this._en_pantalla = cobro.id;
     this._repartir();
     this._recordar();
+  }
+
+  /**
+   * Reintenta el cobro visible sin descartar los cobros anteriores.
+   *
+   * @param {string} id
+   * @returns {void}
+   */
+  reintentar_en_pantalla(id) {
+    if (this._por_id.has(id)) {
+      return;
+    }
+    this._pedir_pantalla_encendida();
+    const escucha = this._agregar(id, null);
+    this._en_pantalla = id;
+    this._recordar();
+    escucha.recuperar();
   }
 
   /**

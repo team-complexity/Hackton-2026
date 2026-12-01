@@ -1,4 +1,5 @@
 import { identificar_dispositivo, iniciar_avisos } from "./avisos.js";
+import { mostrar_acceso, mostrar_cuenta } from "./autenticacion.js";
 import {
   desfase,
   es_sin_vencimiento,
@@ -11,13 +12,14 @@ import { descargar_qr } from "./descarga.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
-import { cancelar_cobro, crear_cobro, ver_cobro } from "./servidor.js";
+import { cancelar_cobro, crear_cobro, direccion, ver_cobro } from "./servidor.js";
 import { aplicar_tecla, cobrar_activo, evaluar_expresion } from "./teclado.js";
 import {
   fijar_mensaje_descarga,
   fijar_mostrar_qr,
   mostrar_activar_sonido,
   mostrar_aviso_anterior,
+  mostrar_demo,
   mostrar_error,
   mostrar_generando,
   mostrar_pagado,
@@ -59,6 +61,9 @@ let escucha_sin_vencimiento_terminada = false;
 
 /** @type {object | null} */
 let cobro_actual = null;
+
+/** @type {string | null} */
+let cobro_error_id = null;
 
 /** @type {object | null} */
 let ultimo_pago = null;
@@ -124,6 +129,7 @@ const escuchas = new Escuchas({
       volver_al_teclado();
       return;
     }
+    cobro_error_id = id;
     parar_cuenta();
     cobro_actual = null;
     estado.vista = "error";
@@ -141,24 +147,56 @@ const escuchas = new Escuchas({
   },
 });
 
-mostrar_teclado(estado);
-conectar();
-if (apertura_inicial) {
-  const consulta = ver_cobro(apertura_inicial.cobro_id);
-  recuperar({ cobro_id: apertura_inicial.cobro_id, consulta });
-  void abrir_pago(apertura_inicial, consulta).finally(() => { apertura_inicial = null; });
-} else {
-  recuperar();
-}
-navigator.serviceWorker?.addEventListener("message", recibir_del_trabajador);
-document.addEventListener("click", activar_sonido_al_tocar, { capture: true });
-window.addEventListener("pageshow", preparar_desbloqueo);
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
-    preparar_desbloqueo();
+void iniciar_aplicacion();
+
+/** Solo inicia herramientas internas después de comprobar la sesión del negocio. */
+async function iniciar_aplicacion() {
+  try {
+    const respuesta = await fetch(direccion("/api/auth/sesion"), {
+      cache: "no-store",
+      credentials: "include",
+    });
+    if (respuesta.status === 401) {
+      mostrar_acceso();
+      return;
+    }
+    if (!respuesta.ok) {
+      throw new Error("No se pudo validar la sesión.");
+    }
+    mostrar_cuenta(await respuesta.json());
+    iniciar_herramientas();
+  } catch (_error) {
+    mostrar_acceso("No se pudo validar tu sesión. Revisa tu conexión e inténtalo otra vez.");
   }
-});
-iniciar_avisos(document.getElementById("avisos"), dispositivo, registrar_trabajador());
+}
+
+function iniciar_herramientas() {
+  document.querySelector(".aplicacion")?.classList.add("autenticado");
+  mostrar_teclado(estado);
+  actualizar_panel("cobrar");
+  conectar();
+  if (apertura_inicial) {
+    const consulta = ver_cobro(apertura_inicial.cobro_id);
+    recuperar({ cobro_id: apertura_inicial.cobro_id, consulta });
+    void abrir_pago(apertura_inicial, consulta).finally(() => { apertura_inicial = null; });
+  } else {
+    recuperar();
+  }
+  navigator.serviceWorker?.addEventListener("message", recibir_del_trabajador);
+  document.addEventListener("click", activar_sonido_al_tocar, { capture: true });
+  window.addEventListener("pageshow", preparar_desbloqueo);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      preparar_desbloqueo();
+    }
+  });
+  iniciar_avisos(document.getElementById("avisos"), dispositivo, registrar_trabajador());
+  window.addEventListener("offline", avisar_sin_conexion);
+  window.addEventListener("online", limpiar_sin_conexion);
+  if (!navigator.onLine) {
+    avisar_sin_conexion();
+  }
+}
 
 /**
  * El destino identifica un pago público del servidor (spec 005, RF-033, QP-1).
@@ -279,6 +317,7 @@ function mostrar_pago_anterior(pago, cobro, reabrir = false) {
  */
 function conectar() {
   const raiz = document.getElementById("vistas");
+  const navegacion = document.getElementById("navegacion-panel");
   if (!raiz) {
     return;
   }
@@ -311,6 +350,10 @@ function conectar() {
   for (const boton of raiz.querySelectorAll('[data-prueba="nuevo-cobro"]')) {
     boton.addEventListener("click", al_nuevo);
   }
+  const reintentar = raiz.querySelector('[data-prueba="reintentar"]');
+  if (reintentar) {
+    reintentar.addEventListener("click", reintentar_cobro);
+  }
   const libre = raiz.querySelector('[data-prueba="monto-libre"]');
   if (libre) {
     libre.addEventListener("click", () => {
@@ -331,6 +374,9 @@ function conectar() {
       void al_cancelar();
     });
   }
+  raiz.addEventListener("click", al_click_demo);
+  navegacion?.addEventListener("click", al_click_demo);
+  document.addEventListener("keydown", al_teclado_fisico);
 }
 
 /**
@@ -343,6 +389,20 @@ function al_nuevo() {
   volver_al_teclado();
 }
 
+/** Reconsulta el mismo cobro y restaura la escucha tras un error recuperable. */
+function reintentar_cobro() {
+  const id = cobro_error_id;
+  if (!id || estado.accion_en_curso) {
+    return;
+  }
+  cobro_error_id = null;
+  estado.vista = "recuperando";
+  estado.en_pantalla = id;
+  estado.mensaje = "";
+  mostrar_recuperando();
+  escuchas.reintentar_en_pantalla(id);
+}
+
 /**
  * Deja el cobro en pantalla como anterior y vuelve al teclado vacío
  * (spec 002, RF-042, RF-043, RF-048, RF-049, RF-074).
@@ -353,6 +413,7 @@ function volver_al_teclado() {
   escuchas.pasar_a_anterior();
   parar_cuenta();
   cobro_actual = null;
+  cobro_error_id = null;
   estado.vista = "teclado";
   estado.monto = "";
   estado.expresion = "";
@@ -383,6 +444,11 @@ async function al_cancelar() {
     return;
   }
   if (cobro_actual.estado !== "pendiente") {
+    return;
+  }
+  if (navigator.onLine === false) {
+    mensaje_cancelar = "Sin conexión. Revisa tu internet.";
+    pintar_qr_actual();
     return;
   }
   const id = cobro_actual.id;
@@ -424,6 +490,84 @@ function al_tecla(evento) {
 }
 
 /**
+ * Usa el teclado físico en la pantalla de cobro (issue #162).
+ *
+ * @param {KeyboardEvent} evento
+ * @returns {void}
+ */
+function al_teclado_fisico(evento) {
+  if (estado.vista !== "teclado") {
+    return;
+  }
+  if (evento.ctrlKey || evento.altKey || evento.metaKey) {
+    return;
+  }
+  const destino = evento.target;
+  if (
+    destino instanceof HTMLElement &&
+    (destino.isContentEditable ||
+      destino.tagName === "INPUT" ||
+      destino.tagName === "TEXTAREA" ||
+      destino.tagName === "SELECT")
+  ) {
+    return;
+  }
+  const tecla = tecla_fisica(evento);
+  if (!tecla) {
+    return;
+  }
+  if (
+    tecla === "cobrar" &&
+    destino instanceof HTMLElement &&
+    (destino.tagName === "BUTTON" || destino.tagName === "A")
+  ) {
+    return;
+  }
+  evento.preventDefault();
+  if (tecla === "cobrar") {
+    al_cobrar();
+    return;
+  }
+  const actual = estado.expresion ?? estado.monto ?? "";
+  const siguiente = aplicar_tecla(actual, tecla);
+  estado.expresion = siguiente;
+  estado.monto = siguiente;
+  estado.mensaje = "";
+  estado.vista = "teclado";
+  mostrar_teclado(estado);
+}
+
+/**
+ * @param {KeyboardEvent} evento
+ * @returns {string | null}
+ */
+function tecla_fisica(evento) {
+  const { key } = evento;
+  if (/^[0-9]$/.test(key)) {
+    return key;
+  }
+  if (key === "." || key === ",") {
+    return "punto";
+  }
+  if (key === "+") {
+    return "mas";
+  }
+  if (key === "*" || key === "x" || key === "X") {
+    return "por";
+  }
+  if (key === "Backspace") {
+    return "borrar";
+  }
+  if (key === "Escape") {
+    return "limpiar";
+  }
+  if (key === "Enter") {
+    return "cobrar";
+  }
+  return null;
+}
+
+/**
  * Pide el cobro. El segundo toque se ignora mientras el primero no termina
  * (spec 002, RF-009, RF-010, RF-011, RF-014, RF-025).
  *
@@ -447,6 +591,12 @@ function al_cobrar() {
  */
 async function pedir_cobro(monto) {
   if (estado.accion_en_curso) {
+    return;
+  }
+  if (navigator.onLine === false) {
+    estado.mensaje = "Sin conexión. Revisa tu internet.";
+    estado.vista = "teclado";
+    mostrar_teclado(estado);
     return;
   }
   if (!estado.sonido_desbloqueado) {
@@ -755,6 +905,229 @@ function registrar_trabajador() {
   } catch {
     return null;
   }
+}
+
+/**
+ * Abre vistas demo/mock sin backend (issues #30,#39,#40,#93,#127,#129).
+ *
+ * @param {MouseEvent} evento
+ * @returns {void}
+ */
+function al_click_demo(evento) {
+  const objetivo = evento.target;
+  if (!(objetivo instanceof Element)) {
+    return;
+  }
+  const boton = objetivo.closest("button[data-prueba]");
+  if (!(boton instanceof HTMLButtonElement)) {
+    return;
+  }
+  const prueba = boton.getAttribute("data-prueba") ?? "";
+  if (prueba === "demo-volver" || prueba === "demo-ir-cobro") {
+    volver_al_teclado();
+    actualizar_panel("cobrar");
+    return;
+  }
+  const mapa = {
+    "panel-inicio": "inicio",
+    "demo-historial": "historial",
+    "demo-ir-historial": "historial",
+    "demo-cuentas": "cuentas",
+    "demo-cupones": "cupones",
+    "demo-premium": "premium",
+    "demo-chatbot": "chatbot",
+  };
+  const nombre = mapa[prueba];
+  if (nombre) {
+    mostrar_demo(nombre);
+    actualizar_panel(nombre);
+    return;
+  }
+  manejar_accion_demo(prueba);
+}
+
+/** Actualiza el elemento activo y la ruta visible del panel. */
+function actualizar_panel(vista) {
+  const destinos = {
+    inicio: ["panel-inicio", "Inicio"],
+    cobrar: ["demo-ir-cobro", "Cobrar"],
+    historial: ["demo-historial", "Historial"],
+    cuentas: ["demo-cuentas", "Cuentas"],
+    cupones: ["demo-cupones", "Cupones"],
+    premium: ["demo-premium", "Premium"],
+    chatbot: ["demo-chatbot", "Asistente"],
+  };
+  const [prueba_activa, etiqueta] = destinos[vista] ?? destinos.cobrar;
+  const navegacion = document.getElementById("navegacion-panel");
+  if (navegacion) {
+    for (const boton of navegacion.querySelectorAll("[data-prueba]")) {
+      const activo = boton.getAttribute("data-prueba") === prueba_activa;
+      boton.classList.toggle("activo", activo);
+      if (activo) {
+        boton.setAttribute("aria-current", "page");
+      } else {
+        boton.removeAttribute("aria-current");
+      }
+    }
+  }
+  const migas = document.getElementById("breadcrumb");
+  if (migas) {
+    migas.textContent = etiqueta;
+  }
+}
+
+/** Actualiza los filtros sobre los movimientos ficticios ya renderizados. */
+function actualizar_historial_demo(filtro) {
+  const botones = document.querySelectorAll('button[data-prueba^="demo-historial-filtro-"]');
+  if (filtro) {
+    for (const boton of botones) {
+      boton.setAttribute(
+        "aria-pressed",
+        boton.getAttribute("data-prueba") === `demo-historial-filtro-${filtro}` ? "true" : "false",
+      );
+    }
+  }
+  const seleccionado = document.querySelector(
+    'button[data-prueba^="demo-historial-filtro-"][aria-pressed="true"]',
+  );
+  const estado = seleccionado?.getAttribute("data-prueba")?.replace(
+    "demo-historial-filtro-",
+    "",
+  ) ?? "todos";
+  const campo = document.querySelector('[data-prueba="demo-historial-busqueda"]');
+  const consulta = campo instanceof HTMLInputElement ? campo.value.trim().toLocaleLowerCase() : "";
+  let cantidad = 0;
+  for (const movimiento of document.querySelectorAll('[data-prueba="demo-movimiento"]')) {
+    const coincide_estado = estado === "todos" || movimiento.getAttribute("data-estado") === estado;
+    const coincide_texto = !consulta || movimiento.textContent.toLocaleLowerCase().includes(consulta);
+    movimiento.hidden = !(coincide_estado && coincide_texto);
+    cantidad += Number(!movimiento.hidden);
+  }
+  const resultados = document.querySelector('[data-prueba="demo-historial-resultados"]');
+  if (resultados instanceof HTMLElement) {
+    resultados.textContent = `Mostrando ${cantidad} ${cantidad === 1 ? "movimiento" : "movimientos"} de ejemplo.`;
+  }
+  const vacio = document.querySelector('[data-prueba="demo-historial-vacio"]');
+  if (vacio instanceof HTMLElement) {
+    vacio.hidden = cantidad !== 0;
+    vacio.textContent = "Sin resultados de ejemplo para estos filtros.";
+  }
+}
+
+/**
+ * Interacciones locales para pantallas demo/mock.
+ *
+ * @param {string} prueba
+ * @returns {void}
+ */
+function manejar_accion_demo(prueba) {
+  if (prueba === "demo-cuenta-principal" || prueba === "demo-cuenta-sucursal") {
+    const estado = document.querySelector('[data-prueba="demo-cuentas-estado"]');
+    const cuenta = prueba === "demo-cuenta-principal" ? "Cuenta principal" : "Cuenta sucursal";
+    if (estado instanceof HTMLElement) {
+      estado.textContent = `Demo: ${cuenta} seleccionada; los cobros reales no cambian.`;
+    }
+    for (const boton of document.querySelectorAll('button[data-prueba^="demo-cuenta-"]')) {
+      boton.setAttribute("aria-pressed", boton.getAttribute("data-prueba") === prueba ? "true" : "false");
+    }
+    return;
+  }
+  if (prueba.startsWith("demo-historial-filtro-")) {
+    actualizar_historial_demo(prueba.replace("demo-historial-filtro-", ""));
+    return;
+  }
+  if (prueba === "demo-historial-buscar") {
+    actualizar_historial_demo("");
+    return;
+  }
+  if (prueba === "demo-historial-limpiar") {
+    const campo = document.querySelector('[data-prueba="demo-historial-busqueda"]');
+    if (campo instanceof HTMLInputElement) {
+      campo.value = "";
+    }
+    actualizar_historial_demo("");
+    return;
+  }
+  if (prueba === "demo-cupon-mostrar") {
+    const estado = document.querySelector('[data-prueba="demo-cupon-estado"]');
+    if (estado instanceof HTMLElement) {
+      estado.textContent =
+        "Enlace ficticio: https://pago-facil.demo/cupon/demo. No está publicado ni asociado a pagos reales.";
+    }
+    return;
+  }
+  if (prueba === "demo-premium-cta") {
+    const estado = document.querySelector('[data-prueba="demo-premium-estado"]');
+    if (estado instanceof HTMLElement) {
+      estado.textContent = "Demostración: no se inició compra, cobro ni suscripción.";
+    }
+    return;
+  }
+  if (prueba === "demo-chat-enviar") {
+    const entrada = document.querySelector('[data-prueba="demo-chat-texto"]');
+    const log = document.querySelector('[data-prueba="demo-chat-log"]');
+    const validacion = document.querySelector('[data-prueba="demo-chat-validacion"]');
+    const estado = document.querySelector('[data-prueba="demo-chat-estado"]');
+    if (!(entrada instanceof HTMLInputElement) || !(log instanceof HTMLElement)) return;
+    const texto = entrada.value.trim();
+    if (!texto) {
+      if (validacion instanceof HTMLElement) {
+        validacion.textContent = "Escribe un mensaje para probar la interacción local.";
+        validacion.hidden = false;
+      }
+      return;
+    }
+    if (validacion instanceof HTMLElement) {
+      validacion.textContent = "";
+      validacion.hidden = true;
+    }
+    const mensaje = document.createElement("p");
+    mensaje.className = "demo-chat-mensaje";
+    mensaje.textContent = `Tú: ${texto}`;
+    const respuesta = document.createElement("p");
+    respuesta.className = "demo-chat-mensaje demo-chat-respuesta";
+    respuesta.textContent = "Respuesta ilustrativa: no se envió a una IA ni se guardó.";
+    log.append(mensaje, respuesta);
+    log.scrollTop = log.scrollHeight;
+    entrada.value = "";
+    if (estado instanceof HTMLElement) {
+      estado.textContent = "Mensaje mostrado solo en esta pantalla de demostración.";
+    }
+  }
+}
+
+/**
+ * Avisa en todas las vistas cuando no hay conexión (issue #41).
+ *
+ * @returns {void}
+ */
+function avisar_sin_conexion() {
+  const aviso = document.querySelector('[data-prueba="estado-conexion"]');
+  if (aviso instanceof HTMLElement) {
+    aviso.textContent = "Sin conexión. La página intentará reconectarse cuando vuelva internet.";
+    aviso.hidden = false;
+  }
+}
+
+/**
+ * Quita el aviso de sin conexión cuando vuelve internet (issue #41).
+ *
+ * @returns {void}
+ */
+function limpiar_sin_conexion() {
+  const aviso = document.querySelector('[data-prueba="estado-conexion"]');
+  if (aviso instanceof HTMLElement) {
+    aviso.textContent = "";
+    aviso.hidden = true;
+  }
+  if (estado.vista !== "teclado") {
+    return;
+  }
+  if (estado.mensaje !== "Sin conexión. Revisa tu internet.") {
+    return;
+  }
+  estado.mensaje = "";
+  mostrar_teclado(estado);
 }
 
 export { servidor };

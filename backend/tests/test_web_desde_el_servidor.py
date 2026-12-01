@@ -9,7 +9,13 @@ from app.config import Configuracion
 from app.main import crear_app
 from app.pey import ClientePey
 from app.reloj import RelojFalso
-from tests.conftest import BASE_PEY_DE_PRUEBA, LLAVE_FALSA, SECRETO_FALSO, PeySimulado
+from tests.conftest import (
+    BASE_PEY_DE_PRUEBA,
+    LLAVE_FALSA,
+    SECRETO_FALSO,
+    PeySimulado,
+    autenticar_de_prueba,
+)
 
 
 def _preparar_web(carpeta: Path) -> None:
@@ -39,6 +45,7 @@ def test_con_carpeta_web_el_servidor_entrega_la_web(tmp_path: Path) -> None:
     _preparar_web(tmp_path)
     reloj = RelojFalso(inicio=1_794_700_000)
     with _cliente(reloj, str(tmp_path)) as cliente:
+        autenticar_de_prueba(cliente)
         pagina = cliente.get("/")
         config = cliente.get("/config.js")
     assert pagina.status_code == 200
@@ -52,6 +59,7 @@ def test_las_rutas_del_api_mandan_sobre_la_web(tmp_path: Path) -> None:
     _preparar_web(tmp_path)
     reloj = RelojFalso(inicio=1_794_700_000)
     with _cliente(reloj, str(tmp_path)) as cliente:
+        autenticar_de_prueba(cliente)
         salud = cliente.get("/salud")
         faltante = cliente.get("/api/cobros/noexiste")
     assert salud.status_code == 200

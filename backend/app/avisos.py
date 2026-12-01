@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
@@ -11,7 +12,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.almacen import Almacen, ErrorDeAlmacen, ErrorDeDatos
+from app.almacen import Almacen, Cuenta, ErrorDeAlmacen, ErrorDeDatos
 from app.config import Configuracion
 from app.eventos import LimitePorIp
 from app.notificaciones import Notificador
@@ -179,6 +180,7 @@ def incluir_avisos(
     almacen: Almacen,
     notificador: Notificador | None,
     reloj: Reloj,
+    autenticar: Callable[[Request], Awaitable[Cuenta]] | None = None,
 ) -> None:
     """Agrega las tres rutas. Sin llaves responden 503 (spec 005, RF-047, RF-048)."""
     limite_suscripcion = LimitePorIp(10, reloj)
@@ -196,6 +198,8 @@ def incluir_avisos(
     @router.post("/api/avisos/suscripcion")
     async def suscripcion(entrada: SuscripcionEntrada, request: Request) -> dict:
         """Guarda o confirma la suscripción del dispositivo (spec 005, RF-012, RF-049)."""
+        if autenticar is not None:
+            await autenticar(request)
         if not config.avisos_activos:
             raise HTTPException(503, MENSAJE_ACTIVAR)
         if not limite_suscripcion.permitir(_ip(request)):
@@ -218,6 +222,8 @@ def incluir_avisos(
     @router.post("/api/avisos/prueba", status_code=202)
     async def prueba(entrada: PruebaEntrada, request: Request) -> dict:
         """Programa un aviso de prueba solo para ese dispositivo (spec 005, RF-013 a RF-016)."""
+        if autenticar is not None:
+            await autenticar(request)
         if not config.avisos_activos or notificador is None:
             raise HTTPException(503, MENSAJE_SIN_LLAVES)
         if not limite_prueba_ip.permitir(_ip(request)):

@@ -10,7 +10,14 @@ from fastapi.testclient import TestClient
 
 from app.main import crear_app
 from app.pey import ClientePey
-from tests.conftest import BASE_PEY_DE_PRUEBA, CODI_QR_ID, LLAVE_FALSA, enviar_aviso, pago
+from tests.conftest import (
+    BASE_PEY_DE_PRUEBA,
+    CODI_QR_ID,
+    LLAVE_FALSA,
+    autenticar_de_prueba,
+    enviar_aviso,
+    pago,
+)
 
 MENSAJE_MONTO = "Escribe un monto mayor a $0 con máximo 2 decimales"
 MENSAJE_MAXIMO = "El monto máximo de la demo es $100"
@@ -233,6 +240,7 @@ def test_si_pey_falla_el_cobro_no_se_guarda_y_el_mensaje_dice_la_causa(
     caplog.set_level(logging.INFO, logger="pago_facil")
     if caso == "sin_llave":
         with _cliente_sin_llave(configuracion, pey, reloj) as cliente_http:
+            autenticar_de_prueba(cliente_http)
             respuesta = cliente_http.post("/api/cobros", json={"monto": 1, "concepto": "Tacos"})
             assert respuesta.status_code == estado_http
             assert respuesta.json()["detail"] == mensaje

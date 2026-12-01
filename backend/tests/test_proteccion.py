@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.main import crear_app
 from app.pey import ClientePey
-from tests.conftest import BASE_PEY_DE_PRUEBA
+from tests.conftest import BASE_PEY_DE_PRUEBA, autenticar_de_prueba
 
 MENSAJE_LIMITE = "Demasiados cobros seguidos. Espera un minuto."
 MENSAJE_CANALES = "Tienes demasiadas pantallas abiertas. Cierra otras e intenta de nuevo."
@@ -27,6 +27,7 @@ def _cliente(configuracion, pey, reloj, **cambios) -> TestClient:
 def test_limite_de_cobros_por_ip(configuracion, pey, reloj) -> None:
     """Diez cobros pasan; el 11.º no llama a pey. A los 60 s vuelve a pasar (RF-034)."""
     with _cliente(configuracion, pey, reloj, limite_cobros_por_minuto=10) as cliente:
+        autenticar_de_prueba(cliente)
         invalido = cliente.post("/api/cobros", json={"monto": -1})
         assert invalido.status_code == 422
         estados = [
@@ -50,6 +51,7 @@ def test_el_limite_usa_la_ip_real_detras_del_proxy(configuracion, pey, reloj) ->
     cabecera_b = {"X-Forwarded-For": "203.0.113.2"}
     cuerpo = {"monto": 1, "concepto": "Tacos"}
     with _cliente(configuracion, pey, reloj, limite_cobros_por_minuto=1) as cliente:
+        autenticar_de_prueba(cliente)
         primera = cliente.post("/api/cobros", json=cuerpo, headers=cabecera_a)
         segunda = cliente.post("/api/cobros", json=cuerpo, headers=cabecera_b)
         assert primera.status_code == 201
@@ -62,6 +64,7 @@ def test_el_limite_usa_la_ip_real_detras_del_proxy(configuracion, pey, reloj) ->
         limite_cobros_por_minuto=1,
         proxies_confiables="testclient",
     ) as cliente:
+        autenticar_de_prueba(cliente)
         una = cliente.post("/api/cobros", json=cuerpo, headers=cabecera_a)
         otra = cliente.post("/api/cobros", json=cuerpo, headers=cabecera_b)
         repeticion = cliente.post("/api/cobros", json=cuerpo, headers=cabecera_a)

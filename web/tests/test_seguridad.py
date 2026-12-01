@@ -26,8 +26,8 @@ class _LectorDePolitica(HTMLParser):
             self.content = datos["content"]
 
 
-def test_la_politica_solo_permite_conectarse_al_mismo_origen() -> None:
-    """connect-src queda en 'self' y el resto de la política no cambia (spec 003, RF-029)."""
+def test_la_politica_permite_el_api_https_configurado() -> None:
+    """El API puede tener origen HTTPS sin cambiar el resto de la política (spec 003, RF-029)."""
     html = (Path(__file__).resolve().parents[1] / "index.html").read_text(encoding="utf-8")
     lector = _LectorDePolitica()
     lector.feed(html)
@@ -38,7 +38,7 @@ def test_la_politica_solo_permite_conectarse_al_mismo_origen() -> None:
             continue
         nombre, _, valor = parte.partition(" ")
         directivas[nombre] = valor
-    assert directivas["connect-src"] == "'self'"
+    assert directivas["connect-src"] == "'self' http://localhost:* http://127.0.0.1:* https:"
     assert directivas["default-src"] == "'self'"
     assert directivas["script-src"] == "'self'"
     assert directivas["style-src"] == "'self'"
@@ -119,9 +119,12 @@ def _cobrar(pagina: Page, servidor: ServidorSimulado) -> str:
     return str(ids[-1])
 
 
-def _esperar_abierto(pagina: Page) -> None:
+def _esperar_abierto(pagina: Page, id_cobro: str) -> None:
     pagina.wait_for_function(
-        "() => window.__canales.some((canal) => canal.readyState === 1)",
+        """(id) => window.__canales.some(
+          (canal) => canal.url.includes(id) && canal.readyState === 1
+        )""",
+        arg=id_cobro,
         timeout=5_000,
     )
 
@@ -151,7 +154,7 @@ def test_todas_las_vistas_caben_en_320_px_y_muestran_pago_facil(
     assert caja["width"] >= ancho * 0.7 - 1
 
     id_cobro = str(list(servidor.cobros)[-1])
-    _esperar_abierto(pagina)
+    _esperar_abierto(pagina, id_cobro)
     servidor.agregar_pago(id_cobro, 25.5)
     expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
     _cabe(pagina)
@@ -159,7 +162,7 @@ def test_todas_las_vistas_caben_en_320_px_y_muestran_pago_facil(
     pagina.evaluate("() => localStorage.removeItem('pago_facil_escucha')")
     pagina.reload()
     id_cobro = _cobrar(pagina, servidor)
-    _esperar_abierto(pagina)
+    _esperar_abierto(pagina, id_cobro)
     servidor.emitir(id_cobro, "vencido", dict(servidor.cobros[id_cobro]))
     expect(pagina.locator('[data-prueba="vista-vencido"]')).to_be_visible()
     _cabe(pagina)
@@ -167,7 +170,7 @@ def test_todas_las_vistas_caben_en_320_px_y_muestran_pago_facil(
     pagina.evaluate("() => localStorage.removeItem('pago_facil_escucha')")
     pagina.reload()
     id_cobro = _cobrar(pagina, servidor)
-    _esperar_abierto(pagina)
+    _esperar_abierto(pagina, id_cobro)
     servidor.olvidar(id_cobro)
     servidor.cortar_canal(id_cobro, rechazar_con=404)
     expect(pagina.locator('[data-prueba="reconectando"]')).to_be_visible()
@@ -186,12 +189,12 @@ def test_la_web_solo_pide_cosas_al_servidor_configurado(
     servidor.fijar_hora(_HORA)
     abrir(pagina, servidor)
     id_cobro = _cobrar(pagina, servidor)
-    _esperar_abierto(pagina)
+    _esperar_abierto(pagina, id_cobro)
     servidor.agregar_pago(id_cobro, 25.5)
     expect(pagina.locator('[data-prueba="vista-pagado"]')).to_be_visible()
     pagina.locator('[data-prueba="nuevo-cobro"]').locator("visible=true").click()
     id_cobro = _cobrar(pagina, servidor)
-    _esperar_abierto(pagina)
+    _esperar_abierto(pagina, id_cobro)
     servidor.emitir(id_cobro, "vencido", dict(servidor.cobros[id_cobro]))
     expect(pagina.locator('[data-prueba="vista-vencido"]')).to_be_visible()
     servidor.cortar_canal(id_cobro, rechazar_con=503)

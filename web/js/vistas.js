@@ -31,11 +31,33 @@ function asegurar() {
 }
 
 /**
+ * Da nombre accesible y destino de foco a cada vista principal.
+ *
+ * @param {HTMLElement} vista
+ * @param {string} nombre
+ * @param {boolean} [titulo_visible]
+ * @returns {HTMLHeadingElement}
+ */
+function definir_region(vista, nombre, titulo_visible = false) {
+  vista.tabIndex = -1;
+  const titulo = document.createElement("h2");
+  titulo.id = `${vista.getAttribute("data-prueba")}-titulo`;
+  if (!titulo_visible) {
+    titulo.className = "solo-lectores";
+  }
+  titulo.textContent = nombre;
+  vista.setAttribute("aria-labelledby", titulo.id);
+  vista.prepend(titulo);
+  return titulo;
+}
+
+/**
  * @returns {HTMLElement}
  */
 function crear_teclado() {
   const vista = document.createElement("section");
   vista.setAttribute("data-prueba", "vista-teclado");
+  definir_region(vista, "Cobrar");
   vista.hidden = true;
 
   const expresion = document.createElement("div");
@@ -92,6 +114,8 @@ function crear_teclado() {
   concepto.type = "text";
   concepto.setAttribute("data-prueba", "concepto");
   concepto.setAttribute("maxlength", "40");
+  concepto.setAttribute("aria-label", "Concepto");
+  concepto.setAttribute("placeholder", "Concepto (opcional)");
   vista.append(concepto);
 
   const cobrar = document.createElement("button");
@@ -108,7 +132,9 @@ function crear_teclado() {
 
   const mensaje = document.createElement("p");
   mensaje.setAttribute("data-prueba", "mensaje");
+  mensaje.setAttribute("role", "status");
   vista.append(mensaje);
+
   const avisos = document.getElementById("plantilla-avisos");
   if (avisos instanceof HTMLTemplateElement) {
     vista.append(avisos.content.cloneNode(true));
@@ -143,10 +169,14 @@ function crear_tecla(nombre, texto, etiqueta, clase) {
 function crear_generando() {
   const vista = document.createElement("section");
   vista.setAttribute("data-prueba", "vista-generando");
+  definir_region(vista, "Generando QR");
   vista.hidden = true;
 
   const texto = document.createElement("p");
   texto.setAttribute("data-prueba", "generando");
+  texto.setAttribute("role", "status");
+  texto.setAttribute("aria-live", "polite");
+  texto.setAttribute("aria-atomic", "true");
   texto.textContent = TEXTO_GENERANDO;
 
   const indicador = document.createElement("span");
@@ -162,11 +192,12 @@ function crear_generando() {
 function crear_qr() {
   const vista = document.createElement("section");
   vista.setAttribute("data-prueba", "vista-qr");
+  definir_region(vista, "Código QR para cobrar");
   vista.hidden = true;
 
   const imagen = document.createElement("img");
   imagen.setAttribute("data-prueba", "qr");
-  imagen.alt = "QR";
+  imagen.alt = "Código QR para cobrar";
 
   const monto = document.createElement("p");
   monto.setAttribute("data-prueba", "qr-monto");
@@ -183,6 +214,7 @@ function crear_qr() {
 
   const aviso = document.createElement("p");
   aviso.setAttribute("data-prueba", "aviso-fin-escucha");
+  aviso.setAttribute("role", "status");
   aviso.hidden = true;
 
   const descargar = document.createElement("button");
@@ -193,6 +225,7 @@ function crear_qr() {
 
   const mensaje_descarga = document.createElement("p");
   mensaje_descarga.setAttribute("data-prueba", "mensaje-descarga");
+  mensaje_descarga.setAttribute("role", "status");
   mensaje_descarga.hidden = true;
 
   const cancelar = document.createElement("button");
@@ -203,6 +236,7 @@ function crear_qr() {
 
   const mensaje = document.createElement("p");
   mensaje.setAttribute("data-prueba", "mensaje-cancelar");
+  mensaje.setAttribute("role", "alert");
   mensaje.hidden = true;
 
   vista.append(
@@ -227,11 +261,9 @@ function crear_qr() {
 function crear_vencido() {
   const vista = document.createElement("section");
   vista.setAttribute("data-prueba", "vista-vencido");
-  vista.hidden = true;
-
-  const titulo = document.createElement("p");
+  const titulo = definir_region(vista, "QR vencido", true);
   titulo.setAttribute("data-prueba", "vencido");
-  titulo.textContent = "QR vencido";
+  vista.hidden = true;
 
   const monto = document.createElement("p");
   monto.setAttribute("data-prueba", "vencido-monto");
@@ -241,6 +273,8 @@ function crear_vencido() {
 
   const espera = document.createElement("p");
   espera.setAttribute("data-prueba", "vencido-espera");
+  espera.setAttribute("role", "status");
+  espera.setAttribute("aria-live", "polite");
   espera.textContent = TEXTO_ESPERA;
 
   vista.append(titulo, monto, concepto, espera, crear_nuevo_cobro());
@@ -253,13 +287,21 @@ function crear_vencido() {
 function crear_error() {
   const vista = document.createElement("section");
   vista.setAttribute("data-prueba", "vista-error");
+  definir_region(vista, "Error de cobro");
   vista.hidden = true;
 
   const texto = document.createElement("p");
   texto.setAttribute("data-prueba", "error");
+  texto.setAttribute("role", "alert");
+  texto.setAttribute("aria-atomic", "true");
   texto.textContent = TEXTO_ERROR;
 
-  vista.append(texto, crear_nuevo_cobro());
+  const reintentar = document.createElement("button");
+  reintentar.type = "button";
+  reintentar.setAttribute("data-prueba", "reintentar");
+  reintentar.textContent = "Reintentar";
+
+  vista.append(texto, reintentar, crear_nuevo_cobro());
   return vista;
 }
 
@@ -280,6 +322,8 @@ function crear_nuevo_cobro() {
 function crear_pagado() {
   const vista = document.createElement("section");
   vista.setAttribute("data-prueba", "vista-pagado");
+  const titulo = definir_region(vista, "Pago recibido", true);
+  titulo.setAttribute("data-prueba", "pagado");
   vista.hidden = true;
 
   const espacio_svg = "http://www.w3.org/2000/svg";
@@ -293,9 +337,12 @@ function crear_pagado() {
   trazo.setAttribute("pathLength", "24");
   palomita.append(trazo);
 
-  const titulo = document.createElement("p");
-  titulo.setAttribute("data-prueba", "pagado");
-  titulo.textContent = "Pago recibido";
+  const anuncio = document.createElement("p");
+  anuncio.setAttribute("data-prueba", "anuncio-pago");
+  anuncio.setAttribute("role", "status");
+  anuncio.setAttribute("aria-live", "polite");
+  anuncio.setAttribute("aria-atomic", "true");
+  anuncio.className = "solo-lectores";
 
   const monto = document.createElement("p");
   monto.setAttribute("data-prueba", "pagado-monto");
@@ -324,6 +371,7 @@ function crear_pagado() {
   vista.append(
     palomita,
     titulo,
+    anuncio,
     monto,
     concepto,
     distinto,
@@ -363,6 +411,8 @@ function mostrar_solo(nombre) {
   if (!raiz) {
     return;
   }
+  let vista_activa = null;
+  let cambio = false;
   for (const nodo of raiz.children) {
     if (!(nodo instanceof HTMLElement)) {
       continue;
@@ -371,7 +421,15 @@ function mostrar_solo(nombre) {
     if (!prueba.startsWith("vista-")) {
       continue;
     }
-    nodo.hidden = prueba !== nombre;
+    const visible = prueba === nombre;
+    if (visible) {
+      vista_activa = nodo;
+      cambio = nodo.hidden;
+    }
+    nodo.hidden = !visible;
+  }
+  if (cambio && vista_activa instanceof HTMLElement && vista_activa.tabIndex === -1) {
+    vista_activa.focus();
   }
 }
 
@@ -533,6 +591,17 @@ export function mostrar_qr(datos) {
  */
 export function mostrar_pagado(datos) {
   asegurar();
+  const anuncio = document.querySelector('[data-prueba="anuncio-pago"]');
+  if (anuncio) {
+    let texto = `Se recibió un pago de ${pesos(datos.monto_recibido)}.`;
+    if (datos.monto_distinto) {
+      texto = `Se pidieron ${pesos(datos.monto_pedido)} y se recibieron ${pesos(datos.monto_recibido)}.`;
+    }
+    if (Number(datos.numero) >= 2) {
+      texto = `Pago ${datos.numero} recibido. Total acumulado: ${pesos(datos.total)}.`;
+    }
+    anuncio.textContent = texto;
+  }
   const titulo = document.querySelector('[data-prueba="pagado"]');
   if (titulo) {
     titulo.textContent = "Pago recibido";
@@ -710,6 +779,7 @@ export function mostrar_activar_sonido(visible) {
   if (!(aviso instanceof HTMLElement)) {
     aviso = document.createElement("p");
     aviso.setAttribute("data-prueba", "activar-sonido");
+    aviso.setAttribute("role", "status");
     raiz.append(aviso);
   }
   aviso.textContent = "Toca para activar el sonido";
@@ -731,8 +801,315 @@ export function mostrar_reconectando(visible) {
   if (!(aviso instanceof HTMLElement)) {
     aviso = document.createElement("p");
     aviso.setAttribute("data-prueba", "reconectando");
+    aviso.setAttribute("role", "status");
+    aviso.setAttribute("aria-live", "polite");
+    aviso.setAttribute("aria-atomic", "true");
     raiz.append(aviso);
   }
   aviso.textContent = "Reconectando…";
   aviso.hidden = !visible;
+}
+
+/**
+ * Vistas demo/mock para issues sin backend/mockups (#39,#40,#93,#127,#129,#118 parcial).
+ * No reemplazan el flujo real de cobro.
+ *
+ * @param {string} nombre
+ * @returns {void}
+ */
+export function mostrar_demo(nombre) {
+  asegurar();
+  const raiz = document.getElementById("vistas");
+  if (!raiz) {
+    return;
+  }
+  let vista = raiz.querySelector('[data-prueba="vista-demo"]');
+  if (!(vista instanceof HTMLElement)) {
+    vista = document.createElement("section");
+    vista.setAttribute("data-prueba", "vista-demo");
+    vista.tabIndex = -1;
+    vista.hidden = true;
+    raiz.append(vista);
+  }
+  vista.replaceChildren(...contenido_demo(nombre));
+  const titulo = vista.querySelector('[data-prueba="demo-titulo"]');
+  if (titulo instanceof HTMLElement) {
+    titulo.id = "titulo-demo-activo";
+    vista.setAttribute("aria-labelledby", titulo.id);
+  }
+  mostrar_solo("vista-demo");
+}
+
+/**
+ * @param {string} nombre
+ * @returns {HTMLElement[]}
+ */
+function contenido_demo(nombre) {
+  const titulo = document.createElement("h2");
+  titulo.setAttribute("data-prueba", "demo-titulo");
+  const aviso = document.createElement("p");
+  aviso.setAttribute("data-prueba", "demo-aviso");
+  aviso.setAttribute("role", "note");
+  aviso.className = "demo-aviso";
+  aviso.textContent = "Vista demo · Datos ficticios; no modifica cobros ni información real.";
+  const volver = document.createElement("button");
+  volver.type = "button";
+  volver.setAttribute("data-prueba", "demo-volver");
+  volver.textContent = "Volver al cobro";
+  const cuerpo = document.createElement("div");
+  cuerpo.setAttribute("data-prueba", "demo-cuerpo");
+  cuerpo.className = "demo-cuerpo";
+
+  const defs = {
+    historial: {
+      t: "Historial y corte del día (#39)",
+      c: demo_historial(),
+    },
+    cuentas: {
+      t: "Varias cuentas (#127)",
+      c: demo_cuentas(),
+    },
+    cupones: {
+      t: "Cupones por pagar con QR (#129)",
+      c: demo_cupones(),
+    },
+    premium: {
+      t: "Plan Premium (#40)",
+      c: demo_premium(),
+    },
+    chatbot: {
+      t: "Chatbot Premium (#93)",
+      c: demo_chatbot(),
+    },
+    inicio: {
+      t: "Inicio / dashboard (#118 demo)",
+      c: demo_inicio(),
+    },
+  };
+  const def = defs[nombre] || { t: "Pantalla demo", c: [texto_demo("Pantalla no disponible.")] };
+  titulo.textContent = def.t;
+  cuerpo.append(...def.c);
+  return [titulo, aviso, cuerpo, volver];
+}
+
+function texto_demo(texto) {
+  const p = document.createElement("p");
+  p.className = "demo-texto";
+  p.textContent = texto;
+  return p;
+}
+
+function campo_demo(etiqueta, tipo, valor = "", prueba) {
+  const l = document.createElement("label");
+  l.className = "demo-campo";
+  l.textContent = etiqueta;
+  const i = document.createElement("input");
+  i.className = "demo-input";
+  i.type = tipo;
+  i.value = valor;
+  if (prueba) i.setAttribute("data-prueba", prueba);
+  l.append(i);
+  return l;
+}
+
+function boton_demo(texto, prueba, deshabilitado = false) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.disabled = deshabilitado;
+  b.className = "boton-demo";
+  b.textContent = texto;
+  if (prueba) b.setAttribute("data-prueba", prueba);
+  return b;
+}
+
+function tarjeta_demo(titulo, detalle) {
+  const d = document.createElement("article");
+  d.className = "demo-card";
+  const h = document.createElement("h3");
+  h.className = "demo-card-titulo";
+  h.textContent = titulo;
+  const p = document.createElement("p");
+  p.className = "demo-card-detalle";
+  p.textContent = detalle;
+  d.append(h, p);
+  return d;
+}
+
+function contenedor_demo(clase) {
+  const contenedor = document.createElement("div");
+  contenedor.className = clase;
+  return contenedor;
+}
+
+function movimiento_demo(hora, estado, detalle) {
+  const movimiento = tarjeta_demo(`${hora} · ${estado}`, detalle);
+  movimiento.classList.add("demo-movimiento");
+  movimiento.setAttribute("data-prueba", "demo-movimiento");
+  movimiento.setAttribute("data-estado", estado.toLowerCase());
+  return movimiento;
+}
+
+function demo_historial() {
+  const filtros = contenedor_demo("demo-filtros");
+  for (const [valor, etiqueta] of [
+    ["todos", "Todos"],
+    ["pagado", "Pagados"],
+    ["pendiente", "Pendientes"],
+  ]) {
+    const boton = boton_demo(etiqueta, `demo-historial-filtro-${valor}`);
+    boton.classList.add("demo-filtro");
+    boton.setAttribute("aria-pressed", valor === "todos" ? "true" : "false");
+    filtros.append(boton);
+  }
+
+  const busqueda = contenedor_demo("demo-busqueda");
+  const campo = campo_demo("Buscar movimientos de ejemplo", "search", "", "demo-historial-busqueda");
+  const entrada = campo.querySelector("input");
+  if (entrada instanceof HTMLInputElement) {
+    entrada.placeholder = "Hora, concepto o estado";
+    entrada.maxLength = 60;
+  }
+  busqueda.append(
+    campo,
+    boton_demo("Buscar", "demo-historial-buscar"),
+    boton_demo("Limpiar", "demo-historial-limpiar"),
+  );
+
+  const resultados = texto_demo("3 movimientos de ejemplo");
+  resultados.setAttribute("data-prueba", "demo-historial-resultados");
+  resultados.className = "demo-estado";
+  resultados.setAttribute("role", "status");
+  resultados.setAttribute("aria-live", "polite");
+  const movimientos = contenedor_demo("demo-lista-movimientos");
+  movimientos.append(
+    movimiento_demo("10:32", "Pagado", "$50.00 · Tacos"),
+    movimiento_demo("10:45", "Pagado", "$25.00 · Agua"),
+    movimiento_demo("11:10", "Pendiente", "$50.00 · Sin concepto"),
+  );
+  const vacio = texto_demo("No hay movimientos de ejemplo con esos filtros.");
+  vacio.setAttribute("data-prueba", "demo-historial-vacio");
+  vacio.setAttribute("role", "status");
+  vacio.className = "demo-vacio";
+  vacio.hidden = true;
+
+  return [
+    tarjeta_demo("Corte del día (ejemplo)", "$125.00 · 3 cobros · datos ficticios"),
+    filtros,
+    busqueda,
+    resultados,
+    movimientos,
+    vacio,
+    texto_demo("El historial real, los filtros, el corte horario y la exportación requieren API."),
+  ];
+}
+
+function demo_cuentas() {
+  const estado = texto_demo("Demo: Cuenta principal seleccionada; los cobros reales no cambian.");
+  estado.setAttribute("data-prueba", "demo-cuentas-estado");
+  estado.setAttribute("role", "status");
+  estado.setAttribute("aria-live", "polite");
+  estado.className = "demo-estado";
+  const principal = boton_demo("Usar Cuenta principal", "demo-cuenta-principal");
+  const sucursal = boton_demo("Usar Cuenta sucursal", "demo-cuenta-sucursal");
+  principal.setAttribute("aria-pressed", "true");
+  sucursal.setAttribute("aria-pressed", "false");
+  const cuentas = contenedor_demo("demo-grid demo-cuentas-grid");
+  cuentas.append(
+    tarjeta_demo("Cuenta principal (ejemplo)", "Configuración ilustrativa · no conectada al cobro"),
+    tarjeta_demo("Cuenta sucursal (ejemplo)", "Pendiente de configuración real"),
+  );
+  return [
+    estado,
+    cuentas,
+    principal,
+    sucursal,
+    texto_demo("La selección solo cambia esta demostración; no altera la cuenta usada para cobrar."),
+  ];
+}
+
+function demo_cupones() {
+  const estado = texto_demo("Cupón de ejemplo disponible; no está vinculado a pagos reales.");
+  estado.setAttribute("data-prueba", "demo-cupon-estado");
+  estado.setAttribute("role", "status");
+  estado.setAttribute("aria-live", "polite");
+  estado.className = "demo-estado";
+  return [
+    tarjeta_demo("Descuento ilustrativo", "10% · Código PAGO10 · vigencia ficticia de 7 días"),
+    boton_demo("Mostrar enlace ficticio", "demo-cupon-mostrar"),
+    estado,
+    texto_demo("No se publica una página real ni se aplican reglas de elegibilidad."),
+  ];
+}
+
+function demo_premium() {
+  const estado = texto_demo("Vista ilustrativa: no existe una suscripción activa.");
+  estado.setAttribute("data-prueba", "demo-premium-estado");
+  estado.setAttribute("role", "status");
+  estado.setAttribute("aria-live", "polite");
+  estado.className = "demo-estado";
+  return [
+    tarjeta_demo("Plan actual (ejemplo)", "Cobros QR y avisos básicos"),
+    tarjeta_demo("Premium (ejemplo)", "Historial, cuentas, cupones, asistente y reportes ilustrativos"),
+    boton_demo("Simular interés", "demo-premium-cta"),
+    estado,
+    texto_demo("No hay precio aprobado, compra ni suscripción disponible en esta demostración."),
+  ];
+}
+
+function demo_chatbot() {
+  const log = contenedor_demo("demo-chat-log");
+  log.setAttribute("data-prueba", "demo-chat-log");
+  log.setAttribute("role", "log");
+  log.setAttribute("aria-label", "Conversación de demostración");
+  log.setAttribute("aria-live", "polite");
+  log.setAttribute("aria-relevant", "additions");
+  const inicio = texto_demo("Asistente de ejemplo. No es una respuesta generada por IA.");
+  log.append(inicio);
+  const entrada = campo_demo("Mensaje", "text", "", "demo-chat-texto");
+  const input = entrada.querySelector("input");
+  if (input instanceof HTMLInputElement) {
+    input.maxLength = 240;
+    input.placeholder = "Escribe un mensaje";
+    input.autocomplete = "off";
+  }
+  const enviar = boton_demo("Enviar", "demo-chat-enviar");
+  const validacion = texto_demo("");
+  validacion.setAttribute("data-prueba", "demo-chat-validacion");
+  validacion.setAttribute("role", "alert");
+  validacion.hidden = true;
+  const estado = texto_demo("");
+  estado.setAttribute("data-prueba", "demo-chat-estado");
+  estado.setAttribute("role", "status");
+  estado.setAttribute("aria-live", "polite");
+  estado.className = "demo-estado demo-chat-estado";
+  return [
+    log,
+    entrada,
+    enviar,
+    validacion,
+    estado,
+    texto_demo("Los mensajes solo se muestran en esta pantalla y no se guardan ni se envían."),
+  ];
+}
+
+function demo_inicio() {
+  const resumen = contenedor_demo("demo-grid demo-dashboard-resumen");
+  resumen.append(
+    tarjeta_demo("Cobros hoy (ejemplo)", "3 · datos ficticios"),
+    tarjeta_demo("Total recibido (ejemplo)", "$75.00"),
+    tarjeta_demo("Pendiente (ejemplo)", "$50.00"),
+  );
+  const actividad = contenedor_demo("demo-grid demo-dashboard-actividad");
+  actividad.append(
+    tarjeta_demo("Último pago (ejemplo)", "10:45 · $25.00 · Agua"),
+    tarjeta_demo("Cobro pendiente (ejemplo)", "11:10 · $50.00 · Sin concepto"),
+  );
+  return [
+    resumen,
+    texto_demo("Actividad reciente · datos de demostración"),
+    actividad,
+    boton_demo("Ir a cobrar", "demo-ir-cobro"),
+    boton_demo("Ver historial demo", "demo-ir-historial"),
+    texto_demo("El dashboard usa ejemplos; no representa ventas ni saldos de una cuenta real."),
+  ];
 }

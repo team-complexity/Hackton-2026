@@ -30,7 +30,7 @@ Sin valores de secretos. Los nombres y los valores por defecto del corte 2:
 |---|---|---|
 | `PEY_API_KEY` | Llave de pey. Solo en `.env` o en el hosting | vacío |
 | `PEY_WEBHOOK_SECRET` | Secreto con el que se firma el aviso de pey | vacío |
-| `DATABASE_URL` | URL del *pooler* de Supabase en modo sesión. Sin ella, el servidor guarda en memoria y la salud dice `sin configurar` | vacío |
+| `DATABASE_URL` | URL del *pooler* de Supabase en modo sesión. Sin ella, cuentas y cobros quedan solo en memoria y se pierden al reiniciar | vacío |
 | `WEB_ORIGIN` | Orígenes CORS, separados por coma | `http://localhost:5173` |
 | `CARPETA_WEB` | Carpeta de la web que entrega el servidor en `/` | vacío |
 | `PROXIES_CONFIABLES` | De quién se acepta `X-Forwarded-For` | `127.0.0.1` |
@@ -40,7 +40,7 @@ Sin valores de secretos. Los nombres y los valores por defecto del corte 2:
 | `EXPIRACION_SEGUNDOS` | Duración por defecto del QR si la petición no trae `duracion_segundos` | `600` |
 | `GRACIA_SEGUNDOS` | Escucha después del vencimiento (corte 2, F6). Con `0` el canal cierra al vencer, como en el corte M0 | `600` |
 
-Con el túnel, `PROXIES_CONFIABLES` es `127.0.0.1`. El arranque no usa varios workers: los cobros, pagos y avisos se guardan en la base de datos; los límites por IP y los canales siguen en memoria.
+Con el túnel, `PROXIES_CONFIABLES` es `127.0.0.1`. El arranque no usa varios workers: con `DATABASE_URL`, los cobros, pagos, cuentas y sesiones se guardan en PostgreSQL; sin ella se usa memoria para desarrollo. Los límites por IP y los canales siguen en memoria.
 
 ## Probar la conexión con pey
 
@@ -56,10 +56,14 @@ Escanea la imagen con la app del banco, en la opción CoDi. Con `--esperar`, el 
 
 | Método y ruta | Qué hace |
 |---|---|
+| `POST /api/auth/registro` | Crea una cuenta de negocio. Cuerpo `{"nombre": "Tienda", "correo": "tienda@example.com", "contrasena": "..."}`. Inicia sesión al registrarse. |
+| `POST /api/auth/iniciar-sesion` | Verifica correo y contraseña e inicia una sesión. |
+| `GET /api/auth/sesion` | Devuelve nombre y correo de la sesión vigente. |
+| `POST /api/auth/cerrar-sesion` | Revoca la sesión y elimina la cookie. |
 | `POST /api/cobros` | Cuerpo `{"monto": 0.01, "concepto": "Tacos", "duracion_segundos": 600}`. Crea el cobro en pey y responde `201` con el objeto cobro. Sin `monto`, con `null` o con `0`, el cobro es de **monto libre**: `"monto": null`, `"monto_libre": true`, y el cliente escribe la cantidad en su banco. `duracion_segundos` acepta de 360 a 86400 segundos; si falta, son 600. `0` es un QR sin vencimiento. |
-| `GET /api/cobros/{id}` | El mismo objeto. Si sigue en ventana, pregunta a pey como respaldo del aviso. |
-| `POST /api/cobros/{id}/cancelar` | Sin cuerpo. Cancela un cobro pendiente y responde el objeto con `estado: "cancelado"`. El QR sigue pagable en el banco. 404 si no existe; 409 si ya está pagado, vencido o cancelado. |
-| `GET /api/cobros/{id}/eventos` | Server-Sent Events. Ver eventos abajo. |
+| `GET /api/cobros/{id}` | Requiere sesión del negocio propietario. Devuelve el objeto y, si sigue en ventana, pregunta a pey como respaldo del aviso. |
+| `POST /api/cobros/{id}/cancelar` | Requiere sesión propietaria. Sin cuerpo. Cancela un cobro pendiente y responde el objeto con `estado: "cancelado"`. El QR sigue pagable en el banco. 404 si no existe o pertenece a otro negocio; 409 si ya está pagado, vencido o cancelado. |
+| `GET /api/cobros/{id}/eventos` | Requiere sesión propietaria. Server-Sent Events. Ver eventos abajo. |
 | `POST /webhooks/pey` | Solo para pey. Verifica la firma antes de leer el JSON. |
 | `GET /salud` | Comprobación de vida, sin valores de credenciales. |
 
@@ -87,10 +91,19 @@ Un cobro se ve así (nombres en `snake_case`; los pagos van numerados):
 }
 ```
 
+## Cuentas y sesiones
+
+- La contraseña exige de 12 a 128 caracteres y se almacena como hash `scrypt`; nunca se devuelve ni se guarda en texto plano.
+- El backend crea un token aleatorio por sesión y guarda solo su hash. La cookie `pago_facil_sesion` es `HttpOnly`, dura 14 días y se revoca al cerrar sesión. Se usa `SameSite=Lax` en el mismo sitio y `SameSite=None; Secure` para un frontend en otro sitio.
+- CORS acepta únicamente los valores de `WEB_ORIGIN` y habilita credenciales; los POST también pasan la comprobación de origen.
+- Los cobros solo se consultan o cancelan desde la cuenta propietaria. Una cuenta ajena recibe `404`.
+- Para persistencia entre reinicios, configura `DATABASE_URL` y aplica la migración con `uv run --directory backend python -m app.migraciones aplicar --entorno local`. Sin base configurada el almacén en memoria sirve para desarrollo/pruebas, pero no conserva cuentas ni cobros.
+- Las respuestas de acceso y los datos privados de cobro llevan `Cache-Control: no-store`; el acceso se limita a 12 intentos por IP y minuto.
+
 Cada elemento de `pagos` trae `numero` (1, 2, 3…), `monto_recibido`, `monto_distinto` y `pagado_en`. `hora_servidor` es la hora del servidor al armar la respuesta o el evento, para que la web no dependa del reloj del celular (C-2). `duracion_segundos` es la vigencia pedida: de 360 a 86400 segundos, 600 si se omite, o 0 si el QR no vence. Con 0, `expira_en` es `null` y `fin_ventana` es `creado_en` más 86400. Ese caso lo permite la migración `supabase/migraciones/0004_cobros_sin_vencimiento.sql`. `estado` vale `pendiente`, `pagado`, `vencido` o `cancelado`. Un cobro sin vencimiento no pasa a `vencido`.
 
 - `qr_imagen`: PNG en base64 (`<img src="data:image/png;base64,...">`). Puede ser `null`; en ese caso la web muestra "No se pudo mostrar el QR. Intenta de nuevo." y no dibuja el QR.
-- Errores: `403` origen no permitido, `422` monto, concepto o duración inválidos ("Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"), `404` cobro inexistente, `409` no se puede cancelar, `429` demasiados cobros o demasiados canales desde la misma IP, `502`/`503` pey falló. El campo `detail` trae un mensaje para mostrar. La duración inválida responde `422` antes del límite por IP y antes de llamar a pey.
+- Errores: `401` sesión ausente o credenciales incorrectas, `403` origen no permitido, `404` cobro inexistente o ajeno, `409` correo duplicado o cobro no cancelable, `422` datos inválidos, `429` demasiados intentos/accesos, `502`/`503` pey o base falló. El campo `detail` trae un mensaje para mostrar.
 
 En la web, al recibir `fin` hay que cerrar el canal. Si no, el navegador se reconecta:
 
@@ -113,14 +126,15 @@ Con `GRACIA_SEGUNDOS` en 600, `vencido` no cierra el canal: sigue abierto hasta 
 - Un aviso sin firma válida se rechaza con `401` y no cambia ningún cobro.
 - El mismo pago no se registra dos veces (por `transactionId`).
 - Monto fijo mayor a 0, con máximo 2 decimales y tope de `MONTO_MAXIMO`; vacío o 0 es monto libre. En un cobro de monto libre no aplica «monto distinto».
-- CORS limitado a `WEB_ORIGIN`, con métodos `GET` y `POST`.
-- Un POST para crear o cancelar un cobro que traiga `Origin` solo pasa si ese origen está en `WEB_ORIGIN` o es el mismo host y puerto del servidor. Si no, responde `403` y no crea ni cancela.
+- CORS con credenciales limitado a `WEB_ORIGIN`, con métodos `GET` y `POST`.
+- Un POST que traiga `Origin` solo pasa si ese origen está en `WEB_ORIGIN` o es el mismo host y puerto del servidor. Si no, responde `403`.
 - Como máximo 10 cobros por minuto y 10 canales abiertos por IP del cliente.
+- Las herramientas Historial, varias cuentas, Cupones, Premium y Chatbot siguen siendo prototipos UI; no operan datos reales.
 
 ## Límites
 
-- Los cobros, pagos y avisos se guardan en la base de datos (spec 003). Los límites por IP y los canales siguen en memoria.
-- Un solo negocio de demo, sin inicio de sesión.
+- Con `DATABASE_URL`, cobros, pagos, avisos, cuentas y sesiones se guardan en la base de datos (spec 003). Los límites por IP y los canales siguen en memoria.
+- Sin `DATABASE_URL`, las cuentas son solo de desarrollo y se pierden al reiniciar.
 - Un solo proceso. No arrancar con `--workers`.
 
 ## Calidad

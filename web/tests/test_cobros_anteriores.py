@@ -457,6 +457,7 @@ def test_si_el_servidor_rechaza_la_cancelacion_se_queda_el_cobro_con_su_mensaje(
     tocar(pagina, "cancelar")
     expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
     expect(pagina.locator('[data-prueba="mensaje-cancelar"]')).to_have_text(esperado)
+    expect(pagina.locator('[data-prueba="mensaje-cancelar"]')).to_have_attribute("role", "alert")
 
 
 def test_mientras_se_cancela_se_ve_cancelando_y_se_ignora_otro_toque(
