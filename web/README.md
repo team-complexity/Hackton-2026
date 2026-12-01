@@ -76,3 +76,15 @@ Lo publica el issue #65. Se suben los archivos de `web/` sin `tests/` ni este `R
 La política de `web/index.html` ya tiene `connect-src 'self'` (spec 003, C-7): la web solo se conecta a su propio servidor.
 
 Después de publicar hay que comprobar tres cosas: la web abre con HTTPS, el navegador no muestra errores de CORS al crear un cobro, y el canal de avisos se mantiene abierto porque el proxy no retiene los eventos.
+
+## Componentes de terceros
+
+El sonido de dos tonos se genera en [`web/js/sonido.js`](js/sonido.js) y no tiene licencia que declarar. La animación de Pago recibido es CSS propia.
+
+Cuando Miguel entregue el sonido de #33, sube el archivo a `web/sonidos/` y sustituye `null` en [`sonidos.json`](sonidos/sonidos.json) por el nombre del archivo entre comillas. El nombre debe tener de 1 a 40 letras minúsculas de la a a la z, dígitos, guiones o guiones bajos antes de la extensión `.mp3` o `.wav`.
+
+Completa la fila con el autor, la licencia y el enlace del sonido. La licencia debe permitir usarlo en el proyecto (spec 005, RF-040).
+
+| Archivo | Autor | Licencia | Enlace |
+|---|---|---|---|
+| | | | |

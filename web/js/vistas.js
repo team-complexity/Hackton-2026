@@ -282,6 +282,17 @@ function crear_pagado() {
   vista.setAttribute("data-prueba", "vista-pagado");
   vista.hidden = true;
 
+  const espacio_svg = "http://www.w3.org/2000/svg";
+  const palomita = document.createElementNS(espacio_svg, "svg");
+  palomita.setAttribute("data-prueba", "palomita-pago");
+  palomita.setAttribute("viewBox", "0 0 24 24");
+  palomita.setAttribute("aria-hidden", "true");
+  palomita.setAttribute("focusable", "false");
+  const trazo = document.createElementNS(espacio_svg, "path");
+  trazo.setAttribute("d", "M5 12 L10 17 L20 7");
+  trazo.setAttribute("pathLength", "24");
+  palomita.append(trazo);
+
   const titulo = document.createElement("p");
   titulo.setAttribute("data-prueba", "pagado");
   titulo.textContent = "Pago recibido";
@@ -310,7 +321,17 @@ function crear_pagado() {
   otra_vez.textContent = "Mostrar QR otra vez";
   otra_vez.hidden = true;
 
-  vista.append(titulo, monto, concepto, distinto, numero, total, otra_vez, crear_nuevo_cobro());
+  vista.append(
+    palomita,
+    titulo,
+    monto,
+    concepto,
+    distinto,
+    numero,
+    total,
+    otra_vez,
+    crear_nuevo_cobro(),
+  );
   return vista;
 }
 
@@ -496,7 +517,8 @@ export function mostrar_qr(datos) {
 }
 
 /**
- * Pinta Pago recibido solo con texto (spec 002, RF-023, RF-026, RF-028, RF-077).
+ * Presenta los datos del pago (spec 002, RF-023, RF-026, RF-028, RF-077)
+ * y reinicia su animación (spec 005, RF-038, RF-039).
  *
  * @param {{
  *   monto_recibido?: number,
@@ -549,6 +571,13 @@ export function mostrar_pagado(datos) {
     otra_vez.hidden = !datos.vigente;
   }
   mostrar_solo("vista-pagado");
+  const vista = document.querySelector('[data-prueba="vista-pagado"]');
+  if (vista instanceof HTMLElement) {
+    vista.classList.remove("pago-animado");
+    // El navegador debe recalcular el estilo para reiniciar la animación con la vista abierta.
+    void vista.offsetWidth;
+    vista.classList.add("pago-animado");
+  }
 }
 
 /**

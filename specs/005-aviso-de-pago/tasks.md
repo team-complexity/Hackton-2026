@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-29 (`E-1` a `E-7`, `QA-1` a `QA-9`; `C-15`, `C-16` y `C-17` aplicados en las specs 001, 002 y 003)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-29 (`DP-1` a `DP-17`, `QP-1` a `QP-8`)
 - **Fecha**: 2026-11-29
-- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
+- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). F5 terminada (Codex, 2026-11-30). F5 incluye las correcciones de pruebas de las revisiones de Claude y de Gemini, aplicadas por Claude (TK-11). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
 - **Entrada**: los documentos de `specs/005-aviso-de-pago/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -508,30 +508,30 @@
 
 **Prueba independiente**: en Playwright, la vista Pago recibido trae la animación de 600 ms, sin movimiento con `reduced_motion="reduce"`, y suena el archivo de #33 solo si el servidor lo entrega.
 
-- [ ] T043 [P] [US5] Pruebas en `web/tests/test_animacion.py`
-  - `servidor_simulado.py` permite servir u omitir `/sonidos/pago.mp3` desde la prueba.
-  - `test_pago_recibido_tiene_animacion_de_no_mas_de_1_5_segundos`: al mostrar Pago recibido aparece la clase `pago-animado` y `getComputedStyle(…).animationDuration` suma 1.5 s o menos.
-  - `test_con_reducir_movimiento_no_hay_animacion`: con `page.emulate_media(reduced_motion="reduce")`, sin escala ni trazo, solo el cambio de color.
-  - `test_sin_archivo_de_33_suena_el_de_dos_tonos` y `test_con_archivo_de_33_suena_ese_archivo` (con el doble de `play()` de `_ARRANQUE`).
+- [X] T043 [P] [US5] Pruebas en `web/tests/test_animacion.py`
+  - `servidor_simulado.py` permite reemplazar el texto de `/sonidos/sonidos.json`, programar los bytes y el estado de archivos en `/sonidos/` y comprobar las peticiones. Al reiniciar vuelve a servir los archivos de `web/sonidos/` (TK-11).
+  - Se comprueban las animaciones de escala y trazo, anotadas al empezar con `animationstart`: una iteración, hasta 1.5 s contando el retraso, escala que empieza por debajo de 1 y termina en 1, trazo que empieza oculto y termina dibujado, estado final visible y reinicio de las dos en el segundo pago. La palomita es decorativa y cabe a 320 px.
+  - Con `page.emulate_media(reduced_motion="reduce")`, la palomita se ve completa y el fondo cambia a verde sin movimiento.
+  - Se lee la fuente del último `play()` audible con el doble de `_ARRANQUE`: el manifiesto con `{"pago": null}` explícito, las respuestas inválidas y los fallos de red conservan el WAV. Un nombre válido con respuesta 200 reproduce los bytes servidos mediante una URL `blob:`, en el `play()` silencioso del desbloqueo y en el audible del pago. La fuente cambia una sola vez, al empezar la siguiente reproducción y no al terminar la descarga.
   - **RF**: RF-036, RF-037, RF-038, RF-039
   - **Dep.**: T033
   - **Hecho cuando**: las pruebas existen y fallan porque no hay animación ni carga del archivo.
-- [ ] T044 [US5] Animación en `web/estilos.css` y `web/js/vistas.js`
-  - `mostrar_pagado` (`web/js/vistas.js:508`) agrega `pago-animado`; el CSS hace escala de 0.9 a 1 y dibuja la palomita en 600 ms; `@media (prefers-reduced-motion: reduce)` los quita (R-11).
+- [X] T044 [US5] Animación en `web/estilos.css` y `web/js/vistas.js`
+  - `mostrar_pagado` (`web/js/vistas.js:534`) reinicia `pago-animado`. El CSS hace una escala de 0.9 a 1 y dibuja la palomita en 600 ms. Con `@media (prefers-reduced-motion: reduce)`, la palomita se ve completa desde el principio (R-11).
   - **RF**: RF-038, RF-039
   - **Dep.**: T043
   - **Hecho cuando**: las pruebas de animación de T043 pasan.
-- [ ] T045 [US5] Sonido de #33 en `web/js/sonido.js`
-  - Al cargar intenta `fetch("/sonidos/pago.mp3")`; con 200 usa ese archivo y si no, el WAV de dos tonos de siempre (`web/js/sonido.js:10-30`). Las condiciones de la spec 002 (RF-054, RF-055) no cambian.
+- [X] T045 [US5] Sonido de #33 en `web/js/sonido.js` y `web/sonidos/sonidos.json`
+  - Al cargar lee `/sonidos/sonidos.json`, que se entrega con `{"pago": null}`. Si recibe 200 y un nombre simple `.mp3` o `.wav`, descarga ese archivo. Con 200 crea su URL `blob:` y la aplica al empezar la siguiente reproducción. Ante `null`, datos inválidos o un fallo conserva el WAV de dos tonos. Se mantienen las condiciones de la spec 002 (RF-054, RF-055).
   - **RF**: RF-036, RF-037
   - **Dep.**: T043
   - **Hecho cuando**: las pruebas de sonido de T043 pasan.
-- [ ] T046 [P] [US5] Componentes de terceros en `web/README.md`
-  - Una sección que diga que el sonido actual se genera en el código, sin licencia que declarar, y dónde va el archivo de #33 (`web/sonidos/pago.mp3`) con su autor, licencia y enlace cuando llegue (RF-040).
+- [X] T046 [P] [US5] Componentes de terceros en `web/README.md`
+  - Una sección que declare que el sonido de dos tonos se genera en el código y que la animación es CSS propia. Para entregar #33, se sube el archivo a `web/sonidos/`, se escribe su nombre en `sonidos.json` y se completa la fila con su autor, licencia que permita usarlo y enlace (RF-040).
   - **RF**: RF-040
   - **Dep.**: T043
   - **Hecho cuando**: la sección existe y Claude la revisa.
-- [ ] T047 Cierre de F5: regla 5 en verde, sección F5 en `verification-guide.md` y PR de `#33`
+- [X] T047 Cierre de F5: regla 5 en verde, sección F5 en `verification-guide.md` y PR de `#33`
   - Commit sugerido: `feat(005): animación de pago recibido con reducir movimiento y sonido de #33 cuando llegue (F5)`.
   - PR `feature/33-momento-del-pago` con `Refs #33`.
   - **RF**: RF-036 a RF-040
@@ -606,7 +606,7 @@
   - **Dep.**: T053
   - **Hecho cuando**: las pruebas de `monto_hablado`, voz y cola de T053 pasan.
 - [ ] T055 [US6] Conexión con el sonido en `web/js/sonido.js` y `web/js/app.js`
-  - Después de un sonido de pago que sí se reprodujo, `anunciar(centavos)`. Los pagos mostrados sin sonido no se anuncian. `desbloquear()` (`web/js/sonido.js:119`) también dice un enunciado vacío.
+  - Después de un sonido de pago que sí se reprodujo, `anunciar(centavos)`. Los pagos mostrados sin sonido no se anuncian. `desbloquear()` (`web/js/sonido.js:149`) también dice un enunciado vacío.
   - **RF**: RF-041, RF-050
   - **Dep.**: T054
   - **Hecho cuando**: T053 pasa, salvo el control.

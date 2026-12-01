@@ -76,6 +76,55 @@ body:has([data-prueba="vista-pagado"]:not([hidden])) {
   overflow-wrap: anywhere;
 }
 
+[data-prueba="palomita-pago"] {
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-prueba="palomita-pago"] path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+}
+
+[data-prueba="vista-pagado"].pago-animado {
+  animation: confirmar-pago 600ms ease-out;
+}
+
+.pago-animado [data-prueba="palomita-pago"] path {
+  animation: dibujar-palomita 600ms ease-out;
+}
+
+@keyframes confirmar-pago {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes dibujar-palomita {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-prueba="vista-pagado"].pago-animado,
+  .pago-animado [data-prueba="palomita-pago"] path {
+    animation: none;
+  }
+}
+
 [data-prueba="pagado-monto"] {
   margin: 0.5rem 0;
   font-size: 2.5rem;

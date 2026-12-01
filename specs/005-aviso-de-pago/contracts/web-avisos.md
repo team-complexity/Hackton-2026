@@ -82,8 +82,8 @@
 ## 5. Animación y sonido (`estilos.css`, `web/js/sonido.js`)
 
 - La clase `pago-animado` se pone en la vista Pago recibido al mostrarla. Hace una escala de 0.9 a 1 y dibuja la palomita en 600 ms (RF-038).
-- `@media (prefers-reduced-motion: reduce)` quita la escala y el trazo; solo queda el cambio de color (RF-039).
-- `sonido.js` intenta cargar `/sonidos/pago.mp3`. Si responde 200, ese es el sonido; si no, se queda el WAV de dos tonos (RF-037).
+- `@media (prefers-reduced-motion: reduce)` quita la animación de la escala y del trazo: el fondo cambia a verde y la palomita aparece completa, sin movimiento (RF-039).
+- Al cargar, `sonido.js` lee `/sonidos/sonidos.json`. Se entrega con `{"pago": null}`, que conserva el WAV de dos tonos. Con respuesta 200 y un nombre simple de 1 a 40 caracteres minúsculos ASCII, dígitos, guiones o guiones bajos antes de `.mp3` o `.wav`, descarga `/sonidos/<nombre>`. Si el audio responde 200, crea una URL `blob:` para evitar que el trabajador interfiera con las peticiones por rangos de Safari. Aplica la nueva fuente al comienzo de la siguiente reproducción, de forma síncrona antes de `play()`. Ante datos inválidos, una respuesta distinta de 200 o un fallo de red se conserva el WAV (RF-036, RF-037, TK-11).
 
 ---
 

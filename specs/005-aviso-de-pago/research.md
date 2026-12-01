@@ -197,4 +197,4 @@ El servidor simulado de la web suma las rutas de `contracts/` (llave, suscripci�
 **Decisión:**
 - **Animación:** CSS en `estilos.css`, aplicada al mostrar la vista Pago recibido: escala de 0.9 a 1 y una palomita que se dibuja, en 600 ms (el tope es 1.5 s).
 - **Reducir movimiento:** con `@media (prefers-reduced-motion: reduce)`, sin movimiento, solo el cambio de color.
-- **Sonido:** se queda el de dos tonos de la spec 002 (`sonido.js`) mientras #33 no llegue (E-5). Si Miguel entrega un archivo, se pone en `web/sonidos/pago.mp3` y `sonido.js` lo usa si existe, con su licencia anotada en el README de la web (RF-040).
+- **Sonido:** se queda el WAV de dos tonos de la spec 002 mientras `/sonidos/sonidos.json` indique `{"pago": null}` o falle la carga. Cuando Miguel entregue #33, se sube a `web/sonidos/`, se escribe su nombre simple `.mp3` o `.wav` en `sonidos.json` y se anota su licencia en el README de la web. `sonido.js` usa una URL `blob:` para reproducir el archivo descargado con 200 y la aplica al iniciar la siguiente reproducción (E-5, RF-040, TK-11).

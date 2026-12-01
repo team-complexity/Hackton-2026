@@ -413,3 +413,109 @@ feat(005): activar y probar avisos, notificación en la web instalada y abrir el
 ```
 
 Hugo abre el pull request con `Refs #123` después de la revisión de Claude.
+
+---
+
+## F5 Animación y sonido de pago recibido
+
+Fecha 2026-11-30. Implementada por Codex en `feature/33-momento-del-pago` para el issue #33.
+
+La vista Pago recibido hace una escala de 0.9 a 1 y dibuja una palomita decorativa una vez en 600 ms. La palomita queda visible al terminar. Otro pago del mismo QR reinicia ambas animaciones. Con «Reducir movimiento», la vista aparece verde con la palomita completa desde el comienzo.
+
+`/sonidos/sonidos.json` se entrega con `{"pago": null}`, que mantiene el WAV de dos tonos. Al configurar un archivo válido, el módulo lo descarga y prepara una URL `blob:` para la siguiente reproducción. Así se evita que el trabajador interfiera con las peticiones por rangos de Safari y que una descarga interrumpa un `play()` pendiente (TK-11).
+
+### Pruebas primero
+
+```bash
+uv run --directory backend pytest ../web/tests/test_animacion.py -q --tb=line
+```
+
+Antes de implementar, el resultado en Chromium y WebKit fue `36 failed, 1 warning in 34.77s`. Faltaban la clase `pago-animado` y la palomita, el segundo pago no tenía animación en curso y no se hacían las peticiones de `sonidos.json` ni del audio.
+
+Las pruebas reutilizan el doble de `play()`, que ya registra el volumen, el silencio y la fuente. Un iframe del mismo origen creado por la prueba lee los bytes de esa fuente con `fetch()`. La política de la vista permite reproducir `blob:` por `media-src` y limita `connect-src` al origen.
+
+En copias temporales se comprobó que la prueba correspondiente falla en ambos motores al hacer la animación infinita o de dos segundos, omitir «Reducir movimiento», ocultar el trazo al terminar, quitar el reinicio, omitir la validación del nombre o asignar la ruta directa al audio. El cambio de fuente al empezar el siguiente `play()` se comprobó por lectura del código porque el doble de `play()` se resuelve al instante.
+
+### Cierre automático
+
+```bash
+uv run --directory backend pytest -q
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+uv run --directory backend pytest ../web -q
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+- Backend en una copia temporal sin credenciales locales. `322 passed, 50 skipped, 1 warning in 4.23s`. Las omisiones corresponden a PostgreSQL desechable y el aviso es de deprecación de Starlette.
+- Ruff del backend devolvió `All checks passed!` y `45 files already formatted`.
+- Web en Chromium y WebKit, tras las dos rondas de correcciones. `487 passed, 63 skipped, 1 warning in 295.81s (0:04:55)`. Las omisiones corresponden a las marcas de navegador y el aviso es de deprecación de pytest. Pasaron los 57 casos de `test_animacion.py` (28 por motor y la prueba del manifiesto) y la regresión de carga sin errores de consola de la spec 002 (RF-077).
+- Ruff de las pruebas web devolvió `All checks passed!` y `17 files already formatted`.
+- Con la carpeta `web/` montada en el backend de prueba, `GET /sonidos/sonidos.json` respondió `200 application/json` con `{"pago": null}`.
+
+### Correcciones de la revisión
+
+Las revisiones encontraron huecos en las pruebas, no en el código: el código de producción de F5 sigue como lo entregó Codex. Claude corrigió las pruebas en `web/tests/test_animacion.py` y actualizó esta guía y el Estado de `tasks.md`.
+
+#### Primera ronda (revisión de Claude)
+
+Para la descarga lenta, `_cobrar_y_recibir` se dividió en `_primer_toque` y `_terminar_cobro`, y `_audio_reproducido` acepta `audible=False` para leer el `play()` silencioso del desbloqueo. El lector de sonido reutiliza el mismo marco oculto en cada lectura.
+
+1. **Descarga lenta.** `test_si_el_archivo_de_33_llega_despues_del_primer_toque_suena_ese_archivo` retiene la respuesta de `/sonidos/pago.mp3` hasta después del primer toque. El desbloqueo silencioso usa el WAV, y el pago suena con los bytes servidos como `blob:`. Cubre el caso para el que la fuente se aplica al reproducir y no solo al desbloquear (TK-11).
+2. **Ancla final del nombre.** `test_un_sonidos_json_invalido_suena_el_de_dos_tonos` suma `pago.mp3.exe` y `pago.mp3/../../tests/conftest.py`. El navegador normaliza el segundo a `/tests/conftest.py`.
+3. **Escala que se mueve.** `test_pago_recibido_tiene_animacion_de_no_mas_de_1_5_segundos` exige que la animación de escala empiece por debajo de 1.
+
+Resultados:
+
+- `uv run --directory backend pytest ../web/tests/test_animacion.py -q` → `42 passed` en Chromium y WebKit.
+- Mutaciones: antes se detectaban 25 de 29; ahora se detectan 28 de 29 en Chromium. La que quedaba cambia `src` en cuanto termina la descarga. No es equivalente: en un navegador real aborta un `play()` pendiente, pero el doble de `play()` no la veía. La segunda ronda la cubre. En WebKit, las pruebas también detectan las tres mutaciones corregidas (escala desde 1, regex sin ancla final y fuente aplicada solo en silencio).
+- `uv run --directory backend pytest ../web -q` → `472 passed, 63 skipped, 1 warning in 292.31s (0:04:52)`.
+- `uv run --directory backend ruff check --config pyproject.toml ../web` y `uv run --directory backend ruff format --config pyproject.toml --check ../web` → `All checks passed!` y `17 files already formatted`.
+- El backend no cambió: sigue con `322 passed, 50 skipped`.
+
+#### Segunda ronda (revisión de Gemini)
+
+Gemini encontró 11 mutaciones más que las pruebas no detectaban, y dos esperas que podían fallar de forma intermitente. Claude confirmó las 11 en Chromium antes de corregir:
+
+1. **Animación anotada al empezar.** Las animaciones duran 600 ms y no se conservan al terminar, así que leerlas con `getAnimations()` después de varias idas y vueltas podía no encontrar nada. Ahora un escucha de `animationstart` las anota en cuanto empiezan. La prueba exige:
+   - que la escala empiece por debajo de 1 y termine en 1;
+   - que el trazo empiece oculto, con un desplazamiento de al menos un guion y `stroke-dasharray` definido, y termine en 0;
+   - que el segundo pago reinicie las dos animaciones, no solo una.
+2. **Sin espera de tiempo real.** Se quitó el bucle de `wait_for_timeout(50)`: la respuesta retenida no llega hasta que la prueba llama a `fulfill`, así que basta con comprobar la ruta después del primer toque.
+3. **Espías de audio.** Un script de la prueba cuenta los `blob:` creados y anota cada cambio de `src` con cuántos `play()` hubo antes. Las pruebas esperan al segundo `blob:` en vez de suponer que ya existe, y exigen:
+   - que la fuente no cambie al terminar la descarga;
+   - que cambie una sola vez, justo antes de la siguiente reproducción;
+   - que el desbloqueo use el archivo descargado cuando ya llegó.
+4. **Más casos inválidos.** El audio que responde 201 conserva el WAV. El manifiesto rechaza una lista, un nombre de 41 caracteres, `.mp3` sin nombre, mayúsculas y un nombre sin punto. Se acepta un nombre de 40 caracteres con guion y dígitos.
+5. **Manifiesto del repositorio.** Una prueba sin navegador comprueba que `web/sonidos/sonidos.json` es JSON con `pago` en `null` o con un nombre válido de un archivo que existe.
+
+Además, las pruebas de descarga correcta revisan los errores de página.
+
+Resultados:
+
+- `uv run --directory backend pytest ../web/tests/test_animacion.py -q` → `57 passed` (28 casos por motor y la prueba del manifiesto).
+- Mutaciones: las pruebas detectan las 40 en Chromium y en WebKit: las 29 de la primera ronda, incluida la del cambio de `src` al descargar, y las 11 de Gemini.
+- `uv run --directory backend pytest ../web -q` → `487 passed, 63 skipped, 1 warning in 295.81s (0:04:55)`.
+- `uv run --directory backend ruff check --config pyproject.toml ../web` y `uv run --directory backend ruff format --config pyproject.toml --check ../web` → `All checks passed!` y `17 files already formatted`.
+
+### Comprobación en Android y iPhone
+
+Estos pasos se hacen en la demo HTTPS instalada con el recorrido de F6. El cobro real es de $0.01, con cuentas propias y con la autorización de Hugo al ejecutarlo. [Guía rápida de F6](quickstart.md#3-comprobación-manual-del-corte-1).
+
+1. Deja la web a la vista en el celular del negocio. Paga el cobro desde la opción CoDi de la app del banco. Comprueba que «Pago recibido» aparece en verde, suena el aviso y la palomita se dibuja en una animación corta y queda completa.
+2. En Android, abre Ajustes → Accesibilidad → Quitar animaciones y activa esa opción. En iPhone, abre Configuración → Accesibilidad → Movimiento → Reducir movimiento y actívala.
+3. Repite en cada celular con la opción activada. Confirma que el fondo se pone verde y la palomita aparece completa de inmediato, sin escala ni animación del trazo.
+
+### Entrega del sonido de #33
+
+Cuando Miguel entregue el archivo, súbelo a `web/sonidos/`, cambia `null` por el nombre del archivo en `sonidos.json` y completa la fila del README con su autor, licencia que permita su uso y enlace. Abre de nuevo la web y comprueba el sonido en ambos teléfonos. [Componentes de terceros](../../web/README.md#componentes-de-terceros).
+
+CE-013 se mide con el sonido de Miguel. En un lugar con ruido de negocio, 4 de 4 integrantes deben distinguirlo de una notificación común. El equipo anota el resultado en la guía QA.
+
+### Commit sugerido
+
+```text
+feat(005): animación de pago recibido con reducir movimiento y sonido de #33 cuando llegue (F5)
+```
+
+Hugo abre el pull request con `Refs #33` después de las revisiones de Claude y Gemini.
