@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 from conftest import abrir, reloj, sonidos, tocar, vibraciones
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, expect
 from servidor_simulado import ServidorSimulado
 
 _HORA = 1_794_700_000
@@ -159,6 +161,69 @@ def test_la_apertura_unifica_la_consulta_y_el_aviso_de_un_anterior_recordado(
     expect(pagina.locator(_AVISO)).to_have_text(["Pago de un cobro anterior: $2.00 Tacos"])
     assert _pedidos(servidor, f"/api/cobros/{id_cobro}") == [None]
     assert sonidos(pagina) == 0
+
+
+def _esperar(condicion: Callable[[], bool], pagina: Page) -> None:
+    for _ in range(100):
+        if condicion():
+            return
+        pagina.wait_for_timeout(20)
+    raise AssertionError("La condición no se cumplió en 2 s")
+
+
+@pytest.mark.parametrize("en_pantalla", [False, True], ids=["anterior", "en-pantalla"])
+def test_al_abrir_desde_la_notificacion_los_otros_cobros_esperan_al_pago_tocado(
+    pagina: Page, servidor: ServidorSimulado, en_pantalla: bool
+) -> None:
+    """El pago tocado no hace fila con los cobros recordados en el servidor (CE-003, TK-13)."""
+    _iniciar(pagina, servidor)
+    otros: list[str] = []
+    for _ in range(2):
+        otros.append(_cobrar(pagina, servidor))
+        pagina.locator('[data-prueba="nuevo-cobro"]:visible').click()
+    tocado = _cobrar(pagina, servidor)
+    if not en_pantalla:
+        pagina.locator('[data-prueba="nuevo-cobro"]:visible').click()
+    servidor.agregar_pago(tocado, 2, avisar=False)
+    retenidas: list[Route] = []
+    pagina.route(f"**/api/cobros/{tocado}", lambda ruta: retenidas.append(ruta))
+    servidor.peticiones.clear()
+
+    pagina.goto(f"{servidor.origen}/?cobro={tocado}&pago=1")
+    _esperar(lambda: len(retenidas) == 1, pagina)
+    pagina.wait_for_timeout(300)
+    for otro in otros:
+        assert _pedidos(servidor, f"/api/cobros/{otro}") == []
+
+    retenidas[0].continue_()
+    if en_pantalla:
+        expect(pagina.locator(_MONTO)).to_have_text("$2.00", timeout=2_000)
+    else:
+        expect(pagina.locator(_AVISO)).to_have_text(
+            ["Pago de un cobro anterior: $2.00 Tacos"], timeout=2_000
+        )
+    for otro in otros:
+        _esperar(lambda otro=otro: _pedidos(servidor, f"/api/cobros/{otro}") == [None], pagina)
+    expect(pagina).to_have_url(f"{servidor.origen}/")
+    assert len(retenidas) == 1
+    assert sonidos(pagina) == 0
+
+
+def test_si_falla_la_consulta_del_pago_tocado_igual_se_recuperan_los_demas(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """Un fallo de red en el pago tocado no deja sin escucha a los cobros recordados (TK-13)."""
+    _iniciar(pagina, servidor)
+    otro = _cobrar(pagina, servidor)
+    pagina.locator('[data-prueba="nuevo-cobro"]:visible').click()
+    tocado = _cobrar(pagina, servidor)
+    pagina.locator('[data-prueba="nuevo-cobro"]:visible').click()
+    pagina.route(f"**/api/cobros/{tocado}", lambda ruta: ruta.abort())
+    servidor.peticiones.clear()
+
+    pagina.goto(f"{servidor.origen}/?cobro={tocado}&pago=1")
+    _esperar(lambda: _pedidos(servidor, f"/api/cobros/{otro}") == [None], pagina)
+    expect(pagina).to_have_url(f"{servidor.origen}/", timeout=2_000)
 
 
 def test_el_mensaje_abrir_pago_hace_lo_mismo_con_la_pagina_abierta(
