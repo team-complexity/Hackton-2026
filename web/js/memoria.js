@@ -137,3 +137,45 @@ function topes_validos(topes, anteriores) {
 function es_id(valor) {
   return typeof valor === "string" && ID_VALIDO.test(valor);
 }
+
+const CLAVE_AVISADOS = "pago_facil_avisados";
+
+/**
+ * Lee, por cobro, el número del último pago ya mostrado. Si algo no tiene la
+ * forma exigida, ignora todo (spec 002, RF-075, RF-077; spec 005, TK-15).
+ *
+ * @returns {Map<string, number>}
+ */
+export function leer_avisados() {
+  try {
+    const datos = JSON.parse(localStorage.getItem(CLAVE_AVISADOS) ?? "null");
+    if (!es_plano(datos)) {
+      return new Map();
+    }
+    const marcas = new Map();
+    for (const [id, numero] of Object.entries(datos)) {
+      if (RESERVADAS.has(id) || !es_id(id) || !Number.isSafeInteger(numero) || numero < 0) {
+        return new Map();
+      }
+      marcas.set(id, numero);
+    }
+    return marcas;
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * Guarda las marcas de pagos mostrados. Si el celular no deja escribir, no pasa
+ * nada (spec 002, RF-076; spec 005, TK-15).
+ *
+ * @param {Map<string, number>} marcas
+ * @returns {void}
+ */
+export function guardar_avisados(marcas) {
+  try {
+    localStorage.setItem(CLAVE_AVISADOS, JSON.stringify(Object.fromEntries(marcas)));
+  } catch {
+    // Sin almacenamiento, la marca solo dura mientras la página siga abierta.
+  }
+}

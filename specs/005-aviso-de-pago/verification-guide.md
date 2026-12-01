@@ -519,3 +519,165 @@ feat(005): animación de pago recibido con reducir movimiento y sonido de #33 cu
 ```
 
 Hugo abre el pull request con `Refs #33` después de las revisiones de Claude y Gemini.
+
+## F6 Cierre del corte 1 con pagos reales
+
+**Inicio:** 2026-11-30. Codex preparó la hoja y la parte automática; Claude acompaña las pruebas reales. Pagos y teléfonos de Hugo y Juan.
+
+### Comprobaciones automáticas
+
+Se usó el entorno local de Python y se ejecutaron los comandos desde la raíz de una copia temporal de `docs/005-cierre-corte-1` (`ad73769`) sin credenciales de la demo.
+
+| Comando | Salida |
+|---|---|
+| `uv run --directory backend pytest -q` | `322 passed, 50 skipped, 1 warning in 4.22s` |
+| `uv run --directory backend ruff check .` | `All checks passed!` |
+| `uv run --directory backend ruff format --check .` | `45 files already formatted` |
+| `uv run --directory backend pytest ../web -q` | `487 passed, 63 skipped, 1 warning in 292.10s (0:04:52)` |
+| `uv run --directory backend ruff check --config pyproject.toml ../web` | `All checks passed!` |
+| `uv run --directory backend ruff format --config pyproject.toml --check ../web` | `17 files already formatted` |
+
+El backend omitió los casos de PostgreSQL desechable y emitió un aviso de deprecación de Starlette. La suite web corrió en Chromium y WebKit, omitió los casos marcados por navegador y emitió un aviso de deprecación de pytest.
+
+### Preparación de la demo
+
+- T048, llaves VAPID generadas por Hugo el 2026-11-30. Resultado en la terminal: `Llaves VAPID escritas en .env.demo`.
+- T048, Hugo guardó el contacto VAPID y confirmó el arranque de la demo el 2026-11-30.
+- T048, código HTTP de `GET /api/avisos/llave` por el túnel público: `200`.
+- T049, antes de migrar, `estado` en la base de la demo: `Entorno: demo.`, `Aplicadas: 0001, 0002, 0003, 0004.`, `Pendientes: 0005.`
+- T049, copia antes de migrar (spec 003, RF-051): **no se hizo de la base de la demo.** Los CSV de `~/respaldo_pago_facil_supabase_30_11_26` (`cobros`, `pagos`, `cupones`, `cambios_de_estructura`, `entorno_de_la_base` y la vista `cobros_con_estado`) salieron del proyecto `pago-facil` de la organización de Hugo, que es la base de desarrollo (`entorno_de_la_base` = `local`). Hugo lo confirmó el 2026-12-01. La base de la demo es el proyecto `pago-fácil-para-demos` de la organización `demos-pago-facil` (spec 003, #19). Hugo tiene acceso y la encontró el 2026-12-01. La migración sí se aplicó en la base correcta (`Entorno: demo.`), pero sin copia previa.
+- T049, `aplicar` el 2026-11-30: `Aplicada 0005 notificaciones.`
+- T049, `estado` después de migrar: `Entorno: demo.`, `Aplicadas: 0001, 0002, 0003, 0004, 0005.`, `Pendientes: ninguna.`
+- T049, `GET /salud` por el túnel público después de migrar: `{"estado":"ok","llave_pey":true,"secreto_aviso_pey":true,"base_de_datos":"responde"}`. `GET /api/avisos/llave` sigue en `200`.
+
+### Correcciones durante las pruebas (TK-12 a TK-14)
+
+- **TK-12:** el aviso de prueba llega sin sonido con la web a la vista. Solo se corrigió la documentación.
+- **TK-13**, corregido por Claude el 2026-12-01 para el paso 7:
+  - el pago tocado se consulta antes que los demás cobros recordados;
+  - `index.html` precarga los 12 módulos;
+  - pruebas nuevas: `test_al_abrir_desde_la_notificacion_los_otros_cobros_esperan_al_pago_tocado` (anterior y en pantalla), `test_si_falla_la_consulta_del_pago_tocado_igual_se_recuperan_los_demas` y `test_la_pagina_precarga_todos_sus_modulos_en_una_sola_vuelta`. Las dos primeras fallaron antes del cambio.
+- **TK-14:** se acepta como límite del navegador que la notificación suene con la web a la vista en el Android de las pruebas.
+
+| Comando | Salida después de TK-13 |
+|---|---|
+| `uv run --directory backend pytest -q` | `322 passed, 50 skipped, 1 warning in 3.49s` |
+| `uv run --directory backend pytest ../web -q` | `494 passed, 63 skipped, 1 warning in 289.99s (0:04:49)` |
+| `uv run --directory backend ruff check --config pyproject.toml ../web` | `All checks passed!` |
+| `uv run --directory backend ruff format --config pyproject.toml --check ../web` | `17 files already formatted` |
+
+- **TK-15**, corregido por Claude el 2026-12-01:
+  - la marca de pagos ya mostrados se guarda en `localStorage`, así que al abrir la web solo salen las tarjetas de los pagos que no se habían visto;
+  - cinco pruebas nuevas en `web/tests/test_tarjetas_repetidas.py`. Cuatro fallaron antes del cambio, y la de la marca dañada detecta tres mutaciones de la validación;
+  - las pruebas de la spec 002 no cambiaron.
+
+| Comando | Salida después de TK-15 |
+|---|---|
+| `uv run --directory backend pytest ../web -q` | `504 passed, 63 skipped, 1 warning in 303.19s (0:05:03)` |
+| `uv run --directory backend ruff check --config pyproject.toml ../web` | `All checks passed!` |
+| `uv run --directory backend ruff format --config pyproject.toml --check ../web` | `18 files already formatted` |
+
+### Equipos usados
+
+| Equipo | Modelo | Sistema y versión | Navegador y versión |
+|---|---|---|---|
+| Android | Moto G9 | Android 11 | Chrome 158.0.8127.92 |
+| iPhone | iPhone Air | iOS 27.2.1 | Safari de iOS 27.2.1 |
+| Computadora | Mac de Hugo | macOS | Chrome 158.0.8127.37 (arm64); también Safari 27.0 (22625.1.29.11.27) |
+
+### Comprobación manual del corte 1 (T050)
+
+Recorrido de [quickstart.md §3](quickstart.md#3-comprobación-manual-del-corte-1). «—» indica que el paso no aplica a ese equipo.
+
+| Paso | Comprobación | Android | iPhone | Computadora |
+|---|---|---|---|---|
+| 1 | Instalar en Android y abrir desde el ícono, sin barra del navegador | Correcto (Hugo, 2026-12-01): abre desde el ícono sin barra del navegador | — | — |
+| 2 | Instalar en iPhone y computadora y abrir desde el ícono, sin barra del navegador | — | Correcto (Hugo, 2026-12-01): abre desde el ícono sin barra de Safari | Correcto en Chrome y en Safari de macOS (Hugo, 2026-12-01) |
+| 3 | Ver las instrucciones de instalación en Safari | — | Correcto (Hugo, 2026-12-01) | — |
+| 4 | Activar avisos en la web instalada y aceptar el permiso | Correcto (Hugo, 2026-12-01): «Avisos de pago activados» | Correcto (Hugo, 2026-12-01): «Avisos de pago activados» | Correcto en Chrome y en Safari de macOS (Hugo, 2026-12-01) |
+| 5 | Recibir el aviso de prueba, comprobar el texto, que llega sin sonido con la web a la vista (TK-12), y que el cuarto toque en un minuto se rechace | Correcto (Hugo, 2026-12-01): llega «Aviso de prueba: así te avisaremos cuando te paguen», sin sonido con la web a la vista (TK-12); el cuarto toque muestra «Espera un minuto para volver a probar» | Correcto (Hugo, 2026-12-01): llega sin sonido (TK-12); el cuarto toque muestra «Espera un minuto para volver a probar» | — |
+| 6 | Recibir el aviso de un pago de $0.01 con pantalla bloqueada. Medir los diez intentos por teléfono | pendiente | pendiente | — |
+| 7 | Con la web cerrada, tocar el aviso de un pago de $0.01 y cronometrar la apertura del pago correcto. Comprobar que la página abre en menos de 3 s y no vuelve a sonar | **No cumple** (Hugo, 2026-12-01): 4 s con cronómetro, la meta es menos de 3 s. Abrió el pago correcto y sin sonido. Además aparecieron las tarjetas de todos los pagos anteriores; las tarjetas salen porque la marca de pagos avisados vive solo en memoria, en contra de la spec 002, RF-075; va en un issue aparte. Con TK-13 en la demo, Hugo repitió el paso el 2026-12-01: 8 s con cronómetro. No mejoró | **No cumple** (Hugo, 2026-12-01): 4 s con cronómetro, la meta es menos de 3 s, y al abrir desde la notificación volvió a sonar (RF-035). Repetido el mismo día con el inspector web de Safari: la app abrió una página nueva en `/?cobro=…&pago=1`, mostró el pago sin sonar y salieron 3 tarjetas de pagos anteriores. El sonido no se reprodujo | — |
+| 8 | Con la web a la vista, pagar $0.01 y comprobar el sonido en la página y el silencio del aviso. En iPhone, registrar si suenan ambos | **Límite aceptado** (Hugo, 2026-12-01, TK-14): suenan la página y la notificación; RF-031 pide el silencio donde el navegador lo permite | Registrado (Hugo, 2026-12-01): suenan la página y la notificación, como prevé quickstart §3 para iPhone; Safari no respeta el silencio (TK-14) | — |
+| 9 | Abrir sin conexión y comprobar el mensaje | Correcto (Hugo, 2026-12-01) | Correcto (Hugo, 2026-12-01) | Correcto en Chrome y en Safari de macOS (Hugo, 2026-12-01) |
+| 10 | Tras publicar una versión nueva, abrir la web instalada dos veces y comprobar que ya muestra la versión nueva en la segunda apertura o antes | Correcto (Hugo, 2026-12-01): con un cambio temporal, el título «PAGO FÁCIL · v2» y la caché `pago-facil-v2`, la app instalada tomó la versión nueva. Claude lo revirtió después, sin commit | No se repitió: Hugo lo dio por comprobado con Android (2026-12-01) | No se repitió, por la misma razón |
+| 11 | Distinguir el sonido del pago de una notificación común en un lugar con ruido, en grupo de cuatro | pendiente (#33) | pendiente (#33) | — |
+| 12 | Activar «Reducir movimiento», simular un pago y comprobar que aparece sin animación de movimiento | Correcto (Hugo, 2026-12-01), con «Quitar animaciones» | Correcto (Hugo, 2026-12-01), con «Reducir movimiento» | No se hizo, para ahorrar un pago: queda cubierto por Android, el iPhone y las pruebas automáticas (decisión de Hugo, 2026-12-01) |
+
+**Pagos de los pasos 7, 8 y 12 en Android:** Hugo autorizó el 2026-12-01 tres cobros de $0.01 desde su cuenta y pidió hacer todas las pruebas de Android antes de cualquier corrección, porque el equipo es prestado.
+
+**Paso 11:** pendiente del sonido de #33. Se registra como pendiente del corte, con el resultado de los cuatro integrantes cuando el sonido esté disponible.
+
+### Tiempos de las notificaciones de pago
+
+Medir desde que el banco confirma el pago en CoDi hasta que aparece la notificación (QT-4). El aviso esperado dice «PAGO FÁCIL · Recibiste $0.01» e incluye concepto, día y hora. Cada equipo debe registrar al menos 9 de 10 avisos correctos en menos de 5 s. Si un intento supera 5 s, copiar solo `tras=` del registro del servidor.
+
+#### Android (CE-001)
+
+Hugo autorizó el 2026-12-01 este bloque de 10 cobros de $0.01, pagados desde su cuenta. Antes del bloque, un pago de $0.01 sin cronometrar con la pantalla bloqueada dio una notificación con sonido en la barra, con el monto, el concepto, el día y la hora.
+
+| Intento | Segundos con cronómetro | `tras=` si supera 5 s | ¿Texto correcto? |
+|---|---|---|---|
+| 1 | 3 | — | Sí |
+| 2 | 5 | ≤ 2.4 (consulta) | Sí |
+| 3 | 2 | — | Sí |
+| 4 | 3 | — | Sí |
+| 5 | 5 | ≤ 2.4 (consulta) | Sí |
+| 6 | 3 | — | Sí |
+| 7 | 3 | — | Sí |
+| 8 | 4 | — | Sí |
+| 9 | 3 | — | Sí |
+| 10 | 8 | ≤ 2.4 (consulta) | Sí |
+
+#### iPhone instalado (CE-002)
+
+Hugo repite en su iPhone las pruebas de iPhone y computadora. El 2026-12-01 autorizó 14 cobros de $0.01 desde su cuenta: 13 en el iPhone (pasos 6, 7, 8 y 12) y 1 en la computadora (paso 12).
+
+| Intento | Segundos con cronómetro | `tras=` si supera 5 s | ¿Texto correcto? |
+|---|---|---|---|
+| 1 | 4 | — | Sí |
+| 2 | 3 | — | Sí |
+| 3 | 6 | ≤ 2.4 (consulta) | Sí |
+| 4 | 12 | ≤ 2.4 (consulta) | Sí |
+| 5 | 6 | ≤ 2.4 (consulta) | Sí |
+| 6 | 6 | ≤ 2.4 (consulta) | Sí |
+| 7 | 16 | ≤ 2.4 (consulta) | Sí |
+| 8 | 3 | — | Sí |
+| 9 | 3 | — | Sí |
+| 10 | 3 | — | Sí |
+
+### Consulta de tiempos en la base de la demo
+
+Hugo la corrió el 2026-12-01 en el SQL Editor de `pago-fácil-para-demos`. Toma los pagos de $0.01 desde el 2026-11-30: son 33. La consulta no separa los pagos por teléfono.
+
+| Medida | Resultado | Lado |
+|---|---|---|
+| `tras_s`: del registro del pago a la respuesta del servicio de avisos | 30 notificaciones mandadas, de 1.0 a 2.4 s, todas con `intentos = 1` | Nuestro servidor |
+| `pey_a_servidor_s`: de que pey marca el pago a que el servidor lo registra | De 1.1 a 32.3 s. Siete pasan de 5 s: 5.7, 5.8, 6.7, 7.0, 13.7, 29.4 y 32.3. El de 29.4 s lo registró la consulta de respaldo porque pey no mandó su aviso | pey |
+| Pagos sin notificación | 3, a las 09:58, 12:32 y 13:02. No tienen constancia, así que el servidor no tenía un dispositivo al cual avisar. Hugo confirmó que fueron cobros de prueba creados aparte, fuera de la web instalada | Ninguno: es lo esperado |
+
+### Resultados por criterio
+
+- **CE-001:** cumple, medido como lo define la spec, desde que el servidor registra el pago: las 30 notificaciones mandadas tardaron de 1.0 a 2.4 s, sin reintentos. El texto salió correcto 10 de 10. Por cronómetro, desde que confirma el banco, quedaron 7 de 10 por debajo de 5 s. La diferencia es de pey: tardó hasta 32.3 s en avisar al servidor. Hugo lo había visto en el primer pago de un cobro nuevo.
+- **CE-002:** cumple por la misma medición que CE-001, en el iPhone Air con iOS 27.2.1. El texto salió correcto 10 de 10. Por cronómetro quedaron 5 de 10 por debajo de 5 s, con picos de 12 s y 16 s. Esos picos son la demora de pey.
+- **CE-003:** no se cumple en Android con la demo por túnel: 4 s y luego 8 s, con el pago correcto y sin sonido. Causas fuera del código: Chrome arranca en frío en un Moto G9, y la primera conexión al túnel tardó 3.1 s en una medición desde la Mac. Hugo decidió el 2026-12-01 no repetir más pagos y dejarlo así. TK-13 se conserva. Falta la medición del iPhone.
+- **CE-010:** cumple. Se instala y abre desde el ícono, sin barra del navegador, en Android (Chrome 158), en iPhone (Safari de iOS 27.2.1) y en la computadora (Chrome 158 en macOS, y también Safari 27).
+- **CE-012:** cumple en Android y en iPhone. Llega «Aviso de prueba: así te avisaremos cuando te paguen», sin monto ni «Recibiste», y el cuarto intento en un minuto muestra «Espera un minuto para volver a probar». Llega sin sonido con la web a la vista (TK-12).
+- **CE-013:** pendiente del sonido de #33. Se comprobará si 4 de 4 integrantes distinguen el sonido del pago en un lugar con ruido.
+
+### Cierre de F6
+
+**Terminada el 2026-12-01.** Pruebas reales: Hugo, en el Moto G9 prestado, su iPhone Air y su Mac. Acompañó y registró Claude.
+
+| Hallazgo | Lado | Qué sigue |
+|---|---|---|
+| Avisos lentos por cronómetro en CE-001 y CE-002 | pey, confirmado: tardó hasta 32.3 s en avisar al servidor; nuestro servidor tardó de 1.0 a 2.4 s | Nada que corregir. CE-001 y CE-002 cumplen |
+| Abrir desde la notificación tarda más de 3 s (CE-003) | Mixto: nuestro código, ya corregido (TK-13); túnel; arranque en frío de Chrome en el Moto G9 | Límite aceptado |
+| La notificación suena con la web a la vista (paso 8) | Android: sin confirmar entre navegador y código. iPhone: Safari | Límite aceptado (TK-14) |
+| En iPhone, al abrir desde la notificación vuelve a sonar (paso 7, RF-035) | No reproducido: al repetirlo con el inspector, iOS abrió una página nueva con la URL del pago y no sonó | Si vuelve a pasar, revisar la consola del inspector |
+| Al abrir la web salen las tarjetas de todos los pagos anteriores (spec 002, RF-075) | Nuestro código: la marca de avisados vivía solo en memoria | Corregido en TK-15. En el iPhone, la primera apertura con la versión nueva mostró 3 tarjetas de pagos que no estaban marcados, y la siguiente ya no mostró ninguna (Hugo, 2026-12-01) |
+| Copia de T049 tomada de la base de desarrollo | Operación | La próxima copia sale de `pago-fácil-para-demos` |
+
+Quedan pendientes del corte el paso 11 y CE-013, hasta que llegue el sonido de #33.
+
+`docs/qa/` no existe en el repositorio. La entrega a Miguel (#87) se anota en el PR.

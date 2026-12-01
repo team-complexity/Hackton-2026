@@ -48,7 +48,7 @@ uv run --directory backend ruff format --check .
 | 2 | Lo mismo en iPhone (Safari → Compartir → Agregar a pantalla de inicio) y en la computadora | Igual que el paso 1 | CE-010 |
 | 3 | En el iPhone, abrir la demo en Safari **sin** instalar | Se ven los pasos para agregarla a la pantalla de inicio | — |
 | 4 | En la web instalada, tocar «Activar avisos de pago» y aceptar | «Avisos de pago activados» | — |
-| 5 | Tocar «Probar aviso» en Android y en iPhone; tocarlo 4 veces seguidas | Llega «Aviso de prueba…» sin monto, y cada uno vuelve a sonar; el cuarto intento dice «Espera un minuto para volver a probar» | CE-012 |
+| 5 | Tocar «Probar aviso» en Android y en iPhone; tocarlo 4 veces seguidas | Llega «Aviso de prueba…» sin monto, y en silencio porque la web está a la vista (RF-031, TK-12); el cuarto intento dice «Espera un minuto para volver a probar» | CE-012 |
 | 6 | Crear un cobro real de $0.01 **desde la web instalada** (en iPhone, Safari y la web instalada guardan sus datos aparte: un cobro creado en Safari no avisa a la web instalada), bloquear la pantalla y pagarlo desde la app del banco (en CoDi) | «PAGO FÁCIL · Recibiste $0.01 · <concepto> · <día> · <hora>» en menos de 5 s, en 9 de cada 10 intentos. Anotar los tiempos, con cronómetro desde que la app del banco confirma el pago (QT-4) | CE-001, CE-002 |
 | 7 | Cerrar la web, pagar otro cobro de $0.01 y tocar la notificación | La web abre en el aviso de ese pago en menos de 3 s y sin volver a sonar | CE-003 |
 | 8 | Con la web a la vista, pagar un cobro de $0.01 | Suena la página; la notificación aparece en silencio. En iPhone puede sonar también: anotarlo | — |

@@ -212,6 +212,44 @@ def test_la_pagina_trae_las_metas_de_instalacion() -> None:
     assert (ancho, alto) == (180, 180)
 
 
+class _Precargas(HTMLParser):
+    """Junta los `href` de `<link rel="modulepreload">` (spec 005, CE-003, TK-13)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rutas: list[str] = []
+
+    def handle_starttag(self, etiqueta: str, atributos: list[tuple[str, str | None]]) -> None:
+        datos = dict(atributos)
+        if etiqueta == "link" and datos.get("rel") == "modulepreload":
+            self.rutas.append(datos.get("href") or "")
+
+
+def _modulos_de(inicio: str) -> set[str]:
+    """Módulos que carga `inicio`, directa o indirectamente, como rutas `js/<nombre>.js`."""
+    vistos: set[str] = set()
+    pendientes = [inicio]
+    while pendientes:
+        ruta = pendientes.pop()
+        if ruta in vistos:
+            continue
+        vistos.add(ruta)
+        codigo = (_WEB / ruta).read_text(encoding="utf-8")
+        for nombre in re.findall(r'from\s+"\./([a-z_]+\.js)"', codigo):
+            pendientes.append(f"js/{nombre}")
+    return vistos
+
+
+def test_la_pagina_precarga_todos_sus_modulos_en_una_sola_vuelta() -> None:
+    """Sin precarga, los módulos bajan en cadena y abrir desde el aviso pasa de 3 s (CE-003)."""
+    lector = _Precargas()
+    lector.feed((_WEB / "index.html").read_text(encoding="utf-8"))
+    modulos = _modulos_de("js/app.js")
+    assert len(modulos) >= 12
+    assert len(lector.rutas) == len(set(lector.rutas))
+    assert set(lector.rutas) == modulos
+
+
 def test_la_pagina_registra_el_trabajador_sin_cache(
     pagina: Page, servidor: ServidorSimulado
 ) -> None:
