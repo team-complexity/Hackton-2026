@@ -1,3 +1,5 @@
+import { desbloquear_voz } from "./bocina.js";
+
 try {
   const sesion = navigator.audioSession;
   if (sesion) {
@@ -142,11 +144,12 @@ async function reproducir(volumen) {
 
 /**
  * Primer toque: reproduce en silencio para que el navegador deje sonar después
- * (spec 002, RF-025).
+ * y desbloquea la voz de la bocina (spec 002, RF-025; spec 005, RF-050).
  *
  * @returns {Promise<boolean>}
  */
 export function desbloquear() {
+  desbloquear_voz();
   return reproducir(0);
 }
 

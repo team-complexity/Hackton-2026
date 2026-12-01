@@ -8,6 +8,7 @@ import {
   restante,
   restante_ventana,
 } from "./cuenta.js";
+import { anunciar, bocina_encendida, desbloquear_voz, fijar_bocina } from "./bocina.js";
 import { descargar_qr } from "./descarga.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
@@ -196,6 +197,22 @@ function iniciar_herramientas() {
   if (!navigator.onLine) {
     avisar_sin_conexion();
   }
+  conectar_bocina(document.querySelector('[data-prueba="bocina"]'));
+}
+
+/**
+ * El interruptor muestra la preferencia de la bocina y la guarda en este celular
+ * (spec 005, RF-044, RF-045).
+ *
+ * @param {Element | null} control
+ * @returns {void}
+ */
+function conectar_bocina(control) {
+  if (!(control instanceof HTMLInputElement)) {
+    return;
+  }
+  control.checked = bocina_encendida();
+  control.addEventListener("change", () => fijar_bocina(control.checked));
 }
 
 /**
@@ -821,15 +838,21 @@ function mostrar_cobro_recuperado(cobro) {
 }
 
 /**
- * Avisa el resultado del intento más reciente, aunque dos pagos lleguen juntos
- * (spec 002, RF-054).
+ * Avisa el resultado del intento más reciente, aunque dos pagos lleguen juntos, y
+ * anuncia el monto del pago si su sonido sí se reprodujo (spec 002, RF-054; spec 005,
+ * RF-041, RF-050).
  *
+ * @param {{ monto_recibido: number }} [pago] sin pago cuando el toque repite el sonido
  * @returns {void}
  */
-function avisar_con_sonido() {
+function avisar_con_sonido(pago) {
   const intento = sonar();
   ultimo_intento_sonoro = intento;
   void intento.then((iniciado) => {
+    // El sonido repetido por el toque no trae pago: lo ya mostrado no se anuncia (RF-050).
+    if (iniciado && pago) {
+      anunciar(Math.round(Number(pago.monto_recibido) * 100));
+    }
     if (intento === ultimo_intento_sonoro) {
       sonido_pendiente = !iniciado;
       mostrar_activar_sonido(sonido_pendiente);
@@ -857,6 +880,8 @@ function activar_sonido_al_tocar(evento) {
   escuchas.fijar_sin_sonido(false);
   if (sonido_pendiente) {
     sonido_pendiente = false;
+    // Este toque también es el único gesto que deja hablar después en Safari (R-9).
+    desbloquear_voz();
     avisar_con_sonido();
     return;
   }

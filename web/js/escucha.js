@@ -1,6 +1,6 @@
 import { Avisados } from "./avisados.js";
 import { desfase } from "./cuenta.js";
-import { guardar } from "./memoria.js";
+import { guardar, guardar_avisados, leer_avisados } from "./memoria.js";
 import { mantener_encendida } from "./pantalla.js";
 import { ver_cobro } from "./servidor.js";
 import { vibrar } from "./sonido.js";
@@ -425,13 +425,13 @@ export class Escuchas {
    *   vencido: (cobro: object) => void,
    *   error: (id: string) => void,
    *   fin: () => void,
-   *   sonido: () => void,
+   *   sonido: (pago: object, cobro: object) => void,
    *   silenciado?: (pago: object, cobro: object) => boolean,
    * }} vistas
    */
   constructor(vistas) {
     this._vistas = vistas;
-    this._avisados = new Avisados();
+    this._avisados = new Avisados({ leer: leer_avisados, guardar: guardar_avisados });
     /** @type {Map<string, Escucha>} */
     this._por_id = new Map();
     /** @type {string[]} */
@@ -485,6 +485,8 @@ export class Escuchas {
   /**
    * Registra todos los ids antes de consultarlos para conservar su orden y poder
    * guardar cambios aunque otras recuperaciones sigan pendientes (spec 002, RF-051).
+   * Al abrir desde una notificación, los demás cobros se consultan cuando termina
+   * la consulta del pago tocado (spec 005, CE-003, TK-13).
    *
    * @param {{ en_pantalla: string | null, anteriores: string[] }} recordado
    * @param {{ cobro_id: string, consulta: ReturnType<typeof ver_cobro> }} [apertura]
@@ -511,9 +513,20 @@ export class Escuchas {
       }
     }
     this._recordar();
-    for (const [id, escucha] of this._por_id) {
-      escucha.recuperar(id === apertura?.cobro_id ? apertura.consulta : undefined);
+    const elegida = apertura ? this._por_id.get(apertura.cobro_id) : undefined;
+    const demas = [...this._por_id.values()].filter((escucha) => escucha !== elegida);
+    const recuperar_las_demas = () => {
+      for (const escucha of demas) {
+        escucha.recuperar();
+      }
+    };
+    if (!apertura) {
+      recuperar_las_demas();
+      return;
     }
+    elegida?.recuperar(apertura.consulta);
+    // El servidor tiene 3 conexiones a la base: el pago tocado no hace fila (CE-003, TK-13).
+    void apertura.consulta.then(recuperar_las_demas);
   }
 
   /**
@@ -699,11 +712,12 @@ export class Escuchas {
     }
     if (aviso.tipo === "recuperado" && aviso.cobro) {
       this._pedir_pantalla_encendida();
+      // Solo los pagos que esta web no mostró antes de cerrarse (spec 002, RF-075; TK-15).
+      const sin_avisar = this._avisados.sin_avisar(aviso.cobro);
       this._avisados.marcar_todos(aviso.cobro);
       this._vistas.recuperado(aviso.cobro, en_pantalla);
       if (!en_pantalla) {
-        const pagos = Array.isArray(aviso.cobro.pagos) ? aviso.cobro.pagos : [];
-        for (const pago of pagos) {
+        for (const pago of sin_avisar) {
           this._vistas.anterior(pago, aviso.cobro);
         }
       }
@@ -721,7 +735,7 @@ export class Escuchas {
     const nuevos = this._avisados.nuevos(aviso.cobro);
     for (const pago of nuevos) {
       if (!this._sin_sonido && !this._vistas.silenciado?.(pago, aviso.cobro)) {
-        this._vistas.sonido();
+        this._vistas.sonido(pago, aviso.cobro);
         vibrar();
       }
       if (en_pantalla) {

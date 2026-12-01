@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-29 (`E-1` a `E-7`, `QA-1` a `QA-9`; `C-15`, `C-16` y `C-17` aplicados en las specs 001, 002 y 003)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-29 (`DP-1` a `DP-17`, `QP-1` a `QP-8`)
 - **Fecha**: 2026-11-29
-- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). F5 terminada (Codex, 2026-11-30). F5 incluye las correcciones de pruebas de las revisiones de Claude y de Gemini, aplicadas por Claude (TK-11). Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
+- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). F5 terminada (Codex, 2026-11-30). F5 incluye las correcciones de pruebas de las revisiones de Claude y de Gemini, aplicadas por Claude (TK-11). F6 terminada (Hugo, con Claude, 2026-12-01). Pruebas reales en Android, iPhone y computadora, con TK-12 a TK-14. CE-013 queda pendiente de #33. F6 cerró antes del jueves 3, así que se cumple la condición de QP-6 y Hugo decidió construir F7 (T052, 2026-12-01). F7 terminada (Claude, con Hugo, 2026-12-02): T052 a T056 hechas el 2026-12-01, con TK-16. T057 con la verificación real en Android y iPhone, dos cobros reales de $0.01 y TK-17; el PR de #124 lo abre Hugo. Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
 - **Entrada**: los documentos de `specs/005-aviso-de-pago/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -546,24 +546,24 @@
 
 **Prueba independiente**: la guía de `quickstart.md` §3 completa, con los tiempos anotados.
 
-- [ ] T048 Llaves VAPID de la demo en `backend/.env.demo` (Hugo)
+- [X] T048 Llaves VAPID de la demo en `backend/.env.demo` (Hugo)
   - `cd backend && uv run python scripts/generar_llaves_vapid.py --archivo .env.demo`; Hugo escribe `VAPID_CONTACTO` en `backend/.env.demo` (y en `backend/.env` si hace falta).
   - **RF**: RF-047
   - **Dep.**: T025, T042, T047
   - **Hecho cuando**: `GET /api/avisos/llave` en la demo responde 200, sin que nadie haya visto la llave privada.
-- [ ] T049 Migración `0005` en la base de la demo (Hugo · Juan)
+- [X] T049 Migración `0005` en la base de la demo (Hugo · Juan)
   - Exportar antes la copia de la base de la demo (spec 003 RF-051) y aplicar `0005` con el comando de la spec 003 (RF-017).
   - **RF**: RF-020 (spec 003 RF-017, RF-018, RF-051, RF-054)
   - **Dep.**: T048
   - **Hecho cuando**: `GET /salud` responde bien y la migración figura como aplicada.
-- [ ] T050 Verificación real del corte 1 con `specs/005-aviso-de-pago/quickstart.md` §3 (Hugo · Juan), con la autorización de Hugo para cada $0.01
+- [X] T050 Verificación real del corte 1 con `specs/005-aviso-de-pago/quickstart.md` §3 (Hugo · Juan), con la autorización de Hugo para cada $0.01
   - Los pasos 1 a 12 de `quickstart.md` §3 en Android, iPhone instalado y computadora. En iPhone, el cobro se crea desde la web instalada.
   - Anotar cada tiempo de CE-001 y CE-002 (9 de cada 10 en menos de 5 s), CE-003, CE-010, CE-012 y CE-013 (4 de 4 integrantes).
   - Cómo se mide CE-001 y CE-002 (QT-4): con cronómetro, desde que la app del banco confirma el pago hasta que aparece la notificación. Es una cota superior que incluye el tiempo de pey. Si un intento pasa de 5 s, se revisa el `tras=` de su registro para separar la parte del servidor.
   - **RF**: RF-001 a RF-040, RF-047 a RF-055 (CE-001 a CE-003, CE-010, CE-012, CE-013)
   - **Dep.**: T049
   - **Hecho cuando**: cada paso tiene su resultado anotado; lo que falle se anota como `TK-n` en `plan.md §14`.
-- [ ] T051 Cierre de F6 y del corte 1: sección F6 en `verification-guide.md`, entrega a Miguel y PR de cierre
+- [X] T051 Cierre de F6 y del corte 1: sección F6 en `verification-guide.md`, entrega a Miguel y PR de cierre
   - Entregar `quickstart.md` y `verification-guide.md` a Miguel (`#87`) para la guía QA de `docs/qa/`; si no existe, anotarlo en el PR.
   - Anotar en el Estado la fecha de cierre de F6: decide si F7 se construye (QP-6).
   - Commit sugerido: `docs(005): cierre del corte 1 con notificación real en Android y iPhone (F6)`.
@@ -582,12 +582,12 @@
 
 **Prueba independiente**: `monto_hablado` da los textos de CE-014, y con el doble de `speechSynthesis` cada pago con sonido se anuncia una vez y en orden.
 
-- [ ] T052 Revisar la condición de QP-6 en `specs/005-aviso-de-pago/tasks.md` y `specs/005-aviso-de-pago/plan.md`
+- [X] T052 Revisar la condición de QP-6 en `specs/005-aviso-de-pago/tasks.md` y `specs/005-aviso-de-pago/plan.md`
   - Si F6 no cerró a más tardar el 2026-12-03: marcar T053 a T057 como cortadas, anotar `TK-n` en `plan.md §14` («F-12 cortada por §6.4 del flujo de construcción, QP-6») y pasar a FN.
   - **RF**: RF-041 a RF-046, RF-050
   - **Dep.**: T051
   - **Hecho cuando**: el Estado dice «F7 en curso» o «F7 cortada (QP-6)».
-- [ ] T053 [P] [US6] Doble de `speechSynthesis` en `web/tests/conftest.py` y pruebas en `web/tests/test_bocina.py`
+- [X] T053 [P] [US6] Doble de `speechSynthesis` en `web/tests/conftest.py` y pruebas en `web/tests/test_bocina.py`
   - Doble: `getVoices()` controlable, `speak()` que registra el texto y la voz y dispara `onend` a pedido.
   - `test_monto_hablado_*` (`only_browser("chromium")`, CE-014): 1 → «un centavo», 100 → «un peso», 2100 → «veintiún pesos», 15000 → «ciento cincuenta pesos», 15050 → «ciento cincuenta pesos con cincuenta centavos», 100000 → «mil pesos», 125050 → «mil doscientos cincuenta pesos con cincuenta centavos», 99999999 → «novecientos noventa y nueve mil novecientos noventa y nueve pesos con noventa y nueve centavos»; también 99999999999 (el máximo del contrato).
   - `test_la_bocina_viene_encendida`: sin `pago_facil_bocina`, un pago con sonido dice «Recibiste ciento cincuenta pesos».
@@ -600,22 +600,22 @@
   - **RF**: RF-041 a RF-046, RF-050 (CE-014)
   - **Dep.**: T052
   - **Hecho cuando**: las pruebas existen y fallan porque `bocina.js` no existe.
-- [ ] T054 [US6] Módulo `web/js/bocina.js`
+- [X] T054 [US6] Módulo `web/js/bocina.js`
   - `monto_hablado(centavos)` puro, en español de México, de 1 a 99 999 999 999 centavos; elección de voz, cola con `onend` y preferencia en `pago_facil_bocina` como `contracts/web-avisos.md` §6.
   - **RF**: RF-041 a RF-046
   - **Dep.**: T053
   - **Hecho cuando**: las pruebas de `monto_hablado`, voz y cola de T053 pasan.
-- [ ] T055 [US6] Conexión con el sonido en `web/js/sonido.js` y `web/js/app.js`
+- [X] T055 [US6] Conexión con el sonido en `web/js/sonido.js` y `web/js/app.js`
   - Después de un sonido de pago que sí se reprodujo, `anunciar(centavos)`. Los pagos mostrados sin sonido no se anuncian. `desbloquear()` (`web/js/sonido.js:149`) también dice un enunciado vacío.
   - **RF**: RF-041, RF-050
   - **Dep.**: T054
   - **Hecho cuando**: T053 pasa, salvo el control.
-- [ ] T056 [US6] Interruptor en el apartado «Avisos» de `web/index.html` y `web/estilos.css`
+- [X] T056 [US6] Interruptor en el apartado «Avisos» de `web/index.html` y `web/estilos.css`
   - «Anunciar pagos en voz alta», con nombre accesible, usable a 320 px.
   - **RF**: RF-044, RF-045, RF-055
   - **Dep.**: T055
   - **Hecho cuando**: toda la prueba T053 pasa en Chromium y WebKit.
-- [ ] T057 Cierre de F7: regla 5 en verde, verificación real y PR de `#124`
+- [X] T057 Cierre de F7: regla 5 en verde, verificación real y PR de `#124`
   - `quickstart.md` §4 pasos 1 a 4 en Android y iPhone, incluido un cobro real de $0.01 con la autorización de Hugo, en el que se oye «Recibiste un centavo» (#124).
   - Commit sugerido: `feat(005): bocina de cobro que anuncia el monto en voz alta (F7)`.
   - PR `feature/124-bocina-de-cobro` con `Closes #124`.

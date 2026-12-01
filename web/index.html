@@ -13,6 +13,19 @@
     <meta name="theme-color" content="#080b12">
     <link rel="apple-touch-icon" href="/iconos/icono-180.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="modulepreload" href="js/app.js">
+    <link rel="modulepreload" href="js/avisados.js">
+    <link rel="modulepreload" href="js/avisos.js">
+    <link rel="modulepreload" href="js/bocina.js">
+    <link rel="modulepreload" href="js/cuenta.js">
+    <link rel="modulepreload" href="js/descarga.js">
+    <link rel="modulepreload" href="js/escucha.js">
+    <link rel="modulepreload" href="js/memoria.js">
+    <link rel="modulepreload" href="js/pantalla.js">
+    <link rel="modulepreload" href="js/servidor.js">
+    <link rel="modulepreload" href="js/sonido.js">
+    <link rel="modulepreload" href="js/teclado.js">
+    <link rel="modulepreload" href="js/vistas.js">
   </head>
   <body>
     <div class="aplicacion">
@@ -99,6 +112,10 @@
         <button type="button" data-prueba="activar-avisos" hidden>Activar avisos de pago</button>
         <button type="button" data-prueba="probar-aviso" hidden>Probar aviso</button>
         <p data-prueba="mensaje-avisos" role="status"></p>
+        <label class="bocina">
+          <input type="checkbox" role="switch" data-prueba="bocina">
+          Anunciar pagos en voz alta
+        </label>
       </details>
     </template>
     <script src="config.js"></script>

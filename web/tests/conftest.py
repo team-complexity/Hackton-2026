@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from typing import Any
@@ -12,6 +13,7 @@ from servidor_simulado import ServidorSimulado
 
 # Se inyecta antes de la página. Cuenta sonido, vibración, bloqueo y canales (plan §7, QT-3).
 # Dobla el trabajador, Notification y PushManager (spec 005, R-10, QP-5).
+# Dobla speechSynthesis para la bocina (spec 005, T053).
 _ARRANQUE = """
 (() => {
   window.__sonidos = [];
@@ -194,6 +196,104 @@ _ARRANQUE = """
   } catch (_error) {
     // Algunos motores no dejan reemplazar Notification.
   }
+
+  window.__anuncios = [];
+  const pendientes = [];
+  class EnunciadoFalso extends EventTarget {
+    constructor(texto = "") {
+      super();
+      this.text = String(texto);
+      this.lang = "";
+      this.voice = null;
+      this.rate = 1;
+      this.pitch = 1;
+      this.volume = 1;
+      this.onstart = null;
+      this.onend = null;
+      this.onerror = null;
+    }
+  }
+  const terminar = (enunciado) => {
+    const evento = new Event("end");
+    enunciado.dispatchEvent(evento);
+    if (typeof enunciado.onend === "function") {
+      enunciado.onend.call(enunciado, evento);
+    }
+  };
+  // El fin del anuncio lo pide la prueba; el vacío termina solo, sin timers del reloj (QT-3).
+  window.__terminar_anuncio = () => {
+    const enunciado = pendientes.shift();
+    if (enunciado) {
+      terminar(enunciado);
+    }
+    return Boolean(enunciado);
+  };
+  const oyentes_de_voces = new Set();
+  const sintesisFalsa = {
+    speaking: false,
+    pending: false,
+    paused: false,
+    onvoiceschanged: null,
+    getVoices() {
+      return (window.__voces ?? []).map((voz) => ({
+        name: voz.name,
+        lang: voz.lang,
+        voiceURI: voz.name,
+        localService: true,
+        default: false,
+      }));
+    },
+    speak(enunciado) {
+      window.__anuncios.push({
+        texto: enunciado.text,
+        idioma: enunciado.voice?.lang ?? null,
+        sonidos_antes: window.__sonidos.filter((sonido) => {
+          return sonido.volume > 0 && !sonido.muted;
+        }).length,
+      });
+      if (enunciado.text === "") {
+        void Promise.resolve().then(() => terminar(enunciado));
+        return;
+      }
+      pendientes.push(enunciado);
+    },
+    cancel() {
+      pendientes.length = 0;
+    },
+    pause() {},
+    resume() {},
+    addEventListener(tipo, oyente) {
+      if (tipo === "voiceschanged") {
+        oyentes_de_voces.add(oyente);
+      }
+    },
+    removeEventListener(tipo, oyente) {
+      oyentes_de_voces.delete(oyente);
+    },
+  };
+  // Safari entrega las voces tarde y a ratos vacías: la prueba las cambia con la página abierta.
+  window.__cambiar_voces = (voces) => {
+    window.__voces = voces;
+    const evento = new Event("voiceschanged");
+    for (const oyente of [...oyentes_de_voces]) {
+      oyente.call(sintesisFalsa, evento);
+    }
+    if (typeof sintesisFalsa.onvoiceschanged === "function") {
+      sintesisFalsa.onvoiceschanged.call(sintesisFalsa, evento);
+    }
+  };
+  try {
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      get: () => window.__sin_voz ? undefined : sintesisFalsa,
+    });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      configurable: true,
+      get: () => window.__sin_voz ? undefined : EnunciadoFalso,
+    });
+  } catch (_error) {
+    // Algunos motores no dejan reemplazar speechSynthesis.
+  }
 })();
 """
 
@@ -322,3 +422,25 @@ def reloj(pagina: Page, hora: float | str | int) -> None:
     )
     pagina.clock.install(time=inicio)
     pagina.clock.pause_at(hora)
+
+
+def con_voces(pagina: Page, *idiomas: str) -> None:
+    """Deja en el doble una voz por idioma, antes de abrir la página (spec 005, T053)."""
+    voces = [{"name": f"Voz {idioma}", "lang": idioma} for idioma in idiomas]
+    pagina.add_init_script(f"window.__voces = {json.dumps(voces)};")
+
+
+def cambiar_voces(pagina: Page, *idiomas: str) -> None:
+    """Cambia las voces con la página abierta y avisa voiceschanged (spec 005, TK-17)."""
+    voces = [{"name": f"Voz {idioma}", "lang": idioma} for idioma in idiomas]
+    pagina.evaluate("(voces) => window.__cambiar_voces(voces)", voces)
+
+
+def anuncios(pagina: Page) -> list[dict[str, object]]:
+    """Cada speak con su texto, el idioma de su voz y los sonidos previos (spec 005, T053)."""
+    return list(pagina.evaluate("() => window.__anuncios"))
+
+
+def terminar_anuncio(pagina: Page) -> None:
+    """Dispara el fin del anuncio más viejo que sigue hablando (spec 005, T053)."""
+    assert pagina.evaluate("() => window.__terminar_anuncio()")
