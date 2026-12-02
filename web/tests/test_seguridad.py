@@ -26,8 +26,8 @@ class _LectorDePolitica(HTMLParser):
             self.content = datos["content"]
 
 
-def test_la_politica_permite_el_api_https_configurado() -> None:
-    """El API puede tener origen HTTPS sin cambiar el resto de la política (spec 003, RF-029)."""
+def test_la_politica_solo_permite_conectarse_al_mismo_origen() -> None:
+    """connect-src queda en 'self' y el resto de la política no cambia (spec 003, RF-029)."""
     html = (Path(__file__).resolve().parents[1] / "index.html").read_text(encoding="utf-8")
     lector = _LectorDePolitica()
     lector.feed(html)
@@ -38,7 +38,7 @@ def test_la_politica_permite_el_api_https_configurado() -> None:
             continue
         nombre, _, valor = parte.partition(" ")
         directivas[nombre] = valor
-    assert directivas["connect-src"] == "'self' http://localhost:* http://127.0.0.1:* https:"
+    assert directivas["connect-src"] == "'self'"
     assert directivas["default-src"] == "'self'"
     assert directivas["script-src"] == "'self'"
     assert directivas["style-src"] == "'self'"
