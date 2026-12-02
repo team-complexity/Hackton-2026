@@ -76,6 +76,8 @@ DURACION_SESION_SEGUNDOS = 14 * 24 * 60 * 60
 
 
 class RegistroEntrada(BaseModel):
+    """Datos para crear una cuenta de negocio nueva (issue #24)."""
+
     model_config = ConfigDict(extra="forbid")
 
     nombre: str
@@ -107,6 +109,8 @@ class RegistroEntrada(BaseModel):
 
 
 class InicioSesionEntrada(BaseModel):
+    """Credenciales para verificar una cuenta e iniciar sesión (issue #24)."""
+
     model_config = ConfigDict(extra="forbid")
 
     correo: str
@@ -394,6 +398,8 @@ def crear_app(
     app.state.limite_canales = limite_canales
 
     async def cuenta_autenticada(request: Request) -> Cuenta:
+        """Devuelve la cuenta de la sesión vigente o lanza 401 si no hay cookie válida (issue #24).
+        """
         token = request.cookies.get(NOMBRE_COOKIE_SESION)
         if not token:
             raise HTTPException(401, "Inicia sesión para continuar")
@@ -510,6 +516,7 @@ def crear_app(
 
     @app.post("/api/auth/registro", status_code=201)
     async def registrar_cuenta(datos: RegistroEntrada, request: Request) -> JSONResponse:
+        """Crea una cuenta de negocio e inicia sesión inmediatamente (issue #24)."""
         limitar_accesos(request)
         cuenta = Cuenta(
             id=str(uuid4()),
@@ -534,6 +541,7 @@ def crear_app(
 
     @app.post("/api/auth/iniciar-sesion")
     async def iniciar_sesion_cuenta(datos: InicioSesionEntrada, request: Request) -> JSONResponse:
+        """Verifica correo y contraseña e inicia una sesión con cookie HttpOnly (issue #24)."""
         limitar_accesos(request)
         try:
             cuenta = await almacen_de_la_app.cuenta_por_correo(datos.correo)
@@ -551,12 +559,14 @@ def crear_app(
 
     @app.get("/api/auth/sesion")
     async def ver_sesion(request: Request, response: Response) -> dict[str, str]:
+        """Devuelve nombre y correo de la sesión vigente, o 401 si no hay sesión (issue #24)."""
         cuenta = await cuenta_autenticada(request)
         response.headers["Cache-Control"] = "no-store"
         return cuenta.publico()
 
     @app.post("/api/auth/cerrar-sesion", status_code=204)
     async def cerrar_sesion(request: Request) -> Response:
+        """Revoca la sesión en el almacén y elimina la cookie del cliente (issue #24)."""
         token = request.cookies.get(NOMBRE_COOKIE_SESION)
         if token:
             try:
