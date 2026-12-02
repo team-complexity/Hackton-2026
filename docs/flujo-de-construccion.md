@@ -99,7 +99,7 @@ Prioridad: **Núcleo** (no se corta), **Importante** (entra si se cumplen las pu
 | F | Función | ¿Ya existía? | Issues | Prioridad | Dueño | Etapa |
 |---|---|---|---|---|---|---|
 | F-01 | Asistente que ayuda a cobrar (chatbot en la web) | Sí, con otro alcance | #92, #93 | Importante | Hugo | S3 |
-| F-02 | Cobrar por WhatsApp | Sí | #36, #46, #47, #48 | Importante | Hugo | S2–S3 |
+| F-02 | Asistente de WhatsApp para los clientes del negocio | Sí, con otro alcance | #36, #46, #47, #48, #169 | Importante | Hugo | S2–S3 |
 | F-03 | Calculadora que arma la cuenta y genera el cobro | Sí | #100 | Núcleo | Leonel | S2 |
 | F-04 | Elegir la duración del QR | No | N-06 | Núcleo | Hugo | S2 |
 | F-05 | Sonido de pago aunque el QR ya no esté en pantalla | En parte (spec 002) | N-07, N-08 | Núcleo | Leonel | S2 |
@@ -122,12 +122,16 @@ Prioridad: **Núcleo** (no se corta), **Importante** (entra si se cumplen las pu
 - Por decidir en la spec 007: el proveedor de IA, con comparativa. Antes se revisan los bounties (#51).
 - Suma en: originalidad y experiencia.
 
-**F-02 · Cobrar por WhatsApp.** Hugo (#36, #46–#48) · spec 007
+**F-02 · Asistente de WhatsApp para los clientes del negocio.** Hugo (#36, #46–#48) · Juan (#46–#48, base de datos #169) · spec 007
 
-- El dueño le escribe al bot "cobra 150 tacos" y recibe el QR, o el bot le manda al cliente un enlace de pago o un cobro push CoDi a su celular (#36). Cuando pey confirma, el bot avisa "Te pagaron $150".
+- Cambio de alcance aprobado por Hugo el 4 dic. Antes, el dueño le escribía al bot "cobra 150 tacos". Ahora el asistente **atiende a los clientes del negocio**: contesta, registra lo que piden y les cobra.
+- **Se adapta al giro por configuración, no por código**: en un consultorio agenda citas, en una pizzería toma pedidos (ligados a las entregas de F-10) y en una joyería aparta piezas. Cada negocio guarda su giro, sus instrucciones, su catálogo con precios y, si aplica, sus horarios (#169).
+- **IA local y de código abierto** (Ollama), con *tool calling* y sin MCP. La IA solo interpreta: el total sale del catálogo y lo calcula el backend. El asistente ofrece opciones numeradas en vez de interpretar fechas o productos en texto libre.
+- **Al cliente no se le manda la imagen del QR** (no puede escanear su propia pantalla): recibe un enlace de pago o un push CoDi (#36). Cuando pey confirma, se confirma la cita, el pedido o el apartado, y el negocio lo ve en la web con el aviso de "Pago recibido".
 - Mismo motor que F-01: WhatsApp es otro canal.
-- Trámites largos: app de Meta, número de prueba y plantilla aprobada para "Te pagaron" (#48). El número de prueba solo escribe a unos cuantos números verificados; en pruebas, solo teléfonos propios.
-- Suma en: uso de CoDi y pey (QR, enlaces y push) y originalidad.
+- Trámites largos: app de Meta, número de prueba (solo escribe a 5 números verificados; en pruebas, solo teléfonos propios) y plantilla aprobada para confirmar fuera de la ventana de 24 h (#48).
+- Privacidad: solo se guarda lo necesario (nombre, teléfono, lo pedido y, si aplica, la hora o la dirección). En giros de salud nunca se guardan síntomas.
+- Suma en: uso de CoDi y pey (enlaces y push) y originalidad.
 
 **F-03 · Calculadora.** Leonel (comportamiento) · Miguel (diseño) · spec 004
 

@@ -747,3 +747,108 @@ Qué mirar además:
 ```text
 feat(005): bocina de cobro que anuncia el monto en voz alta (F7)
 ```
+
+## FN Cierre de la spec 005
+
+Fecha: 2026-12-02. La preparó Claude sobre `main` en `41245e6`, con F7 ya unida (PR #166). La rama `docs/005-cierre-fn` la crea Hugo. No se abrieron `backend/.env` ni `backend/.env.demo`, no se hicieron pagos reales y no hubo pruebas en teléfonos: el cierre se apoya en las secciones F6 y F7.
+
+### T058 — Documentación
+
+| Documento | Qué cambió |
+|---|---|
+| `backend/README.md` | Las tres variables VAPID, sin valores. Cómo correr `scripts/generar_llaves_vapid.py` (`--archivo` y `--reemplazar`). Cómo comprobar las llaves con `GET /api/avisos/llave`. Las rutas `/api/avisos/*`, el campo `dispositivo` y las reglas de las notificaciones |
+| `web/README.md` | La web instalable, el apartado «Avisos», Pago recibido y la bocina. Quita la frase que dejaba la web instalable fuera del MVP |
+| `docs/operacion-demo.md` | Las llaves VAPID en `backend/.env.demo`, escritas una sola vez con `--archivo .env.demo`. La comprobación con `GET /api/avisos/llave` (200 o 503). Qué hacer si no llega ninguna notificación. La copia de T049 sale de `pago-fácil-para-demos` |
+| `specs/001-backend-mvp/contracts/crear-cobro.md` | Un enlace a `specs/005-aviso-de-pago/contracts/crear-cobro-dispositivo.md` para el campo `dispositivo` (C-15) |
+| `specs/003-infraestructura-demo/contracts/comando-migraciones.md` | El conjunto vigente pasa a `0001`–`0005`. Se agrega `Aplicada 0005 notificaciones.` en las salidas y en el ejemplo, y RF-062 en los requisitos (C-17) |
+
+Además, `backend/.env.demo.example` suma las tres líneas VAPID vacías (TK-18). `docs/operacion-demo.md` §9 pide actualizar esa plantilla cuando se agrega una variable, y faltaba desde F1. Sin esas líneas, una demo armada desde la plantilla tomaría las llaves de desarrollo de `backend/.env` (spec 003, DP-44).
+
+### T059 — Revisión de seguridad
+
+La revisión se hizo el 2026-12-02 sobre los archivos que git conoce, con las búsquedas de la revisión de la spec 004 y otras nuevas para esta spec. `git ls-files` de los nombres `.env` solo lista `backend/.env.example` y `backend/.env.demo.example`.
+
+| # | Punto | Resultado | Cómo se comprobó |
+|---|---|---|---|
+| 1 | Ninguna llave privada en `web/` (CE-008) | Cumple | En los archivos publicables de `web/` (sin `tests/`) no hay `VAPID_`, `PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `DATABASE_URL` ni `whsec_`. Tampoco hay cadenas base64url de 43 caracteres (tamaño de la llave privada) ni de 87 (la pública). La web pide la pública a `GET /api/avisos/llave` al activar los avisos (`web/js/avisos.js`). `test_la_llave_publica_se_entrega_sin_la_privada_ni_el_contacto` comprueba que esa ruta no da la privada, `test_la_llave_privada_no_sale_en_repr` que no sale en el `repr` de la configuración y `test_el_script_escribe_las_llaves_sin_imprimir_la_privada` lo mismo para el script. **Falta**: la prueba automática que recorre `web/` buscando la llave, que promete `plan.md` §10, no existe. Este punto queda cubierto por la búsqueda de esta revisión |
+| 2 | Registros sin `endpoint`, identificador ni hash | Cumple | Todas las líneas de registro de `backend/app/avisos.py` y `backend/app/notificaciones.py` llevan solo textos fijos, el `id` del cobro, el resultado, los intentos y `tras=`. En `main.py`, `cobros.py`, `tareas.py` y `respaldo.py` ninguna línea de registro lleva `dispositivo`, `endpoint` ni hash. Lo comprueban `test_el_registro_de_la_notificacion_no_tiene_endpoint_ni_datos_de_quien_paga` y `test_el_dispositivo_se_guarda_con_hash_y_no_sale_en_el_cobro` (CE-015) |
+| 3 | Lista de anfitriones (SSRF, DP-5) | Cumple | `backend/app/avisos.py` solo acepta `https` sin usuario, contraseña ni puerto, a `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` o `*.notify.windows.com`. Prueba: `test_suscripcion_con_endpoint_fuera_de_la_lista_se_rechaza` |
+| 4 | `Origin` en los POST nuevos | Cumple | `backend/app/origen.py` revisa `/api/avisos/suscripcion` y `/api/avisos/prueba` igual que crear y cancelar (C-11). Pruebas: `test_suscripcion_de_otro_origen_se_rechaza_y_sin_origen_sigue` y `test_prueba_de_otro_origen_se_rechaza` |
+| 5 | Límites | Cumple | 10 suscripciones por minuto por IP, 10 avisos de prueba por minuto por IP y 3 por dispositivo, contados sobre el hash. La IP sale de `X-Forwarded-For` solo desde `PROXIES_CONFIABLES`, como en los cobros. Pruebas: `test_la_undecima_suscripcion_por_ip_se_rechaza` y `test_el_cuarto_aviso_de_prueba_en_un_minuto_se_rechaza`. En teléfonos reales lo confirmó F6, paso 5 |
+| 6 | Tope de 4 KB | Cumple | `TopeDeCuerpo` corta los POST de las dos rutas de avisos que anuncian o envían más de 4096 bytes, y termina si el cliente se desconecta (TK-3). Pruebas: `test_una_suscripcion_de_mas_de_4_kb_se_rechaza`, `test_prueba_mal_formada_o_grande_se_rechaza` y `test_un_cliente_que_se_desconecta_no_deja_el_tope_en_un_bucle` |
+| 7 | `/api/` fuera de la caché del trabajador | Cumple | `debe_atender` (`web/js/sw_logica.js`) deja pasar sin tocar todo lo que no sea `GET` del mismo origen y todo `/api/`. `debe_guardarse` no guarda ninguna respuesta. El trabajador solo guarda al instalarse la página sin conexión, la hoja de estilo y los íconos. Pruebas: `test_el_trabajador_nunca_guarda_respuestas_de_la_api` y `test_el_trabajador_no_toca_el_api_ni_guarda_respuestas` |
+| 8 | CSP sin cambios | Cumple | `web/index.html` y `web/sin_conexion.html` llevan `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'`. Es la misma política del cierre de la spec 004 (`278744b`). No hay `unsafe-inline` ni `unsafe-eval`. `eval`, `new Function` e `innerHTML` no aparecen en `web/js/` ni en `web/sw.js` |
+| 9 | Secretos en código, pruebas y documentos | Cumple | Sin coincidencias de `whsec_…`, `Bearer …`, `sk_live_`, `AKIA…`, `tskey-` ni `-----BEGIN`. La única asignación con valor de una variable secreta es `VAPID_LLAVE_PRIVADA=privada-vieja` en `backend/tests/test_notificaciones.py`, un texto falso de la prueba del script. Las demás son las de la spec 003 que ya documentó la revisión de la spec 004 |
+| 10 | Datos de quien paga y firma de webhooks | Cumple | El texto solo usa monto, concepto, día y hora (`test_texto_de_pago_sin_datos_de_quien_paga`). Un aviso sin firma no registra el pago ni manda nada (`test_un_aviso_sin_firma_no_notifica_nada`) |
+
+Comandos de la revisión, desde la raíz:
+
+```bash
+git ls-files '*.env' '.env' '.env.*' '**/.env' '**/.env.*'
+git grep -nE 'whsec_[A-Za-z0-9+/=]{16,}|Bearer [A-Za-z0-9._-]{16,}|sk_live_|AKIA[0-9A-Z]{16}|tskey-|-----BEGIN'
+git grep -nE '(PEY_API_KEY|PEY_WEBHOOK_SECRET|DATABASE_URL|VAPID_LLAVE_PRIVADA)[[:space:]]*=[[:space:]]*[^[:space:]]+'
+git grep -n -iE 'PEY_API_KEY|PEY_WEBHOOK_SECRET|VAPID_|DATABASE_URL|whsec_' -- web ':!web/tests' ':!web/README.md'
+git grep -nE '(^|[^A-Za-z0-9_-])[A-Za-z0-9_-]{43}([^A-Za-z0-9_-]|$)' -- web ':!web/tests' ':!*.png'
+git grep -nE '[A-Za-z0-9_-]{87}' -- web ':!web/tests'
+git grep -nE 'eval\(|new Function|innerHTML' -- web/js web/sw.js
+```
+
+### T060 — Criterios de éxito y quickstart
+
+| Criterio | Resultado | Dónde se comprobó |
+|---|---|---|
+| CE-001 | Cumple | [F6](#f6-cierre-del-corte-1-con-pagos-reales), Moto G9: las 30 notificaciones mandadas tardaron de 1.0 a 2.4 s desde que el servidor registró el pago, sin reintentos, y el texto salió bien 10 de 10. Medido con cronómetro desde que confirma el banco, 7 de 10 quedaron por debajo de 5 s: la demora es de pey (hasta 32.3 s) |
+| CE-002 | Cumple | [F6](#f6-cierre-del-corte-1-con-pagos-reales), iPhone Air con iOS 27.2.1: la misma medición del servidor y el texto bien 10 de 10. Por cronómetro, 5 de 10 bajo 5 s, por la demora de pey |
+| CE-003 | **No cumple, límite aceptado** | [F6](#f6-cierre-del-corte-1-con-pagos-reales), paso 7: abrió el pago correcto y sin sonido, pero tardó 4 y 8 s en Android y 4 s en iPhone. La meta es menos de 3 s. TK-13 corrigió lo que dependía de nuestro código. Lo demás es el túnel y el arranque en frío de Chrome en el Moto G9. Hugo decidió el 2026-12-01 dejarlo así |
+| CE-004 | Cumple | `test_un_pago_repetido_por_aviso_y_consulta_se_notifica_una_vez` |
+| CE-005 | Cumple | `test_un_aviso_sin_firma_no_notifica_nada` |
+| CE-006 | Cumple | `test_un_pago_no_se_notifica_a_otro_dispositivo` |
+| CE-007 | Cumple | `test_un_pago_72_horas_despues_de_un_qr_sin_vencimiento_se_notifica` |
+| CE-008 | Cumple | `test_texto_de_pago_sin_datos_de_quien_paga`, `test_el_registro_de_la_notificacion_no_tiene_endpoint_ni_datos_de_quien_paga` y la [revisión de los archivos de la web](#t059--revisión-de-seguridad), punto 1 |
+| CE-009 | Cumple | `test_sin_notificaciones_un_cobro_completo_funciona_como_en_la_002`, en Chromium y WebKit |
+| CE-010 | Cumple | [F6](#f6-cierre-del-corte-1-con-pagos-reales), pasos 1 y 2: Android (Chrome 158), iPhone (Safari de iOS 27.2.1) y Mac (Chrome 158 y Safari 27) |
+| CE-011 | Cumple | `test_si_el_servicio_falla_se_reintenta_tres_veces_en_60_segundos` |
+| CE-012 | Cumple | `test_probar_aviso_manda_solo_al_dispositivo_sin_monto` y `test_el_cuarto_aviso_de_prueba_en_un_minuto_se_rechaza`, y en [F6](#f6-cierre-del-corte-1-con-pagos-reales), paso 5, en Android y en iPhone |
+| CE-013 | **Pendiente de #33** | Miguel no ha entregado el sonido. Según E-5, eso no bloquea el corte 1. Falta que 4 de 4 integrantes distingan el sonido en un lugar con ruido (F6, paso 11) |
+| CE-014 | Cumple | `test_monto_hablado_en_espanol_de_mexico` con los ocho montos de CE-014 y el máximo del contrato, y en [F7](#f7-bocina-de-cobro), pasos 1 y 4: en Android y en iPhone se oyó «Recibiste ciento cincuenta pesos» con `anunciar(15000)` y «Recibiste un centavo» con un pago real |
+| CE-015 | Cumple | `test_el_dispositivo_se_guarda_con_hash_y_no_sale_en_el_cobro`, `test_no_hay_forma_de_cambiar_el_dispositivo_de_un_cobro` y, en PostgreSQL, `test_cobros_dispositivo_hash_es_char_64_y_rechaza_mayusculas_o_63` y `test_un_cobro_guarda_y_recupera_su_dispositivo_hash` |
+
+| Guía | Dónde se comprobó |
+|---|---|
+| §1 Requisitos previos (llaves, `VAPID_CONTACTO`, `0005` y HTTPS) | [F6, preparación de la demo](#preparación-de-la-demo) |
+| §2 Pruebas automáticas | [Cierre de FN](#t061--cierre-de-fn), más abajo |
+| §3 Corte 1, pasos 1 a 12 | [F6, T050](#comprobación-manual-del-corte-1-t050). El paso 11 sigue pendiente de #33 |
+| §4 Corte 2, pasos 1 a 4 | [F7, T057](#comprobación-manual-del-corte-2-t057). El paso 3 lo cubren pruebas automáticas, por decisión de Hugo |
+| §5 Si algo falla | Ahora también en `docs/operacion-demo.md` §8 |
+
+### T061 — Cierre de FN
+
+Fecha: 2026-12-02. Las suites de la regla 5 se corrieron en local sobre `41245e6` con los cambios de FN, sin pey real ni servicio de notificaciones real.
+
+| Comando | Salida |
+|---|---|
+| `uv run --directory backend pytest -q` | `322 passed, 50 skipped, 1 warning in 3.85s` |
+| `uv run --directory backend ruff check .` | `All checks passed!` |
+| `uv run --directory backend ruff format --check .` | `45 files already formatted` |
+| `uv run --directory backend pytest ../web -q` | `546 passed, 81 skipped, 1 warning in 320.92s (0:05:20)` |
+| `uv run --directory backend ruff check --config pyproject.toml ../web` | `All checks passed!` |
+| `uv run --directory backend ruff format --config pyproject.toml --check ../web` | `19 files already formatted` |
+
+Los avisos son los mismos de F6 y F7: la deprecación de Starlette en el backend y la de los fixtures de clase de pytest en la web. Las 50 omisiones del backend son de PostgreSQL desechable.
+
+**PostgreSQL desechable:** no se corrió en local, porque el PostgreSQL de esta Mac no tiene el rol `postgres` que pide `PRUEBAS_DATABASE_URL`, y crearlo cambiaría la base local de Hugo. El trabajo `base-de-datos` pasó en verde en el run de `main` `47036973873`, sobre `41245e6`, el mismo código que este cierre: FN no toca código, pruebas ni migraciones. Volverá a correr en el CI del PR de `docs/005-cierre-fn`.
+
+**Decisión de cierre:** Hugo decidió el 2026-12-03 cerrar la spec con CE-003 como límite aceptado y CE-013 pendiente del sonido de #33. Quedan marcadas las cinco casillas de `spec.md` §9.
+
+**Pendientes al cerrar:**
+- CE-013 y el paso 11 de F6 esperan el sonido de #33 (Miguel).
+- La prueba automática que recorre `web/` buscando la llave privada, que promete `plan.md` §10, no existe. Lo cubre la búsqueda de T059.
+- `docs/qa/` no existe. La entrega a Miguel (#87) se anota en el PR.
+
+### Commit sugerido
+
+```text
+docs(005): cierre de la spec 005 con revisión de seguridad y guía de verificación final (FN)
+```
+
+El commit, la rama y el push los hace Hugo.

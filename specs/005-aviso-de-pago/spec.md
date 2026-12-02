@@ -2,7 +2,7 @@
 
 - **ID**: `005-aviso-de-pago`
 - **Fecha**: `2026-11-29`
-- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-29 después de la entrevista (`E-1` a `E-7`) y de la revisión QA en una sola pasada (`QA-1` a `QA-9`: 8 aceptadas como se recomendaron y 1 cambiada, QA-8), todas aplicadas junto con sus 2 erratas. Se entrega en dos cortes (§1.2). Sin marcas `[NECESITA ACLARACIÓN]` abiertas. Los cambios a specs aprobadas `C-15` (spec 001), `C-16` (spec 002) y `C-17` (spec 003) quedaron aprobados y aplicados el 2026-11-29 en las specs afectadas, solo en `spec.md`: sus contratos y modelos de datos los define el plan de esta spec (§8.2).
+- **Estado**: `Aprobada`. Hugo la aprobó el 2026-11-29 después de la entrevista (`E-1` a `E-7`) y de la revisión QA en una sola pasada (`QA-1` a `QA-9`: 8 aceptadas como se recomendaron y 1 cambiada, QA-8), todas aplicadas junto con sus 2 erratas. Se entrega en dos cortes (§1.2). Sin marcas `[NECESITA ACLARACIÓN]` abiertas. **Cerrada** el 2026-12-03: Hugo aceptó cerrarla con CE-003 como límite y CE-013 pendiente del sonido de #33 (guía de verificación, FN). Los cambios a specs aprobadas `C-15` (spec 001), `C-16` (spec 002) y `C-17` (spec 003) quedaron aprobados y aplicados el 2026-11-29 en las specs afectadas, solo en `spec.md`: sus contratos y modelos de datos los define el plan de esta spec (§8.2).
 - **Rama**: `feature/133-spec-005-aviso-de-pago`
 - **Issues**: #133 (escribir la spec 005), #22 (web instalable), #33 (sonido y animación de pago recibido), #122 (aviso push desde el servidor, N-07), #123 (aviso en la web instalada, N-08), #124 (bocina de cobro, N-09). Funciones F-05, F-06 y F-12 del [flujo de construcción](../../docs/flujo-de-construccion.md). Toca #118 (rediseño de la web) y #115 (arquitectura del front), que siguen abiertos.
 - **Entrada**: "Reúne mis issues y las features que faltan por implementar para construir la spec 005." Descripción: que el negocio se entere de cada pago aunque la web de cobro esté en segundo plano, con la pantalla bloqueada o cerrada. Cubre la web instalable, la notificación del sistema enviada solo por el servidor en la transición de pendiente a pagado, el sonido y la animación de pago recibido y la bocina de cobro.
@@ -444,8 +444,8 @@ La spec se aprueba completa y se construye en dos cortes. Cada historia, RF y CE
 
 ## 9. Criterios de finalización
 
-- [ ] Cada RF tiene al menos una prueba automática o un paso de verificación manual.
-- [ ] Todos los criterios de éxito (CE) están comprobados.
-- [ ] No quedan marcas `[NECESITA ACLARACIÓN]` abiertas.
-- [ ] Hay una revisión de seguridad hecha: secretos (llaves de notificaciones solo en el servidor), firma de webhooks (ninguna notificación sin aviso firmado), validación de entradas (suscripciones y avisos de prueba) y ausencia de datos de quien paga en notificaciones y registros.
-- [ ] Un cobro real de $0.01 se avisó por notificación en Android y en iPhone (principio VI).
+- [x] Cada RF tiene al menos una prueba automática o un paso de verificación manual (trazabilidad de `tasks.md`).
+- [x] Todos los criterios de éxito (CE) están comprobados. *Cada CE tiene su resultado en la guía de verificación, FN, T060. Hay dos excepciones: CE-003 no se cumple y Hugo lo aceptó como límite el 2026-12-01, y CE-013 espera el sonido de #33, que no bloquea el corte 1 (E-5). Hugo decidió el 2026-12-03 cerrar la spec con ellas.*
+- [x] No quedan marcas `[NECESITA ACLARACIÓN]` abiertas.
+- [x] Hay una revisión de seguridad hecha (guía de verificación, FN, T059): secretos (llaves de notificaciones solo en el servidor), firma de webhooks (ninguna notificación sin aviso firmado), validación de entradas (suscripciones y avisos de prueba) y ausencia de datos de quien paga en notificaciones y registros.
+- [x] Un cobro real de $0.01 se avisó por notificación en Android y en iPhone (principio VI; guía de verificación, F6).

@@ -24,7 +24,7 @@ La recuperación de contraseña y la verificación de correo aún no están impl
 
 ## MVP
 
-El flujo funcional actual cubre registro/inicio de sesión, teclado, QR y aviso de pago. El historial, las varias cuentas, los cupones, Premium y chatbot aparecen como prototipos navegables, pero aún no guardan ni consultan datos reales.
+El flujo funcional actual cubre registro/inicio de sesión, teclado, QR y aviso de pago. Desde la spec 005 se instala como app. El historial, las varias cuentas, los cupones, Premium y chatbot aparecen como prototipos navegables, pero aún no guardan ni consultan datos reales.
 
 Hay dos cortes:
 
@@ -32,6 +32,15 @@ Hay dos cortes:
 - **Corte 2.** Monto libre, "Pago n" y el total, Mostrar QR otra vez, cobros anteriores, Cancelar cobro y recuperar los cobros al recargar.
 
 Sobre esa pantalla, la spec 004 añade la calculadora del teclado (`+`, `×`, `⌫` y `C`), el selector de duración (6 min, 10 min, 30 min, 1 h, 24 h y **Sin vencimiento**), el botón **Descargar QR** (`web/js/descarga.js`), el aviso de que terminaron los avisos en vivo a las 24 horas de un QR sin vencimiento, y la escucha acotada a 20 minutos cuando un cobro de más de 1 hora queda como cobro anterior.
+
+### Spec 005: web instalable, avisos y bocina
+
+- **Web instalable.** `manifest.json` y el trabajador `sw.js` dejan instalarla y abrirla desde su ícono como PAGO FÁCIL, sin barra del navegador, en Android (Chrome), iPhone (Safari → Compartir → Agregar a pantalla de inicio) y computadora (Chrome o Edge). En Safari sin instalar se ven esos pasos. El trabajador va a la red primero: solo guarda la página «Sin conexión» (`sin_conexion.html`), la hoja de estilo y los íconos, y nunca atiende `/api/`. Al publicar una versión nueva, la web instalada la toma a más tardar en la segunda apertura. Los íconos son provisionales hasta #21.
+- **Apartado «Avisos».** «Activar avisos de pago» pide el permiso y suscribe el dispositivo. «Probar aviso» manda «Aviso de prueba» solo a ese dispositivo, como máximo 3 veces por minuto. Cada cobro lleva el identificador del dispositivo (`web/js/avisos.js`), y la notificación de cada pago llega aunque la pantalla esté bloqueada o la web cerrada. Al tocarla, la web abre en el aviso de ese pago y no vuelve a sonar. Sin permiso, o en un navegador sin notificaciones, el cobro funciona igual que antes. En iPhone hace falta iOS 16.4 o posterior y la web instalada.
+- **Pago recibido.** Animación propia que respeta «Reducir movimiento» y el sonido de `web/js/sonido.js`, o el de #33 cuando llegue (ver abajo). Al abrir la web solo salen las tarjetas de los pagos que no se habían mostrado (`pago_facil_avisados`).
+- **Bocina.** Con la página abierta, después del sonido de un pago nuevo, dice «Recibiste \<monto\>» con una voz en español de México, o la primera en español. Sin voz en español solo suena. El interruptor «Anunciar pagos en voz alta», en «Avisos», viene encendido y se recuerda en el dispositivo (`pago_facil_bocina`). Un pago que se muestra sin sonido no se anuncia.
+
+Las notificaciones solo funcionan con HTTPS y con las llaves VAPID puestas en el servidor ([backend/README.md](../backend/README.md)). El recorrido completo está en [specs/005-aviso-de-pago/quickstart.md](../specs/005-aviso-de-pago/quickstart.md).
 
 Los comandos de abajo se corren desde la raíz del repositorio. El recorrido completo está en [specs/002-web-mvp/quickstart.md](../specs/002-web-mvp/quickstart.md).
 
@@ -69,7 +78,7 @@ uv run --directory backend ruff check --config pyproject.toml ../web
 uv run --directory backend ruff format --config pyproject.toml --check ../web
 ```
 
-Esas pruebas usan un servidor simulado. No llaman a pey ni al servidor real.
+Esas pruebas usan un servidor simulado. No llaman a pey, al servidor real ni a un servicio de notificaciones. Corren en Chromium (Pixel 7) y WebKit (iPhone 13).
 
 ### Publicar
 
