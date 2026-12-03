@@ -15,14 +15,17 @@ HASH_CONTRASENA_FALSO = (
 
 
 def normalizar_correo(correo: str) -> str:
+    """Quita espacios externos y convierte el correo a minúsculas (issue #24)."""
     return correo.strip().lower()
 
 
 def correo_valido(correo: str) -> bool:
+    """Comprueba el formato del correo y el máximo de 254 caracteres (issue #24)."""
     return len(correo) <= 254 and _PATRON_CORREO.fullmatch(correo) is not None
 
 
 def hash_contrasena(contrasena: str) -> str:
+    """Genera un hash scrypt con sal aleatoria para almacenar la contraseña (issue #24)."""
     sal = secrets.token_bytes(16)
     hash_bytes = hashlib.scrypt(
         contrasena.encode("utf-8"),
@@ -36,6 +39,7 @@ def hash_contrasena(contrasena: str) -> str:
 
 
 def verificar_contrasena(contrasena: str, almacenada: str) -> bool:
+    """Verifica una contraseña contra su hash scrypt con comparación segura (issue #24)."""
     try:
         algoritmo, costo, r, p, sal_hex, hash_hex = almacenada.split("$")
         if algoritmo != "scrypt" or int(costo) != _COSTO_SCRYPT or int(r) != 8 or int(p) != 1:
@@ -51,12 +55,15 @@ def verificar_contrasena(contrasena: str, almacenada: str) -> bool:
 
 
 def nuevo_token_sesion() -> str:
+    """Genera un token de sesión aleatorio en formato seguro para URL (issue #24)."""
     return secrets.token_urlsafe(32)
 
 
 def hash_token(token: str) -> str:
+    """Devuelve el SHA-256 hexadecimal del token para guardar solo su hash (issue #24)."""
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
 def contrasena_valida(contrasena: str) -> bool:
+    """Comprueba que la contraseña tenga entre 12 y 128 caracteres (issue #24)."""
     return 12 <= len(contrasena) <= 128

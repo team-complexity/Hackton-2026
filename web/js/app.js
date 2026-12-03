@@ -149,6 +149,7 @@ const escuchas = new Escuchas({
 });
 
 void iniciar_aplicacion();
+window.addEventListener("sesion-vencida", () => window.location.reload(), { once: true });
 
 /** Solo inicia herramientas internas después de comprobar la sesión del negocio. */
 async function iniciar_aplicacion() {

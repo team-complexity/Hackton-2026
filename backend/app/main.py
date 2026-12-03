@@ -398,7 +398,9 @@ def crear_app(
     app.state.limite_canales = limite_canales
 
     async def cuenta_autenticada(request: Request) -> Cuenta:
-        """Devuelve la cuenta de la sesión vigente o lanza 401 si no hay cookie válida (issue #24).
+        """Devuelve la cuenta de la sesión vigente.
+
+        Lanza 401 si no hay cookie válida (issue #24).
         """
         token = request.cookies.get(NOMBRE_COOKIE_SESION)
         if not token:

@@ -3,6 +3,22 @@ from playwright.sync_api import Page, expect
 from servidor_simulado import ServidorSimulado
 
 
+def test_sesion_vencida_durante_uso_vuelve_al_acceso(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    abrir(pagina, servidor)
+    servidor.quitar_sesion()
+
+    pagina.evaluate(
+        """() => import("/js/servidor.js").then(({ ver_cobro }) => {
+          void ver_cobro("CobroPrueba123");
+        })"""
+    )
+
+    expect(pagina.locator('[data-prueba="vista-acceso"]')).to_be_visible()
+    expect(pagina.locator("#navegacion-panel")).to_be_hidden()
+
+
 def test_registro_cobro_cerrar_sesion_e_inicio_de_sesion(
     pagina: Page, servidor: ServidorSimulado
 ) -> None:

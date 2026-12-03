@@ -89,7 +89,7 @@ Lo publica el issue #65. Se suben los archivos de `web/` sin `tests/` ni este `R
 | Sitio estático aparte, con HTTPS | `servidor: "https://<dominio del servidor>"` | Agregar el origen exacto de la web a `WEB_ORIGIN`; el backend debe usar HTTPS para la cookie de sesión |
 | Servida por el backend | `servidor: ""` | Ya lo hace el servidor con `CARPETA_WEB` (spec 003, DP-21). No hace falta un cambio a la spec 001 |
 
-La política de `web/index.html` permite el origen propio, localhost para desarrollo y APIs HTTPS configuradas. Si el sitio estático y la API tienen orígenes distintos, CORS acepta credenciales solo desde `WEB_ORIGIN` y el navegador debe admitir cookies `SameSite=None; Secure`.
+La política de `web/index.html` limita `connect-src` al mismo origen. Si se publica la web aparte del backend, hay que permitir en esa directiva únicamente el origen exacto del servidor (nunca `https:` completo); CORS acepta credenciales solo desde `WEB_ORIGIN` y el navegador debe admitir cookies `SameSite=None; Secure`.
 
 Después de publicar hay que comprobar tres cosas: la web abre con HTTPS, el navegador no muestra errores de CORS al crear un cobro, y el canal de avisos se mantiene abierto porque el proxy no retiene los eventos.
 
