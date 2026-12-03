@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-11-29 (`E-1` a `E-7`, `QA-1` a `QA-9`; `C-15`, `C-16` y `C-17` aplicados en las specs 001, 002 y 003)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-11-29 (`DP-1` a `DP-17`, `QP-1` a `QP-8`)
 - **Fecha**: 2026-11-29
-- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). F5 terminada (Codex, 2026-11-30). F5 incluye las correcciones de pruebas de las revisiones de Claude y de Gemini, aplicadas por Claude (TK-11). F6 terminada (Hugo, con Claude, 2026-12-01). Pruebas reales en Android, iPhone y computadora, con TK-12 a TK-14. CE-013 queda pendiente de #33. F6 cerró antes del jueves 3, así que se cumple la condición de QP-6 y Hugo decidió construir F7 (T052, 2026-12-01). F7 terminada (Claude, con Hugo, 2026-12-02): T052 a T056 hechas el 2026-12-01, con TK-16. T057 con la verificación real en Android y iPhone, dos cobros reales de $0.01 y TK-17; el PR de #124 lo abre Hugo. Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
+- **Estado**: `Aprobado` · F1 y F2 terminadas (Grok, 2026-11-29). F1 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-1, TK-2). F2 incluye las correcciones de la revisión de Claude aplicadas por Codex (TK-3 a TK-7). F3 terminada (Grok, 2026-11-29). F3 incluye las correcciones de la revisión de Claude aplicadas por Gemini (TK-8). F4 terminada (Codex, 2026-11-30). F4 incluye las correcciones de la revisión de Claude aplicadas por Codex y Gemini (TK-10). F5 terminada (Codex, 2026-11-30). F5 incluye las correcciones de pruebas de las revisiones de Claude y de Gemini, aplicadas por Claude (TK-11). F6 terminada (Hugo, con Claude, 2026-12-01). Pruebas reales en Android, iPhone y computadora, con TK-12 a TK-14. CE-013 queda pendiente de #33. F6 cerró antes del jueves 3, así que se cumple la condición de QP-6 y Hugo decidió construir F7 (T052, 2026-12-01). F7 terminada (Claude, con Hugo, 2026-12-02): T052 a T056 hechas el 2026-12-01, con TK-16. T057 con la verificación real en Android y iPhone, dos cobros reales de $0.01 y TK-17; el PR de #124 lo abre Hugo. FN terminada (Claude, 2026-12-02): T058 a T061, con TK-18. La regla 5 dio verde en local; PostgreSQL desechable, en el CI de `main` (`47036973873`). CE-003 no se cumple (límite aceptado por Hugo el 2026-12-01) y CE-013 espera el sonido de #33. Hugo decidió el 2026-12-03 cerrar la spec con esas dos excepciones. Hugo lo aprobó el 2026-11-29. Lo redactó Claude el mismo día. QA de tasks hecha el 2026-11-29: QT-1 a QT-4 decididos por Hugo y aplicados, con las 4 erratas.
 - **Entrada**: los documentos de `specs/005-aviso-de-pago/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -627,7 +627,7 @@
 
 ## Fase N (FN): Cierre de la spec (sáb 5 dic, antes de la puerta S3)
 
-- [ ] T058 [P] Documentación: `backend/README.md`, `web/README.md`, `docs/operacion-demo.md`, `specs/001-backend-mvp/contracts/crear-cobro.md` y `specs/003-infraestructura-demo/contracts/comando-migraciones.md`
+- [X] T058 [P] Documentación: `backend/README.md`, `web/README.md`, `docs/operacion-demo.md`, `specs/001-backend-mvp/contracts/crear-cobro.md` y `specs/003-infraestructura-demo/contracts/comando-migraciones.md`
   - `backend/README.md`: variables VAPID y cómo correr el script, sin valores.
   - `web/README.md`: web instalable, apartado «Avisos» y bocina.
   - `docs/operacion-demo.md`: llaves VAPID en `backend/.env.demo` y la comprobación con `GET /api/avisos/llave`.
@@ -635,17 +635,17 @@
   - **RF**: RF-047 (spec 003 RF-018)
   - **Dep.**: T057, o T052 si la bocina se cortó
   - **Hecho cuando**: los cinco documentos están al día y Claude los revisa.
-- [ ] T059 [P] Revisión de seguridad de la spec 005, anotada en `specs/005-aviso-de-pago/verification-guide.md`
+- [X] T059 [P] Revisión de seguridad de la spec 005, anotada en `specs/005-aviso-de-pago/verification-guide.md`
   - Ninguna llave privada en `web/` (prueba de CE-008), registros sin `endpoint`, identificador ni hash, lista de anfitriones, `Origin`, límites, tope de 4 KB, `/api/` fuera de la caché del trabajador y CSP sin cambios.
   - **RF**: RF-021, RF-025, RF-029, RF-047 a RF-049, RF-052, RF-054 (CE-008)
   - **Dep.**: T057, o T052 si la bocina se cortó
   - **Hecho cuando**: cada punto tiene su resultado en la sección FN de la guía.
-- [ ] T060 Revisar los CE y `quickstart.md` de punta a punta
+- [X] T060 Revisar los CE y `quickstart.md` de punta a punta
   - Una tabla de CE-001 a CE-015 con su resultado y dónde se comprobó.
   - **RF**: todos (CE-001 a CE-015)
   - **Dep.**: T058, T059
   - **Hecho cuando**: cada CE tiene resultado, o está marcado como cortado si F7 no se construyó.
-- [ ] T061 Cierre de FN: regla 5 en verde (incluido PostgreSQL desechable), sección FN en `verification-guide.md` y commit sugerido
+- [X] T061 Cierre de FN: regla 5 en verde (incluido PostgreSQL desechable), sección FN en `verification-guide.md` y commit sugerido
   - Commit sugerido: `docs(005): cierre de la spec 005 con revisión de seguridad y guía de verificación final (FN)`.
   - **RF**: todos
   - **Dep.**: T060

@@ -18,6 +18,8 @@ Cuerpo JSON:
 | `concepto` | texto | No | Máximo 40 caracteres imprimibles; espacios sobrantes quitados; "Cobro" si falta o queda vacío | RF-005, RF-042 |
 | `duracion_segundos` | entero | No | `360` a `86400`, ambos inclusive, o `0` (sin vencimiento). Si falta, `600`. Booleano, decimal, texto, negativo o fuera de ese conjunto: 422, antes del límite por IP y antes de llamar a pey (C-12) | RF-006 |
 
+El campo opcional `dispositivo`, que liga el cobro con el dispositivo que recibe sus notificaciones de pago, lo define la spec 005 en [crear-cobro-dispositivo.md](../../005-aviso-de-pago/contracts/crear-cobro-dispositivo.md) (C-15, RF-044 a RF-046). Si viene mal formado, responde 422 antes del límite por IP. No vuelve en el objeto cobro.
+
 ## 4. Respuestas
 
 | Código | Cuándo | Cuerpo |
