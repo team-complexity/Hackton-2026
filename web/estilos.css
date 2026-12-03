@@ -55,6 +55,21 @@ button {
   font: inherit;
 }
 
+.bocina {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.bocina input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+}
+
 [data-prueba="qr"] {
   display: block;
   width: 70vw;
