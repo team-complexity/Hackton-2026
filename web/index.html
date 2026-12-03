@@ -16,6 +16,7 @@
     <link rel="modulepreload" href="js/app.js">
     <link rel="modulepreload" href="js/avisados.js">
     <link rel="modulepreload" href="js/avisos.js">
+    <link rel="modulepreload" href="js/bocina.js">
     <link rel="modulepreload" href="js/cuenta.js">
     <link rel="modulepreload" href="js/descarga.js">
     <link rel="modulepreload" href="js/escucha.js">
@@ -36,6 +37,10 @@
         <button type="button" data-prueba="activar-avisos" hidden>Activar avisos de pago</button>
         <button type="button" data-prueba="probar-aviso" hidden>Probar aviso</button>
         <p data-prueba="mensaje-avisos" role="status"></p>
+        <label class="bocina">
+          <input type="checkbox" role="switch" data-prueba="bocina">
+          Anunciar pagos en voz alta
+        </label>
       </details>
     </template>
     <script src="config.js"></script>

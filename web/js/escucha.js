@@ -415,7 +415,7 @@ export class Escuchas {
    *   vencido: (cobro: object) => void,
    *   error: (id: string) => void,
    *   fin: () => void,
-   *   sonido: () => void,
+   *   sonido: (pago: object, cobro: object) => void,
    *   silenciado?: (pago: object, cobro: object) => boolean,
    * }} vistas
    */
@@ -708,7 +708,7 @@ export class Escuchas {
     const nuevos = this._avisados.nuevos(aviso.cobro);
     for (const pago of nuevos) {
       if (!this._sin_sonido && !this._vistas.silenciado?.(pago, aviso.cobro)) {
-        this._vistas.sonido();
+        this._vistas.sonido(pago, aviso.cobro);
         vibrar();
       }
       if (en_pantalla) {

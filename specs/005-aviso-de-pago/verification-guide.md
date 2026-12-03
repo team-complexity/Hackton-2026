@@ -681,3 +681,69 @@ Hugo la corrió el 2026-12-01 en el SQL Editor de `pago-fácil-para-demos`. Toma
 Quedan pendientes del corte el paso 11 y CE-013, hasta que llegue el sonido de #33.
 
 `docs/qa/` no existe en el repositorio. La entrega a Miguel (#87) se anota en el PR.
+
+## F7 Bocina de cobro
+
+Fecha 2026-12-01. Implementada por Claude en `feature/124-bocina-de-cobro` para el issue #124. Hugo decidió construirla porque F6 cerró antes del jueves 3 (T052, QP-6).
+
+Con la página abierta, después del sonido de un pago nuevo, el celular dice «Recibiste \<monto hablado\>» con una voz `es-MX` (o, si no hay, la primera en español). Los anuncios van en cola: cada uno espera el fin del anterior. Un pago que se muestra sin sonido no se anuncia: si el navegador bloqueó el sonido, si se recuperó al abrir la página o si ya llegó por notificación. Tampoco se anuncia después del toque que reactiva el sonido (RF-050). El toque que desbloquea el sonido también dice un enunciado vacío, para que Safari deje hablar después (R-9). El interruptor «Anunciar pagos en voz alta» está en el apartado «Avisos». Viene encendido y guarda `"si"` o `"no"` en `pago_facil_bocina`.
+
+### Pruebas primero
+
+```bash
+uv run --directory backend pytest ../web/tests/test_bocina.py -q
+```
+
+- Con `bocina.js` de T054 y antes de conectarlo: `12 failed, 24 passed, 18 skipped`. Fallaban en los dos motores la bocina encendida, el control, los tres casos sin sonido y el desbloqueo de la voz. `monto_hablado`, la voz y la cola ya pasaban.
+- Después de T055: `2 failed, 34 passed`. Solo fallaba el control, como pide T055.
+- Después de T056: `36 passed, 18 skipped`.
+- TK-17 (2026-12-02), con el doble que entrega las voces tarde: `4 failed, 4 passed` en las pruebas nuevas (las voces que llegan tarde y la voz recordada, en los dos motores; la espera sin voz ya pasaba porque antes siempre se callaba). Después del arreglo: `42 passed, 18 skipped`.
+
+### Archivos de F7
+
+- `web/js/bocina.js` (nuevo): `monto_hablado`, elección de voz, cola con `onend`, preferencia y desbloqueo de la voz. Pide las voces al abrir, recuerda la de español y espera hasta 2 s si la lista viene vacía (TK-17).
+- `web/js/sonido.js`: `desbloquear()` también dice el enunciado vacío.
+- `web/js/escucha.js`: el aviso con sonido recibe el pago (TK-16).
+- `web/js/app.js`: anuncia el monto cuando el sonido de un pago nuevo sí arrancó; el sonido que repite el toque no trae pago y no se anuncia; conecta el interruptor (TK-16).
+- `web/index.html` y `web/estilos.css`: el interruptor, con `role="switch"` y 44 px de alto, y la precarga de `bocina.js` (TK-16).
+- `web/tests/conftest.py` y `web/tests/test_bocina.py`: el doble de `speechSynthesis`, que también entrega voces tarde con `voiceschanged` (TK-17), y las pruebas.
+
+### Cierre automático
+
+```bash
+uv run --directory backend pytest -q
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+uv run --directory backend pytest ../web -q
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+- Backend: `322 passed, 50 skipped, 1 warning in 3.54s`. Las omisiones son de PostgreSQL desechable, que F7 no toca.
+- Ruff del backend: `All checks passed!` y `45 files already formatted`.
+- Web en Chromium y WebKit: `540 passed, 81 skipped, 1 warning in 309.45s (0:05:09)`. Con TK-17 (2026-12-02): `546 passed, 81 skipped, 1 warning in 305.77s (0:05:05)`.
+- Ruff de las pruebas web: `All checks passed!` y `19 files already formatted`.
+
+### Comprobación manual del corte 2 (T057)
+
+`quickstart.md` §4, en Android y iPhone, con la web instalada y abierta. El paso 4 es un cobro real de $0.01 y necesita la autorización de Hugo en ese momento.
+
+| # | Paso | Esperado | Android | iPhone |
+|---|---|---|---|---|
+| 1 | Bocina sin tocar, pago de $150.00 | «Recibiste ciento cincuenta pesos» después del sonido | Correcto (Hugo, 2026-12-02): desde la consola de la página con `anunciar(15000)` | Correcto (Hugo, 2026-12-02): desde la consola de la página con `anunciar(15000)` |
+| 2 | Apagar «Anunciar pagos en voz alta» y repetir | Solo el sonido | Correcto (Hugo, 2026-12-02): con la bocina apagada no dijo nada | Correcto (Hugo, 2026-12-02): con la bocina apagada no dijo nada |
+| 3 | Dispositivo sin voz en español | Solo el sonido, sin voz en otro idioma | Cubierto por prueba automática (decisión de Hugo, 2026-12-02) | Cubierto por prueba automática (decisión de Hugo, 2026-12-02) |
+| 4 | Cobro real de $0.01 | «Recibiste un centavo» después del sonido (#124) | Correcto (Hugo, 2026-12-02): sonó la campanita y después la voz | Correcto (Hugo, 2026-12-02): sonó la campanita y después la voz, ya con TK-17 |
+
+Qué mirar además:
+
+- La voz arranca en cuanto empieza el sonido de pago, no cuando termina. Las pruebas no pueden esperar al final del audio porque el doble de `play()` se resuelve al instante y el reloj está detenido. Si en el celular la voz tapa el sonido, se anota como TK y se decide si se espera al evento `ended`. En iPhone (Hugo, 2026-12-02) se oyeron bien los dos, y en Android no se reportó que la voz tapara la campanita, así que no hace falta TK.
+- Paso 3: las voces en español vienen con el sistema en iPhone y en Android con el celular en español, así que no se pueden quitar para probarlo a mano. Lo cubren `test_sin_voz_en_espanol_no_se_habla` (solo voces en inglés) y `test_sin_voces_tras_la_espera_no_se_habla` (ninguna voz tras 2 s, TK-17), en Chromium y WebKit: `4 passed, 56 deselected, 1 warning in 4.31s` (2026-12-02).
+- En iPhone, crear el primer cobro con un toque y comprobar que el pago habla sin otro toque. Comprobado en el paso 4 (Hugo, 2026-12-02): el único toque fue «Cobrar».
+- Primer intento en iPhone (Hugo, 2026-12-02): no habló. En la consola de la página, `getVoices()` dio `[]` al principio y luego 0, 69, 0 y 70 voces; con `lang = "es-MX"` sí habló. Se corrigió con TK-17. Al repetir el paso 4 con un cobro real de $0.01 sí habló.
+
+### Commit sugerido
+
+```text
+feat(005): bocina de cobro que anuncia el monto en voz alta (F7)
+```
