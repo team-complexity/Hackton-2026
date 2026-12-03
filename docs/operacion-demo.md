@@ -24,7 +24,7 @@ git pull
 uv sync --locked --directory backend
 ```
 
-Antes de arrancar el servidor, saca una copia de la base de la demo. El plan gratuito de Supabase no tiene respaldos (RF-051): en el panel del proyecto, exporta cada tabla a CSV.
+Antes de arrancar el servidor, saca una copia de la base de la demo. El plan gratuito de Supabase no tiene respaldos (RF-051): en el panel del proyecto, exporta cada tabla a CSV. La base de la demo es el proyecto `pago-fácil-para-demos` de la organización `demos-pago-facil`, no el `pago-facil` de desarrollo (spec 005, F6).
 
 Sigue en la raíz. Mira las migraciones y aplica las que falten, contra la base de la demo:
 
@@ -34,6 +34,16 @@ uv run --directory backend --env-file .env.demo python -m app.migraciones aplica
 ```
 
 Sin `--env-file` el comando usa la base de desarrollo, la de `backend/.env`. La ruta es `.env.demo`, no `backend/.env.demo`: `uv` entra primero a `backend` por `--directory` y busca el archivo desde ahí.
+
+### Llaves de las notificaciones de pago (spec 005)
+
+Se hace **una sola vez**. Ya está hecho desde el 30 nov. Desde la raíz, el script escribe las dos llaves VAPID en `backend/.env.demo` sin imprimir la privada:
+
+```bash
+uv run --directory backend python scripts/generar_llaves_vapid.py --archivo .env.demo
+```
+
+Si el archivo ya tiene llaves, se detiene. No las cambies sin necesidad: con `--reemplazar` las suscripciones de los teléfonos dejan de servir. Después Hugo escribe a mano `VAPID_CONTACTO` en `backend/.env.demo`, con `mailto:` o `https:`. Nadie más lee ni copia esas líneas (sección 9).
 
 ## 3. Encender
 
@@ -71,6 +81,12 @@ Se espera HTTPS sin advertencias y sin páginas intermedias, y un JSON con `"est
 `"sin configurar"` en la demo es un error: el servidor estaría guardando los cobros en memoria (DP-16). La excepción es mientras `DATABASE_URL` de `backend/.env.demo` siga vacía, que es lo esperado antes de poner la de la demo (DP-44, T071).
 
 La pantalla de cobro es la misma dirección, en `/`: se lee «PAGO FÁCIL» y se ve el teclado.
+
+Para las notificaciones de pago, comprueba sin ver los valores que las llaves VAPID están puestas:
+
+`https://pago-facil.tail8d44cb.ts.net/api/avisos/llave`
+
+Se espera `200` con `llave_publica`. Un `503` dice que falta una llave o que `VAPID_CONTACTO` no empieza con `mailto:` o `https:`: la demo cobra igual, pero no manda notificaciones.
 
 Desde la propia Mac el nombre se resuelve por dentro del tailnet y no pasa por Funnel. Para salir a internet y entrar como un celular, usa la IP pública del relay que da `dig +short @1.1.1.1 pago-facil.tail8d44cb.ts.net`:
 
@@ -115,9 +131,11 @@ Comprueba que no quedó túnel: `tailscale funnel status` dice `No serve config`
 
   El motivo sale sin la dirección de la base. Puede ser que la contraseña haya cambiado: pasó el 25 nov con la de desarrollo.
 
+- **No llega ninguna notificación de pago.** Revisa `GET /api/avisos/llave` (sección 4) y el registro del servidor («Notificación cobro=… resultado=…»). Después, en la web instalada, «Probar aviso». Si el iPhone dejó de recibir, abre la web instalada para que confirme su suscripción y prueba de nuevo.
+
 ## 9. Secretos
 
-`backend/.env.demo` no se comparte ni se sube. La sesión de Tailscale vive en su app, fuera del repositorio (RF-059). `DATABASE_URL` de la demo solo vive en `backend/.env.demo`.
+`backend/.env.demo` no se comparte ni se sube. La sesión de Tailscale vive en su app, fuera del repositorio (RF-059). `DATABASE_URL` y `VAPID_LLAVE_PRIVADA` de la demo solo viven en `backend/.env.demo`.
 
 Cada variable que la demo necesita va en `backend/.env.demo`, aunque el valor esté vacío: lo que falta se toma de `backend/.env`, que es el de desarrollo (DP-44). La plantilla, sin secretos, es [`backend/.env.demo.example`](../backend/.env.demo.example) (TK-4). Se actualiza cuando se agrega una variable. Con la demo encendida, `GET /salud` dice si cada credencial está puesta.
 

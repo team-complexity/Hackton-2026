@@ -39,8 +39,27 @@ Sin valores de secretos. Los nombres y los valores por defecto del corte 2:
 | `MONTO_MAXIMO` | Tope del monto en la demo | `100` |
 | `EXPIRACION_SEGUNDOS` | Duración por defecto del QR si la petición no trae `duracion_segundos` | `600` |
 | `GRACIA_SEGUNDOS` | Escucha después del vencimiento (corte 2, F6). Con `0` el canal cierra al vencer, como en el corte M0 | `600` |
+| `VAPID_LLAVE_PRIVADA` | Llave privada de las notificaciones de pago (spec 005). La escribe el script de abajo. Solo en `.env` o `.env.demo` | vacío |
+| `VAPID_LLAVE_PUBLICA` | Su llave pública. La escribe el mismo script | vacío |
+| `VAPID_CONTACTO` | Contacto para los servicios de notificaciones, con `mailto:` o `https:`. Lo pone Hugo | vacío |
+
+Si falta alguna de las tres variables VAPID, o el contacto no empieza con `mailto:` o `https:`, los avisos de pago quedan apagados y lo demás funciona igual.
 
 Con el túnel, `PROXIES_CONFIABLES` es `127.0.0.1`. El arranque no usa varios workers: los cobros, pagos y avisos se guardan en la base de datos; los límites por IP y los canales siguen en memoria.
+
+## Llaves de las notificaciones de pago
+
+El script genera el par de llaves VAPID y lo escribe en el archivo, **sin imprimir la privada**:
+
+```bash
+cd backend && uv run python scripts/generar_llaves_vapid.py
+```
+
+- Sin opciones escribe en `backend/.env`. Para la demo: `--archivo .env.demo`.
+- Si el archivo ya tiene llaves, se detiene. Para cambiarlas: `--reemplazar`. Al cambiarlas, las suscripciones que ya existen dejan de servir.
+- Solo toca las dos llaves. `VAPID_CONTACTO` se escribe a mano.
+
+Para saber si quedaron bien sin ver los valores, `GET /api/avisos/llave` responde `200` con la llave pública, o `503` si falta algo.
 
 ## Probar la conexión con pey
 
@@ -61,6 +80,9 @@ Escanea la imagen con la app del banco, en la opción CoDi. Con `--esperar`, el 
 | `POST /api/cobros/{id}/cancelar` | Sin cuerpo. Cancela un cobro pendiente y responde el objeto con `estado: "cancelado"`. El QR sigue pagable en el banco. 404 si no existe; 409 si ya está pagado, vencido o cancelado. |
 | `GET /api/cobros/{id}/eventos` | Server-Sent Events. Ver eventos abajo. |
 | `POST /webhooks/pey` | Solo para pey. Verifica la firma antes de leer el JSON. |
+| `GET /api/avisos/llave` | Llave pública VAPID para suscribirse. `503` si los avisos no están configurados. |
+| `POST /api/avisos/suscripcion` | Registra o confirma la suscripción del dispositivo a las notificaciones de pago. |
+| `POST /api/avisos/prueba` | Manda «Aviso de prueba» solo al dispositivo que lo pide. Máximo 3 por minuto por dispositivo. |
 | `GET /salud` | Comprobación de vida, sin valores de credenciales. |
 
 Un cobro se ve así (nombres en `snake_case`; los pagos van numerados):
@@ -90,6 +112,7 @@ Un cobro se ve así (nombres en `snake_case`; los pagos van numerados):
 Cada elemento de `pagos` trae `numero` (1, 2, 3…), `monto_recibido`, `monto_distinto` y `pagado_en`. `hora_servidor` es la hora del servidor al armar la respuesta o el evento, para que la web no dependa del reloj del celular (C-2). `duracion_segundos` es la vigencia pedida: de 360 a 86400 segundos, 600 si se omite, o 0 si el QR no vence. Con 0, `expira_en` es `null` y `fin_ventana` es `creado_en` más 86400. Ese caso lo permite la migración `supabase/migraciones/0004_cobros_sin_vencimiento.sql`. `estado` vale `pendiente`, `pagado`, `vencido` o `cancelado`. Un cobro sin vencimiento no pasa a `vencido`.
 
 - `qr_imagen`: PNG en base64 (`<img src="data:image/png;base64,...">`). Puede ser `null`; en ese caso la web muestra "No se pudo mostrar el QR. Intenta de nuevo." y no dibuja el QR.
+- `dispositivo` (opcional en `POST /api/cobros`): identificador de 43 caracteres base64url del navegador que crea el cobro. Los pagos de ese cobro se notifican solo a ese dispositivo. El servidor guarda su hash, no lo devuelve en ninguna respuesta y no deja cambiarlo. Contrato: [crear-cobro-dispositivo](../specs/005-aviso-de-pago/contracts/crear-cobro-dispositivo.md).
 - Errores: `403` origen no permitido, `422` monto, concepto o duración inválidos ("Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"), `404` cobro inexistente, `409` no se puede cancelar, `429` demasiados cobros o demasiados canales desde la misma IP, `502`/`503` pey falló. El campo `detail` trae un mensaje para mostrar. La duración inválida responde `422` antes del límite por IP y antes de llamar a pey.
 
 En la web, al recibir `fin` hay que cerrar el canal. Si no, el navegador se reconecta:
@@ -116,6 +139,8 @@ Con `GRACIA_SEGUNDOS` en 600, `vencido` no cierra el canal: sigue abierto hasta 
 - CORS limitado a `WEB_ORIGIN`, con métodos `GET` y `POST`.
 - Un POST para crear o cancelar un cobro que traiga `Origin` solo pasa si ese origen está en `WEB_ORIGIN` o es el mismo host y puerto del servidor. Si no, responde `403` y no crea ni cancela.
 - Como máximo 10 cobros por minuto y 10 canales abiertos por IP del cliente.
+- Notificaciones de pago (spec 005): una por pago nuevo, por cualquier vía de registro y sin límite de tiempo, solo al dispositivo del cobro, con hasta 3 reintentos. El texto lleva monto, concepto, día y hora, nunca datos de quien paga. Solo se mandan a los anfitriones de Google, Apple, Mozilla y Microsoft. Los registros no llevan el `endpoint`, el identificador ni su hash.
+- Rutas de avisos: cuerpo de hasta 4 KB, revisión de `Origin` en los POST, 10 suscripciones por minuto por IP y 10 avisos de prueba por minuto por IP. Los contratos están en [specs/005-aviso-de-pago/contracts/](../specs/005-aviso-de-pago/contracts/).
 
 ## Límites
 
@@ -133,4 +158,4 @@ uv run --directory backend ruff check .
 uv run --directory backend ruff format --check .
 ```
 
-Las pruebas usan un pey simulado. No llaman a pey ni usan la llave real.
+Las pruebas usan un pey y un servicio de notificaciones simulados. No llaman a pey ni usan llaves reales: las llaves VAPID las genera cada prueba.
