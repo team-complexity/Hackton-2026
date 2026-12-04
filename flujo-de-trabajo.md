@@ -47,7 +47,7 @@ Las reglas comunes del proyecto están en la [constitución](.specify/memory/con
 | Que cada negocio reciba el dinero en su propia CLABE | **Por decidir** | Sin issue. Espera la respuesta de pey (ver "Punto abierto" en la sección 7) |
 | Pago con NFC | Premium | Primero se investiga si es posible (#91, Hugo) |
 | Chatbot dentro de la web | Premium | Backend Hugo (#92), pantalla Miguel (#93) |
-| Integración con WhatsApp | Premium | Issues #46 a #48 (Hugo) |
+| Asistente de WhatsApp para los clientes del negocio (se adapta al giro) | Premium | Issues #46 a #48 (Hugo y Juan), base de datos #169 (Juan) |
 
 **Premium** significa que solo se empieza cuando el núcleo ya funciona en la demo pública.
 
@@ -220,8 +220,9 @@ Los jueces evalúan el enlace web, así que la web va primero. Si el **domingo 2
 | #44 | Proteger datos y validar entradas | S3 | Antes Juan. Con el agente de IA y Leonel |
 | #45 | Logs y monitoreo de la demo | S2 | Antes Juan |
 | #46 | WhatsApp Cloud API con número de prueba | S3 | Premium |
-| #47 | Bot de WhatsApp: "cobra monto concepto" | S3 | Premium |
-| #48 | Bot de WhatsApp: aviso "Te pagaron" | S3 | Premium |
+| #47 | Asistente de WhatsApp: IA local que se adapta al giro | S3 | Premium |
+| #48 | Asistente de WhatsApp: cobro CoDi y confirmación | S3 | Premium |
+| #169 | Base de datos del asistente e historial de transacciones | S3 | Premium. Después de la migración 0006 de #167 |
 | #49 | Modelo de monetización | S3 | |
 | #50 | Negocios piloto y métricas | S3 | |
 | #51 | Documento de premios y bounties | S3 | Se publican a más tardar el 30 de noviembre |

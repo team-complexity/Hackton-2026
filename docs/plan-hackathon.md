@@ -11,7 +11,7 @@ Un **punto de venta sencillo para negocios** que cobra con CoDi:
 - El negocio escribe el monto → aparece un **QR CoDi**.
 - El cliente lo escanea con **la app de su banco** y paga. No necesita instalar PAGO FÁCIL.
 - Cuando el pago llega, la pantalla del negocio **suena** y muestra **"Pago recibido"**.
-- *(Opcional)* Bot de WhatsApp para cobrar escribiendo "cobra 150 tacos" y recibir el aviso "Te pagaron $150".
+- **Asistente de WhatsApp** (Premium): atiende a los clientes del negocio y se adapta a su giro. En un consultorio agenda citas, en una pizzería toma pedidos y en una joyería aparta piezas. Después les manda el cobro CoDi a su celular (enlace o push). Usa una IA local de código abierto (#46–#48, #169).
 
 **Por qué gana el negocio:** CoDi no cobra comisión por transacción y el dinero llega al instante, mientras una terminal de tarjeta cobra alrededor del 3.5 %.
 
@@ -47,7 +47,7 @@ Un **punto de venta sencillo para negocios** que cobra con CoDi:
 | Impacto y relevancia | 25 % | Negocios pequeños, cero comisiones, pilotos reales |
 | Ejecución técnica | 15 % | Código limpio, firma de webhooks verificada, sin secretos expuestos |
 | Experiencia y diseño | 15 % | El "momento del pago": QR claro, sonido y animación |
-| Originalidad | 15 % | Bot de WhatsApp *(opcional)*, cupones en el cobro |
+| Originalidad | 15 % | Asistente de WhatsApp que se adapta al giro del negocio, cupones en el cobro |
 
 ## 5. Arquitectura
 
@@ -58,7 +58,7 @@ Un **punto de venta sencillo para negocios** que cobra con CoDi:
                                        │
                                   [Base de datos]
                                        │
-                       (opcional) [WhatsApp Cloud API]
+              [WhatsApp Cloud API] + [IA local]  (asistente, Premium)
 ```
 
 - **Backend:** Python + FastAPI. Es el único que conoce la API key.
@@ -82,7 +82,7 @@ No hay sandbox: se prueba en producción con cobros de **$0.01 MXN**.
 | Tiempo | Milestones | M0–M4 |
 | Tipo | Etiqueta `tipo:` | funcionalidad, tarea, investigación, documentación, bug |
 | Urgencia | Etiqueta `prioridad:` | alta, media, baja |
-| Extras | Etiqueta `opcional` | Bot de WhatsApp, pitch deck… |
+| Extras | Etiqueta `opcional` | Pitch deck… |
 
 ### Milestones
 
@@ -93,7 +93,7 @@ No hay sandbox: se prueba en producción con cobros de **$0.01 MXN**.
 | M0 — Entrega kickoff | 14–15 nov (1:00 PM) | MVP en vivo (QR + webhook + sonido) con la CLABE de prueba de pey, repo público y formulario de Luma enviado |
 | M1 — Arranque y cuenta pey | 14–20 nov | Equipo, titular de la API key, cuenta CoDi en trámite, entorno y diseño |
 | M2 — Cobro CoDi funcionando | 21 nov–1 dic | QR real, webhook, sonido y aviso visual, desplegado con HTTPS |
-| M3 — Extras y monetización | 2–7 dic | Cupones, historial, Premium, pilotos, *(opcional)* bot de WhatsApp |
+| M3 — Extras y monetización | 2–7 dic | Cupones, historial, Premium, pilotos, asistente de WhatsApp |
 | M4 — Entrega | 8–12 dic | Revisión de seguridad, video, textos, postulación y demo congelada |
 
 ### Flujo de trabajo
@@ -116,7 +116,7 @@ El detalle está en [flujo-de-trabajo.md](../flujo-de-trabajo.md).
 
 ## 8. Monetización (para el pitch)
 
-- **Freemium:** gratis QR + sonido. Premium (~$99–199/mes) con bot de WhatsApp, varias cajas, reportes y corte de caja.
+- **Freemium:** gratis QR + sonido. Premium (~$99–199/mes) con asistente de WhatsApp para sus clientes (citas, pedidos o apartados, según el giro), varias cajas, reportes y corte de caja.
 - **Cupones y promos pagados por marcas** en el momento del cobro.
 - **Lealtad / cashback** financiado por el negocio o la marca.
 - **Plan para cadenas** con varias sucursales.
