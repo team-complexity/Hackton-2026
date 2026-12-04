@@ -33,7 +33,7 @@ Python con FastAPI, web PWA (HTML, CSS y JS), Supabase y el API de pey (CoDi).
 3. El cliente lo escanea con la app de su banco y paga desde su cuenta. No necesita descargar nada.
 4. pey avisa al backend con un webhook (`codi.qr.payment_received`).
 5. La pantalla del negocio suena y muestra "Pago recibido".
-6. *(Opcional)* El negocio también puede cobrar y recibir avisos desde un bot de WhatsApp.
+6. *(Premium, en construcción)* Un asistente de WhatsApp atiende a los clientes del negocio y se adapta a su giro: citas, pedidos o apartados. Después les manda el cobro CoDi a su celular.
 
 ## Estructura
 
