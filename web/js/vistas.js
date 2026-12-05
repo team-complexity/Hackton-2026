@@ -69,6 +69,11 @@ function crear_teclado() {
   monto.setAttribute("data-prueba", "monto");
   vista.append(expresion, monto);
 
+  const plantilla_cuenta = document.getElementById("plantilla-selector-cuenta");
+  if (plantilla_cuenta instanceof HTMLTemplateElement) {
+    vista.append(plantilla_cuenta.content.cloneNode(true));
+  }
+
   const teclas = document.createElement("div");
   teclas.className = "teclas";
   for (const digito of ["1", "2", "3"]) {
@@ -473,11 +478,11 @@ export function mostrar_teclado(estado) {
     concepto.value = estado.concepto ?? "";
   }
   if (cobrar instanceof HTMLButtonElement) {
-    cobrar.disabled = !cobrar_activo(expresion);
+    cobrar.disabled = !cobrar_activo(expresion) || !puede_cobrar_con_cuenta(estado);
   }
   const libre = document.querySelector('[data-prueba="monto-libre"]');
   if (libre instanceof HTMLButtonElement) {
-    libre.disabled = !monto_libre_activo(expresion);
+    libre.disabled = !monto_libre_activo(expresion) || !puede_cobrar_con_cuenta(estado);
   }
   if (mensaje) {
     mensaje.textContent = estado.mensaje ?? "";
@@ -488,7 +493,66 @@ export function mostrar_teclado(estado) {
     const valor = Number(nombre.slice("duracion-".length));
     chip.setAttribute("aria-checked", valor === duracion ? "true" : "false");
   }
+  actualizar_selector_cuentas(estado);
+  document.documentElement.dataset.cuentasCargadas = estado.cuentas_cargadas ? "true" : "false";
   mostrar_solo("vista-teclado");
+}
+
+/** @param {object} estado */
+function puede_cobrar_con_cuenta(estado) {
+  if (estado.cuentas_cargadas === false || estado.cuentas_error) {
+    return false;
+  }
+  const cuentas = Array.isArray(estado.cuentas_bancarias) ? estado.cuentas_bancarias : [];
+  if (cuentas.length === 0) {
+    return true;
+  }
+  return cuentas.some(
+    (cuenta) => cuenta.id === estado.cuenta_bancaria_id && cuenta.estado === "ACTIVE",
+  );
+}
+
+/** @param {object} estado */
+function actualizar_selector_cuentas(estado) {
+  const cuentas = Array.isArray(estado.cuentas_bancarias) ? estado.cuentas_bancarias : [];
+  const activas = cuentas.filter((cuenta) => cuenta.estado === "ACTIVE");
+  const grupo = document.querySelector('[data-prueba="grupo-selector-cuenta"]');
+  const selector = document.querySelector('[data-prueba="selector-cuenta-bancaria"]');
+  const disponibilidad = document.querySelector('[data-prueba="cuenta-disponibilidad"]');
+  if (grupo instanceof HTMLElement) {
+    grupo.classList.toggle("selector-cuenta-oculto", cuentas.length === 0);
+  }
+  if (selector instanceof HTMLSelectElement) {
+    const seleccionada = activas.some((cuenta) => cuenta.id === estado.cuenta_bancaria_id)
+      ? estado.cuenta_bancaria_id
+      : activas[0]?.id ?? "";
+    estado.cuenta_bancaria_id = seleccionada || null;
+    selector.replaceChildren();
+    for (const cuenta of cuentas) {
+      const option = document.createElement("option");
+      option.value = cuenta.id;
+      option.textContent = `${cuenta.alias} · ${cuenta.banco} · •••• ${cuenta.ultimos4}`;
+      option.disabled = cuenta.estado !== "ACTIVE";
+      selector.append(option);
+    }
+    selector.value = seleccionada;
+    selector.disabled = activas.length === 0;
+  }
+  if (!(disponibilidad instanceof HTMLElement)) {
+    return;
+  }
+  if (estado.cuentas_error) {
+    disponibilidad.textContent = estado.cuentas_error;
+  } else if (estado.cuentas_cargadas === false) {
+    disponibilidad.textContent = "Consultando cuentas…";
+  } else if (cuentas.length === 0) {
+    disponibilidad.textContent = "No hay cuentas registradas; se usará la cuenta predeterminada de pey.";
+  } else if (activas.length === 0) {
+    disponibilidad.textContent = "No hay cuentas activas. Registra una cuenta o espera su validación.";
+  } else {
+    disponibilidad.textContent = "";
+  }
+  disponibilidad.classList.toggle("selector-cuenta-oculto", disponibilidad.textContent === "");
 }
 
 /**
@@ -840,6 +904,167 @@ export function mostrar_demo(nombre) {
   mostrar_solo("vista-demo");
 }
 
+/** Muestra las cuentas propias con estado y formulario de registro (spec 010). */
+export function mostrar_cuentas({ cuentas = [], cargando = false, mensaje = "" } = {}) {
+  asegurar();
+  const raiz = document.getElementById("vistas");
+  if (!raiz) {
+    return;
+  }
+  let vista = raiz.querySelector('[data-prueba="vista-cuentas"]');
+  if (!(vista instanceof HTMLElement)) {
+    vista = document.createElement("section");
+    vista.setAttribute("data-prueba", "vista-cuentas");
+    vista.hidden = true;
+    raiz.append(vista);
+  }
+
+  const titulo = document.createElement("h2");
+  titulo.textContent = "Cuentas para recibir pagos";
+  const introduccion = document.createElement("p");
+  introduccion.className = "cuentas-introduccion";
+  introduccion.textContent = "Registra tus cuentas y elige una cuenta activa al crear cada cobro.";
+
+  const estado = document.createElement("p");
+  estado.setAttribute("data-prueba", "cuenta-estado");
+  estado.setAttribute("role", "status");
+  estado.setAttribute("aria-live", "polite");
+  estado.textContent = cargando ? "Cargando tus cuentas…" : mensaje;
+
+  const lista = document.createElement("div");
+  lista.className = "cuenta-lista";
+  if (!cargando && cuentas.length === 0) {
+    const vacio = document.createElement("p");
+    vacio.setAttribute("data-prueba", "cuentas-vacias");
+    vacio.textContent = "Todavía no has registrado una cuenta.";
+    lista.append(vacio);
+  }
+  for (const cuenta of cuentas) {
+    lista.append(crear_tarjeta_cuenta(cuenta));
+  }
+
+  const formulario = crear_formulario_cuenta();
+  const enviar = formulario.querySelector('[data-prueba="cuenta-registrar"]');
+  if (enviar instanceof HTMLButtonElement) {
+    enviar.disabled = cargando;
+  }
+  const volver = document.createElement("button");
+  volver.type = "button";
+  volver.setAttribute("data-prueba", "cuentas-volver");
+  volver.textContent = "Volver al cobro";
+  vista.replaceChildren(titulo, introduccion, estado, lista, formulario, volver);
+  vista.tabIndex = -1;
+  vista.setAttribute("aria-labelledby", "titulo-vista-cuentas");
+  titulo.id = "titulo-vista-cuentas";
+  mostrar_solo("vista-cuentas");
+}
+
+/** @param {object} cuenta @returns {HTMLElement} */
+function crear_tarjeta_cuenta(cuenta) {
+  const tarjeta = document.createElement("article");
+  tarjeta.className = "cuenta-tarjeta";
+  tarjeta.setAttribute("data-prueba", "cuenta-bancaria");
+  const titulo = document.createElement("h3");
+  titulo.textContent = cuenta.alias;
+  const detalle = document.createElement("p");
+  detalle.textContent = `${cuenta.banco} · •••• ${cuenta.ultimos4}`;
+  const estado = document.createElement("p");
+  estado.className = "cuenta-estado-banco";
+  estado.textContent = texto_estado_cuenta(cuenta.estado);
+  tarjeta.append(titulo, detalle, estado);
+  return tarjeta;
+}
+
+/** @param {string} estado @returns {string} */
+function texto_estado_cuenta(estado) {
+  const textos = {
+    PENDING: "Pendiente de validación",
+    PROCESSING: "En proceso",
+    ACTIVE: "Activa",
+    ERROR: "No disponible",
+    SIN_VERIFICAR: "No se pudo verificar",
+  };
+  return textos[estado] ?? "Estado no disponible";
+}
+
+/** @returns {HTMLFormElement} */
+function crear_formulario_cuenta() {
+  const formulario = document.createElement("form");
+  formulario.className = "cuentas-formulario";
+  formulario.setAttribute("data-prueba", "cuentas-form");
+  const titulo = document.createElement("h3");
+  titulo.textContent = "Registrar una cuenta";
+  formulario.append(
+    titulo,
+    campo_cuenta("Alias para identificarla", "cuenta-alias", "alias", 80),
+    campo_cuenta("Banco", "cuenta-banco", "banco", 80),
+    campo_cuenta("Nombre del titular", "cuenta-titular", "nombre_titular", 255),
+  );
+
+  const tipo = document.createElement("label");
+  tipo.className = "cuenta-campo";
+  tipo.append(document.createTextNode("Tipo de titular"));
+  const selector = document.createElement("select");
+  selector.name = "tipo_titular";
+  selector.setAttribute("data-prueba", "cuenta-tipo-titular");
+  for (const [valor, etiqueta] of [["BUSINESS", "Empresa"], ["PERSON", "Persona"]]) {
+    const opcion = document.createElement("option");
+    opcion.value = valor;
+    opcion.textContent = etiqueta;
+    selector.append(opcion);
+  }
+  tipo.append(selector);
+  formulario.append(tipo, campo_clabe());
+
+  const privacidad = document.createElement("p");
+  privacidad.className = "cuenta-privacidad";
+  privacidad.textContent =
+    "Registra solo una cuenta del titular de la llave de pey. " +
+    "La CLABE se envía al backend para registrarla con pey; no se guarda en la web. " +
+    "Solo se mostrarán sus últimos cuatro dígitos. La activación puede tardar hasta cinco días hábiles.";
+  formulario.append(privacidad);
+
+  const enviar = document.createElement("button");
+  enviar.type = "submit";
+  enviar.setAttribute("data-prueba", "cuenta-registrar");
+  enviar.textContent = "Registrar cuenta";
+  formulario.append(enviar);
+  return formulario;
+}
+
+/** @param {string} etiqueta @param {string} prueba @param {string} nombre @param {number} maximo */
+function campo_cuenta(etiqueta, prueba, nombre, maximo) {
+  const campo = document.createElement("label");
+  campo.className = "cuenta-campo";
+  campo.append(document.createTextNode(etiqueta));
+  const entrada = document.createElement("input");
+  entrada.type = "text";
+  entrada.name = nombre;
+  entrada.maxLength = maximo;
+  entrada.required = true;
+  entrada.setAttribute("data-prueba", prueba);
+  campo.append(entrada);
+  return campo;
+}
+
+/** @returns {HTMLLabelElement} */
+function campo_clabe() {
+  const campo = document.createElement("label");
+  campo.className = "cuenta-campo";
+  campo.append(document.createTextNode("CLABE (18 dígitos)"));
+  const entrada = document.createElement("input");
+  entrada.type = "text";
+  entrada.name = "clabe";
+  entrada.inputMode = "numeric";
+  entrada.autocomplete = "off";
+  entrada.maxLength = 18;
+  entrada.pattern = "[0-9]{18}";
+  entrada.required = true;
+  entrada.setAttribute("data-prueba", "cuenta-clabe");
+  campo.append(entrada);
+  return campo;
+}
+
 /**
  * @param {string} nombre
  * @returns {HTMLElement[]}
@@ -864,10 +1089,6 @@ function contenido_demo(nombre) {
     historial: {
       t: "Historial y corte del día (#39)",
       c: demo_historial(),
-    },
-    cuentas: {
-      t: "Varias cuentas (#127)",
-      c: demo_cuentas(),
     },
     cupones: {
       t: "Cupones por pagar con QR (#129)",
@@ -1003,30 +1224,6 @@ function demo_historial() {
   ];
 }
 
-function demo_cuentas() {
-  const estado = texto_demo("Demo: Cuenta principal seleccionada; los cobros reales no cambian.");
-  estado.setAttribute("data-prueba", "demo-cuentas-estado");
-  estado.setAttribute("role", "status");
-  estado.setAttribute("aria-live", "polite");
-  estado.className = "demo-estado";
-  const principal = boton_demo("Usar Cuenta principal", "demo-cuenta-principal");
-  const sucursal = boton_demo("Usar Cuenta sucursal", "demo-cuenta-sucursal");
-  principal.setAttribute("aria-pressed", "true");
-  sucursal.setAttribute("aria-pressed", "false");
-  const cuentas = contenedor_demo("demo-grid demo-cuentas-grid");
-  cuentas.append(
-    tarjeta_demo("Cuenta principal (ejemplo)", "Configuración ilustrativa · no conectada al cobro"),
-    tarjeta_demo("Cuenta sucursal (ejemplo)", "Pendiente de configuración real"),
-  );
-  return [
-    estado,
-    cuentas,
-    principal,
-    sucursal,
-    texto_demo("La selección solo cambia esta demostración; no altera la cuenta usada para cobrar."),
-  ];
-}
-
 function demo_cupones() {
   const estado = texto_demo("Cupón de ejemplo disponible; no está vinculado a pagos reales.");
   estado.setAttribute("data-prueba", "demo-cupon-estado");
@@ -1049,7 +1246,7 @@ function demo_premium() {
   estado.className = "demo-estado";
   return [
     tarjeta_demo("Plan actual (ejemplo)", "Cobros QR y avisos básicos"),
-    tarjeta_demo("Premium (ejemplo)", "Historial, cuentas, cupones, asistente y reportes ilustrativos"),
+    tarjeta_demo("Premium (ejemplo)", "Historial, cupones, asistente y reportes ilustrativos"),
     boton_demo("Simular interés", "demo-premium-cta"),
     estado,
     texto_demo("No hay precio aprobado, compra ni suscripción disponible en esta demostración."),

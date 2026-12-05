@@ -40,30 +40,6 @@ def test_historial_filtra_busca_y_muestra_estado_vacio(
     assert not servidor.cobros
 
 
-def test_seleccion_de_cuenta_solo_cambia_el_estado_local(
-    pagina: Page, servidor: ServidorSimulado
-) -> None:
-    abrir(pagina, servidor)
-    claves_antes = _claves_local_storage(pagina)
-    _abrir_demo(pagina, "cuentas")
-
-    principal = pagina.locator('[data-prueba="demo-cuenta-principal"]')
-    sucursal = pagina.locator('[data-prueba="demo-cuenta-sucursal"]')
-    expect(principal).to_have_attribute("aria-pressed", "true")
-    sucursal.click()
-    expect(sucursal).to_have_attribute("aria-pressed", "true")
-    expect(principal).to_have_attribute("aria-pressed", "false")
-    expect(pagina.locator('[data-prueba="demo-cuentas-estado"]')).to_contain_text(
-        "los cobros reales no cambian"
-    )
-    assert not servidor.cobros
-    assert _claves_local_storage(pagina) == claves_antes
-
-    pagina.locator('#navegacion-panel [data-prueba="demo-ir-cobro"]').click()
-    expect(pagina.locator('[data-prueba="vista-teclado"]')).to_be_visible()
-    expect(pagina.locator('[data-prueba="monto"]')).to_have_text("$")
-
-
 def test_cupon_muestra_enlace_ficticio_sin_publicarlo(
     pagina: Page, servidor: ServidorSimulado
 ) -> None:
@@ -140,7 +116,6 @@ def test_dashboard_demo_navega_a_historial_y_cobrar(
     ("herramienta", "titulo"),
     [
         ("historial", "Historial y corte"),
-        ("cuentas", "Varias cuentas"),
         ("cupones", "Cupones por pagar"),
         ("premium", "Plan Premium"),
         ("chatbot", "Chatbot Premium"),

@@ -82,13 +82,20 @@ def test_aviso_offline_y_online_es_visible_en_movimiento_reducido_y_movil(
     pagina.context.set_offline(False)
     expect(aviso).to_be_hidden()
 
-    _cobrar(pagina, servidor)
+    id_cobro = _cobrar(pagina, servidor)
     _esperar_abierto(pagina)
     pagina.context.set_offline(True)
     expect(aviso).to_be_visible()
     expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    pagina.clock.fast_forward(60_000)
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    assert list(servidor.cobros) == [id_cobro]
+
     pagina.context.set_offline(False)
     expect(aviso).to_be_hidden()
+    _esperar_abierto(pagina)
+    expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()
+    assert list(servidor.cobros) == [id_cobro]
 
     contrastes = pagina.evaluate(
         """() => {

@@ -21,6 +21,7 @@ from app.almacen import (
     _EDAD_MAXIMA_PENDIENTE,
     Almacen,
     Cuenta,
+    CuentaBancaria,
     ErrorDeAlmacen,
     ErrorDeDatos,
     NotificacionPendiente,
@@ -195,6 +196,26 @@ where sesiones_autenticacion.token_hash = %s
   and sesiones_autenticacion.expira_en > %s
 """
 _SQL_REVOCAR_SESION = "delete from sesiones_autenticacion where token_hash = %s"
+_SQL_GUARDAR_CUENTA_BANCARIA = """
+insert into cuentas_bancarias (pey_id, negocio_id, alias, banco, ultimos4, estado)
+values (%s, %s, %s, %s, %s, %s)
+"""
+_SQL_CUENTAS_BANCARIAS_DE_NEGOCIO = """
+select pey_id, negocio_id, alias, banco, ultimos4, estado
+from cuentas_bancarias
+where negocio_id = %s
+order by alias, pey_id
+"""
+_SQL_CUENTA_BANCARIA_DE_NEGOCIO = """
+select pey_id, negocio_id, alias, banco, ultimos4, estado
+from cuentas_bancarias
+where negocio_id = %s and pey_id = %s
+"""
+_SQL_ACTUALIZAR_ESTADO_CUENTA_BANCARIA = """
+update cuentas_bancarias
+set estado = %s
+where negocio_id = %s and pey_id = %s
+"""
 
 
 class _SinRegistrosDelPool(logging.Filter):
@@ -501,6 +522,59 @@ class AlmacenPostgres(Almacen):
                 await conexion.execute(_SQL_REVOCAR_SESION, (token_hash,))
 
         await self._correr("revocar sesión", espera, trabajo)
+
+    async def guardar_cuenta_bancaria(self, cuenta: CuentaBancaria, espera: float = 5) -> None:
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(
+                    _SQL_GUARDAR_CUENTA_BANCARIA,
+                    (
+                        cuenta.id,
+                        cuenta.negocio_id,
+                        cuenta.alias,
+                        cuenta.banco,
+                        cuenta.ultimos4,
+                        cuenta.estado,
+                    ),
+                )
+
+        await self._correr("guardar cuenta bancaria", espera, trabajo)
+
+    async def cuentas_bancarias_de_negocio(
+        self, negocio_id: str, espera: float = 5
+    ) -> list[CuentaBancaria]:
+        async def trabajo() -> list[CuentaBancaria]:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(_SQL_CUENTAS_BANCARIAS_DE_NEGOCIO, (negocio_id,))
+                filas = await cursor.fetchall()
+                return [_cuenta_bancaria(fila) for fila in filas]
+
+        return await self._correr("listar cuentas bancarias", espera, trabajo)
+
+    async def cuenta_bancaria_de_negocio(
+        self, negocio_id: str, cuenta_id: str, espera: float = 5
+    ) -> CuentaBancaria | None:
+        async def trabajo() -> CuentaBancaria | None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(
+                    _SQL_CUENTA_BANCARIA_DE_NEGOCIO, (negocio_id, cuenta_id)
+                )
+                fila = await cursor.fetchone()
+                return None if fila is None else _cuenta_bancaria(fila)
+
+        return await self._correr("buscar cuenta bancaria", espera, trabajo)
+
+    async def actualizar_estado_cuenta_bancaria(
+        self, negocio_id: str, cuenta_id: str, estado: str, espera: float = 5
+    ) -> None:
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(
+                    _SQL_ACTUALIZAR_ESTADO_CUENTA_BANCARIA,
+                    (estado, negocio_id, cuenta_id),
+                )
+
+        await self._correr("actualizar estado de cuenta bancaria", espera, trabajo)
 
     async def guardar_dispositivo(
         self,
@@ -813,6 +887,17 @@ def _cuenta(fila: _Fila) -> Cuenta:
         nombre=str(fila["nombre"]),
         correo=str(fila["correo"]),
         contrasena_hash=str(fila["contrasena_hash"]),
+    )
+
+
+def _cuenta_bancaria(fila: _Fila) -> CuentaBancaria:
+    return CuentaBancaria(
+        id=str(fila["pey_id"]),
+        negocio_id=str(fila["negocio_id"]),
+        alias=str(fila["alias"]),
+        banco=str(fila["banco"]),
+        ultimos4=str(fila["ultimos4"]),
+        estado=str(fila["estado"]),
     )
 
 

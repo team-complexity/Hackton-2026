@@ -79,7 +79,9 @@ Escanea la imagen con la app del banco, en la opción CoDi. Con `--esperar`, el 
 | `POST /api/auth/iniciar-sesion` | Verifica correo y contraseña e inicia una sesión. |
 | `GET /api/auth/sesion` | Devuelve nombre y correo de la sesión vigente. |
 | `POST /api/auth/cerrar-sesion` | Revoca la sesión y elimina la cookie. |
-| `POST /api/cobros` | Cuerpo `{"monto": 0.01, "concepto": "Tacos", "duracion_segundos": 600}`. Crea el cobro en pey y responde `201` con el objeto cobro. Sin `monto`, con `null` o con `0`, el cobro es de **monto libre**: `"monto": null`, `"monto_libre": true`, y el cliente escribe la cantidad en su banco. `duracion_segundos` acepta de 360 a 86400 segundos; si falta, son 600. `0` es un QR sin vencimiento. |
+| `GET /api/cuentas` | Lista las cuentas del negocio autenticado con alias, banco, últimos cuatro dígitos y estado; nunca devuelve la CLABE ni el nombre legal. |
+| `POST /api/cuentas` | Registra una cuenta propia con alias, banco, nombre del titular, tipo de titular y CLABE. La CLABE va a pey, no se guarda. Responde `201` solo con el ID, metadatos enmascarados y estado. |
+| `POST /api/cobros` | Cuerpo `{"monto": 0.01, "concepto": "Tacos", "duracion_segundos": 600, "cuenta_bancaria_id": "id-pey"}`. Crea el cobro en pey y responde `201` con el objeto cobro. La cuenta es opcional solo si el negocio no ha registrado cuentas; de lo contrario debe pertenecer al negocio y estar `ACTIVE`. Sin `monto`, con `null` o con `0`, el cobro es de **monto libre**: `"monto": null`, `"monto_libre": true`, y el cliente escribe la cantidad en su banco. `duracion_segundos` acepta de 360 a 86400 segundos; si falta, son 600. `0` es un QR sin vencimiento. |
 | `GET /api/cobros/{id}` | Requiere sesión del negocio propietario. Devuelve el objeto y, si sigue en ventana, pregunta a pey como respaldo del aviso. |
 | `POST /api/cobros/{id}/cancelar` | Requiere sesión propietaria. Sin cuerpo. Cancela un cobro pendiente y responde el objeto con `estado: "cancelado"`. El QR sigue pagable en el banco. 404 si no existe o pertenece a otro negocio; 409 si ya está pagado, vencido o cancelado. |
 | `GET /api/cobros/{id}/eventos` | Requiere sesión propietaria. Server-Sent Events. Ver eventos abajo. |
@@ -119,6 +121,7 @@ Un cobro se ve así (nombres en `snake_case`; los pagos van numerados):
 - El backend crea un token aleatorio por sesión y guarda solo su hash. La cookie `pago_facil_sesion` es `HttpOnly`, dura 14 días y se revoca al cerrar sesión. Se usa `SameSite=Lax` en el mismo sitio y `SameSite=None; Secure` para un frontend en otro sitio.
 - CORS acepta únicamente los valores de `WEB_ORIGIN` y habilita credenciales; los POST también pasan la comprobación de origen.
 - Los cobros solo se consultan o cancelan desde la cuenta propietaria. Una cuenta ajena recibe `404`.
+- Las cuentas bancarias también quedan vinculadas al negocio autenticado. pey devuelve su CLABE completa en la consulta privada; el backend comprueba sus últimos cuatro dígitos y descarta la respuesta, sin guardarla ni exponerla. Solo las cuentas `ACTIVE` pueden recibir un QR. La llave de pey debe corresponder al titular registrado; el alta puede tardar hasta cinco días hábiles.
 - Para persistencia entre reinicios, configura `DATABASE_URL` y aplica la migración con `uv run --directory backend python -m app.migraciones aplicar --entorno local`. Sin base configurada el almacén en memoria sirve para desarrollo/pruebas, pero no conserva cuentas ni cobros.
 - Las respuestas de acceso y los datos privados de cobro llevan `Cache-Control: no-store`; el acceso se limita a 12 intentos por IP y minuto.
 
@@ -152,7 +155,7 @@ Con `GRACIA_SEGUNDOS` en 600, `vencido` no cierra el canal: sigue abierto hasta 
 - CORS con credenciales limitado a `WEB_ORIGIN`, con métodos `GET` y `POST`.
 - Un POST que traiga `Origin` solo pasa si ese origen está en `WEB_ORIGIN` o es el mismo host y puerto del servidor. Si no, responde `403`.
 - Como máximo 10 cobros por minuto y 10 canales abiertos por IP del cliente.
-- Las herramientas Historial, varias cuentas, Cupones, Premium y Chatbot siguen siendo prototipos UI; no operan datos reales.
+- Las cuentas de recepción usan `GET/POST /api/cuentas` y pey; Historial, Cupones, Premium y Chatbot siguen siendo prototipos UI.
 - Notificaciones de pago (spec 005): una por pago nuevo, por cualquier vía de registro y sin límite de tiempo, solo al dispositivo del cobro, con hasta 3 reintentos. El texto lleva monto, concepto, día y hora, nunca datos de quien paga. Solo se mandan a los anfitriones de Google, Apple, Mozilla y Microsoft. Los registros no llevan el `endpoint`, el identificador ni su hash.
 - Rutas de avisos: cuerpo de hasta 4 KB, revisión de `Origin` en los POST, 10 suscripciones por minuto por IP y 10 avisos de prueba por minuto por IP. Los contratos están en [specs/005-aviso-de-pago/contracts/](../specs/005-aviso-de-pago/contracts/).
 

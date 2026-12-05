@@ -153,6 +153,28 @@ class Cuenta:
         return {"id": self.id, "nombre": self.nombre, "correo": self.correo}
 
 
+@dataclass(frozen=True)
+class CuentaBancaria:
+    """Metadatos no sensibles de una cuenta registrada en pey (spec 010)."""
+
+    id: str
+    negocio_id: str
+    alias: str
+    banco: str
+    ultimos4: str
+    estado: str
+
+    def publico(self) -> dict[str, str]:
+        """Datos bancarios enmascarados que puede ver el negocio propietario."""
+        return {
+            "id": self.id,
+            "alias": self.alias,
+            "banco": self.banco,
+            "ultimos4": self.ultimos4,
+            "estado": self.estado,
+        }
+
+
 @dataclass
 class _Datos:
     """Diccionarios compartidos para simular un reinicio (spec 003, RF-005, DP-6)."""
@@ -165,6 +187,7 @@ class _Datos:
     dispositivos: dict[str, _DispositivoPlano] = field(default_factory=dict)
     notificaciones: dict[str, _NotificacionPlana] = field(default_factory=dict)
     cuentas: dict[str, Cuenta] = field(default_factory=dict)
+    cuentas_bancarias: dict[str, CuentaBancaria] = field(default_factory=dict)
     por_correo: dict[str, str] = field(default_factory=dict)
     sesiones: dict[str, tuple[str, float]] = field(default_factory=dict)
 
@@ -343,6 +366,28 @@ class Almacen(ABC):
     @abstractmethod
     async def revocar_sesion(self, token_hash: str, espera: float = 5) -> None:
         """Revoca una sesión."""
+
+    @abstractmethod
+    async def guardar_cuenta_bancaria(self, cuenta: CuentaBancaria, espera: float = 5) -> None:
+        """Guarda metadatos de una cuenta de pey vinculados a su negocio (spec 010)."""
+
+    @abstractmethod
+    async def cuentas_bancarias_de_negocio(
+        self, negocio_id: str, espera: float = 5
+    ) -> list[CuentaBancaria]:
+        """Lista solo las cuentas de recepción del negocio indicado (spec 010)."""
+
+    @abstractmethod
+    async def cuenta_bancaria_de_negocio(
+        self, negocio_id: str, cuenta_id: str, espera: float = 5
+    ) -> CuentaBancaria | None:
+        """Busca una cuenta de recepción exigiendo que pertenezca al negocio (spec 010)."""
+
+    @abstractmethod
+    async def actualizar_estado_cuenta_bancaria(
+        self, negocio_id: str, cuenta_id: str, estado: str, espera: float = 5
+    ) -> None:
+        """Actualiza el estado de una cuenta del negocio (spec 010)."""
 
 
 class AlmacenEnMemoria(Almacen):
@@ -659,6 +704,44 @@ class AlmacenEnMemoria(Almacen):
     async def revocar_sesion(self, token_hash: str, espera: float = 5) -> None:
         del espera
         self.datos.sesiones.pop(token_hash, None)
+
+    async def guardar_cuenta_bancaria(self, cuenta: CuentaBancaria, espera: float = 5) -> None:
+        del espera
+        if cuenta.id in self.datos.cuentas_bancarias:
+            raise ErrorDeDatos("guardar cuenta bancaria", "UniqueViolation")
+        self.datos.cuentas_bancarias[cuenta.id] = cuenta
+
+    async def cuentas_bancarias_de_negocio(
+        self, negocio_id: str, espera: float = 5
+    ) -> list[CuentaBancaria]:
+        del espera
+        return [
+            cuenta
+            for cuenta in self.datos.cuentas_bancarias.values()
+            if cuenta.negocio_id == negocio_id
+        ]
+
+    async def cuenta_bancaria_de_negocio(
+        self, negocio_id: str, cuenta_id: str, espera: float = 5
+    ) -> CuentaBancaria | None:
+        del espera
+        cuenta = self.datos.cuentas_bancarias.get(cuenta_id)
+        return cuenta if cuenta is not None and cuenta.negocio_id == negocio_id else None
+
+    async def actualizar_estado_cuenta_bancaria(
+        self, negocio_id: str, cuenta_id: str, estado: str, espera: float = 5
+    ) -> None:
+        del espera
+        cuenta = await self.cuenta_bancaria_de_negocio(negocio_id, cuenta_id)
+        if cuenta is not None:
+            self.datos.cuentas_bancarias[cuenta_id] = CuentaBancaria(
+                id=cuenta.id,
+                negocio_id=cuenta.negocio_id,
+                alias=cuenta.alias,
+                banco=cuenta.banco,
+                ultimos4=cuenta.ultimos4,
+                estado=estado,
+            )
 
     def _armar(self, plano: _CobroPlano) -> Cobro:
         """Cobro nuevo con el reloj de este almacén (spec 003, RF-006, DP-12)."""

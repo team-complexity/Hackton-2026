@@ -352,6 +352,10 @@ def trabajador_real(page: Page) -> Page:
 def abrir(pagina: Page, servidor: ServidorSimulado) -> None:
     """Abre la web servida por el simulado, en su mismo origen (spec 002, R-2)."""
     pagina.goto(f"{servidor.origen}/")
+    pagina.wait_for_function(
+        "() => document.documentElement.dataset.cuentasCargadas === 'true' || "
+        "document.querySelector('[data-prueba=\"vista-acceso\"]') !== null"
+    )
 
 
 def tocar(pagina: Page, *nombres: str) -> None:

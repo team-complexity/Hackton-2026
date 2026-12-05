@@ -64,6 +64,7 @@ h1[data-prueba="marca"] {
 [data-prueba="vista-qr"],
 [data-prueba="vista-vencido"],
 [data-prueba="vista-error"],
+[data-prueba="vista-cuentas"],
 [data-prueba="vista-demo"] {
   width: min(100% - 1rem, 720px);
   margin: 0.5rem auto 1rem;
@@ -86,6 +87,7 @@ h1[data-prueba="marca"] {
   [data-prueba="vista-qr"],
   [data-prueba="vista-vencido"],
   [data-prueba="vista-error"],
+[data-prueba="vista-cuentas"],
   [data-prueba="vista-demo"] {
     width: calc(100% - 0.75rem);
     margin: 0.375rem auto 0.75rem;
@@ -105,12 +107,16 @@ h1[data-prueba="marca"] {
   [data-prueba="reintentar"],
   [data-prueba="descargar-qr"],
   [data-prueba="mostrar-qr"],
+  [data-prueba="vista-cuentas"] button,
   [data-prueba="vista-demo"] button,
   [data-prueba="menu-demo"] button {
     min-height: 48px;
   }
 
   [data-prueba="concepto"],
+  [data-prueba="vista-cuentas"] input,
+  [data-prueba="vista-cuentas"] select,
+  [data-prueba="selector-cuenta-bancaria"],
   [data-prueba="vista-demo"] input[type="text"],
   [data-prueba="vista-demo"] input[type="email"],
   [data-prueba="vista-demo"] input[type="password"] {
@@ -390,6 +396,9 @@ body:has([data-prueba="vista-pagado"]:not([hidden])) {
 }
 
 [data-prueba="concepto"],
+[data-prueba="vista-cuentas"] input,
+[data-prueba="vista-cuentas"] select,
+[data-prueba="selector-cuenta-bancaria"],
 [data-prueba="vista-demo"] input[type="text"],
 [data-prueba="vista-demo"] input[type="email"],
 [data-prueba="vista-demo"] input[type="password"] {
@@ -1755,6 +1764,101 @@ button:disabled {
   display: grid;
   gap: 1rem;
   min-width: 0;
+}
+
+[data-prueba="vista-cuentas"] {
+  max-width: 760px;
+  margin: 0.75rem auto;
+  padding: 0.75rem 0;
+  overflow-wrap: anywhere;
+}
+
+.cuentas-introduccion,
+.cuenta-privacidad {
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+
+.cuenta-lista,
+.cuentas-formulario {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  min-width: 0;
+  margin-block: 1rem;
+}
+
+.cuenta-tarjeta,
+.cuentas-formulario {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 14px;
+  background: var(--color-superficie-solida);
+}
+
+.cuenta-tarjeta h3,
+.cuentas-formulario h3 {
+  margin: 0;
+  color: var(--color-texto);
+  font-size: 0.95rem;
+}
+
+.cuenta-tarjeta p {
+  margin: 0.45rem 0 0;
+  color: var(--color-muted);
+}
+
+.cuenta-estado-banco {
+  font-weight: 700;
+}
+
+.cuenta-campo {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  color: var(--color-texto);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.cuenta-campo input,
+.cuenta-campo select,
+.selector-cuenta select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 10px;
+  color: var(--color-texto);
+  background: #0d141e;
+  font: inherit;
+}
+
+.cuentas-formulario button,
+[data-prueba="cuentas-volver"] {
+  width: 100%;
+  min-height: 48px;
+  font: inherit;
+}
+
+.selector-cuenta {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.75rem 0;
+  color: var(--color-texto);
+  font-weight: 600;
+}
+
+.selector-cuenta-oculto {
+  display: none;
+}
+
+[data-prueba="cuenta-disponibilidad"],
+[data-prueba="cuenta-estado"] {
+  color: var(--color-muted);
+  line-height: 1.5;
 }
 
 .demo-grid {

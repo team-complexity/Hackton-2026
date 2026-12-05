@@ -34,6 +34,10 @@ FRASES = {
     "cargar_por_codi_qr": "cargar cobro",
     "aviso_visto": "cargar cobro",
     "responde": "salud",
+    "guardar_cuenta_bancaria": "guardar cuenta bancaria",
+    "cuentas_bancarias_de_negocio": "listar cuentas bancarias",
+    "cuenta_bancaria_de_negocio": "buscar cuenta bancaria",
+    "actualizar_estado_cuenta_bancaria": "actualizar estado de cuenta bancaria",
 }
 CLASE_DE_FALLA = "OperationalError"
 CLASE_DE_DATOS = "DataError"
@@ -247,6 +251,32 @@ class AlmacenQueFalla:
 
     async def revocar_sesion(self, token_hash: str, espera: float = 5) -> None:
         await self._interno.revocar_sesion(token_hash, espera=espera)
+
+    async def guardar_cuenta_bancaria(self, cuenta: object, espera: float = 5) -> None:
+        await self._antes("guardar_cuenta_bancaria", espera, (cuenta,))
+        await self._interno.guardar_cuenta_bancaria(cuenta, espera=espera)
+
+    async def cuentas_bancarias_de_negocio(
+        self, negocio_id: str, espera: float = 5
+    ) -> list[object]:
+        await self._antes("cuentas_bancarias_de_negocio", espera, (negocio_id,))
+        return await self._interno.cuentas_bancarias_de_negocio(negocio_id, espera=espera)
+
+    async def cuenta_bancaria_de_negocio(
+        self, negocio_id: str, cuenta_id: str, espera: float = 5
+    ) -> object | None:
+        await self._antes("cuenta_bancaria_de_negocio", espera, (negocio_id, cuenta_id))
+        return await self._interno.cuenta_bancaria_de_negocio(negocio_id, cuenta_id, espera=espera)
+
+    async def actualizar_estado_cuenta_bancaria(
+        self, negocio_id: str, cuenta_id: str, estado: str, espera: float = 5
+    ) -> None:
+        await self._antes(
+            "actualizar_estado_cuenta_bancaria", espera, (negocio_id, cuenta_id, estado)
+        )
+        await self._interno.actualizar_estado_cuenta_bancaria(
+            negocio_id, cuenta_id, estado, espera=espera
+        )
 
 
 def armar_app(

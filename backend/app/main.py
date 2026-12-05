@@ -26,6 +26,7 @@ from app.almacen import (
     Almacen,
     AlmacenEnMemoria,
     Cuenta,
+    CuentaBancaria,
     ErrorDeAlmacen,
     ErrorDeDatos,
     registrar_falla,
@@ -132,6 +133,51 @@ class InicioSesionEntrada(BaseModel):
         return valor
 
 
+class CuentaBancariaEntrada(BaseModel):
+    """Datos transitorios para registrar una cuenta propia en pey (spec 010)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    alias: str
+    banco: str
+    nombre_titular: str
+    clabe: str
+    tipo_titular: str
+
+    @field_validator("alias", "banco")
+    @classmethod
+    def validar_texto_corto(cls, valor: str) -> str:
+        limpio = " ".join(valor.split())
+        if not 1 <= len(limpio) <= 80 or any(not caracter.isprintable() for caracter in limpio):
+            raise ValueError("texto")
+        return limpio
+
+    @field_validator("nombre_titular")
+    @classmethod
+    def validar_nombre_titular(cls, valor: str) -> str:
+        limpio = " ".join(valor.split())
+        if not 1 <= len(limpio) <= 255 or any(not caracter.isprintable() for caracter in limpio):
+            raise ValueError("nombre_titular")
+        return limpio
+
+    @field_validator("clabe")
+    @classmethod
+    def validar_clabe(cls, valor: str) -> str:
+        if not re.fullmatch(r"[0-9]{18}", valor):
+            raise ValueError("clabe")
+        suma = sum(int(digito) * (3, 7, 1)[indice % 3] for indice, digito in enumerate(valor[:17]))
+        if (10 - suma % 10) % 10 != int(valor[-1]):
+            raise ValueError("clabe")
+        return valor
+
+    @field_validator("tipo_titular")
+    @classmethod
+    def validar_tipo_titular(cls, valor: str) -> str:
+        if valor not in {"BUSINESS", "PERSON"}:
+            raise ValueError("tipo_titular")
+        return valor
+
+
 def validar_monto(valor: object, maximo: Decimal) -> Decimal | None:
     """Monto fijo, o None si el cobro es de monto libre (spec 001, RF-002, RF-003, RF-004).
 
@@ -213,9 +259,18 @@ def validar_dispositivo(valor: object) -> str | None:
     return valor
 
 
+def validar_id_cuenta_bancaria(valor: object) -> str | None:
+    """ID de pey opcional en clientes antiguos; los nuevos deben seleccionar uno."""
+    if valor is None:
+        return None
+    if not isinstance(valor, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", valor) is None:
+        raise HTTPException(422, "Elige una cuenta bancaria válida.")
+    return valor
+
+
 async def leer_solicitud(
     request: Request, monto_maximo: Decimal, expiracion_por_defecto: int
-) -> tuple[Decimal | None, str, int, str | None]:
+) -> tuple[Decimal | None, str, int, str | None, str | None]:
     """Lee el JSON y valida monto, concepto, duración y dispositivo antes del límite por IP.
 
     (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006, RF-008; spec 005, RF-051).
@@ -235,7 +290,8 @@ async def leer_solicitud(
         por_defecto=expiracion_por_defecto,
     )
     dispositivo = validar_dispositivo(cuerpo.get("dispositivo"))
-    return monto, concepto, duracion, dispositivo
+    cuenta_bancaria_id = validar_id_cuenta_bancaria(cuerpo.get("cuenta_bancaria_id"))
+    return monto, concepto, duracion, dispositivo, cuenta_bancaria_id
 
 
 def configurar_registros() -> None:
@@ -512,6 +568,8 @@ def crear_app(
             detalle = "La solicitud no es válida"
         elif path.startswith("/api/auth/"):
             detalle = "Los datos de acceso no son válidos."
+        elif path == "/api/cuentas":
+            detalle = "Los datos de la cuenta bancaria no son válidos."
         else:
             detalle = "Los datos del cobro no son válidos."
         return JSONResponse(status_code=422, content={"detail": detalle})
@@ -586,6 +644,116 @@ def crear_app(
         )
         return respuesta
 
+    @app.post("/api/cuentas", status_code=201)
+    async def registrar_cuenta_bancaria(
+        datos: CuentaBancariaEntrada, request: Request
+    ) -> JSONResponse:
+        """Registra una cuenta de recepción; la CLABE no se persiste ni se registra (spec 010)."""
+        negocio = await cuenta_autenticada(request)
+        limitar_accesos(request)
+        try:
+            cuenta_pey = await cliente_final.registrar_cuenta_bancaria(
+                datos.alias,
+                datos.nombre_titular,
+                datos.clabe,
+                datos.tipo_titular,
+            )
+        except ErrorPey as error:
+            registro.warning(
+                "pey no registró la cuenta bancaria (estado=%s, requestId=%s)",
+                error.estado,
+                error.request_id,
+            )
+            if error.tipo == "sin llave":
+                raise HTTPException(
+                    503, "El servidor no tiene configurada la llave de pey"
+                ) from None
+            if error.estado in (401, 403):
+                raise HTTPException(502, "pey rechazó la llave del servidor") from None
+            if error.estado == 400:
+                raise HTTPException(422, "pey no aceptó los datos de la cuenta.") from None
+            if error.estado == 429:
+                raise HTTPException(
+                    429, "pey recibió demasiados intentos. Espera un minuto."
+                ) from None
+            if error.estado == 503:
+                raise HTTPException(503, "pey está en mantenimiento. Intenta de nuevo.") from None
+            raise HTTPException(
+                502, "No se pudo registrar la cuenta con pey. Intenta de nuevo."
+            ) from None
+
+        cuenta = CuentaBancaria(
+            id=cuenta_pey.id,
+            negocio_id=negocio.id,
+            alias=datos.alias,
+            banco=datos.banco,
+            ultimos4=datos.clabe[-4:],
+            estado=cuenta_pey.codi_status,
+        )
+        try:
+            await almacen_de_la_app.guardar_cuenta_bancaria(cuenta)
+        except ErrorDeDatos as error:
+            if error.clase == "UniqueViolation":
+                raise HTTPException(409, "Esa cuenta ya está registrada.") from None
+            registrar_falla(error)
+            raise HTTPException(503, "No se pudo guardar la cuenta. Intenta de nuevo.") from None
+        except ErrorDeAlmacen as error:
+            registrar_falla(error)
+            raise HTTPException(503, "No se pudo guardar la cuenta. Intenta de nuevo.") from None
+
+        respuesta = JSONResponse(status_code=201, content=cuenta.publico())
+        respuesta.headers["Cache-Control"] = "no-store"
+        return respuesta
+
+    @app.get("/api/cuentas")
+    async def listar_cuentas_bancarias(request: Request, response: Response) -> dict:
+        """Lista solo cuentas propias y refresca el estado en pey, sin exponer CLABE (spec 010)."""
+        negocio = await cuenta_autenticada(request)
+        limitar_accesos(request)
+        try:
+            cuentas = await almacen_de_la_app.cuentas_bancarias_de_negocio(negocio.id)
+        except (ErrorDeAlmacen, ErrorDeDatos) as error:
+            registrar_falla(error)
+            raise HTTPException(
+                503, "No se pudieron consultar tus cuentas. Intenta de nuevo."
+            ) from None
+
+        resultado: list[dict[str, str]] = []
+        for cuenta in cuentas:
+            estado = cuenta.estado
+            try:
+                actualizada = await cliente_final.consultar_cuenta_bancaria(cuenta.id)
+            except ErrorPey as error:
+                estado = "ERROR" if error.estado == 404 else "SIN_VERIFICAR"
+            else:
+                estado = (
+                    actualizada.codi_status
+                    if actualizada.clabe is not None and actualizada.clabe.endswith(cuenta.ultimos4)
+                    else "ERROR"
+                )
+            if estado in {"PENDING", "PROCESSING", "ACTIVE", "ERROR"}:
+                try:
+                    await almacen_de_la_app.actualizar_estado_cuenta_bancaria(
+                        negocio.id, cuenta.id, estado
+                    )
+                except (ErrorDeAlmacen, ErrorDeDatos) as error:
+                    registrar_falla(error)
+                    raise HTTPException(
+                        503, "No se pudieron actualizar tus cuentas. Intenta de nuevo."
+                    ) from None
+            resultado.append(
+                CuentaBancaria(
+                    id=cuenta.id,
+                    negocio_id=cuenta.negocio_id,
+                    alias=cuenta.alias,
+                    banco=cuenta.banco,
+                    ultimos4=cuenta.ultimos4,
+                    estado=estado,
+                ).publico()
+            )
+        response.headers["Cache-Control"] = "no-store"
+        return {"cuentas": resultado}
+
     @app.post("/api/cobros", status_code=201)
     async def crear_cobro(request: Request, response: Response) -> dict:
         """Crea un cobro y su QR en pey (spec 001, RF-001, RF-003, RF-006, RF-009, RF-010).
@@ -594,12 +762,68 @@ def crear_app(
         Si viene un dispositivo válido, se guarda solo su hash (spec 005, RF-018, RF-052).
         """
         cuenta = await cuenta_autenticada(request)
-        monto, concepto, duracion, dispositivo = await leer_solicitud(
+        monto, concepto, duracion, dispositivo, cuenta_bancaria_id = await leer_solicitud(
             request, config.monto_maximo, config.expiracion_segundos
         )
+        cuenta_bancaria = None
+        if cuenta_bancaria_id is None:
+            try:
+                cuentas_guardadas = await almacen_de_la_app.cuentas_bancarias_de_negocio(cuenta.id)
+            except (ErrorDeAlmacen, ErrorDeDatos) as error:
+                registrar_falla(error)
+                raise HTTPException(503, "No se pudo validar la cuenta bancaria.") from None
+            if cuentas_guardadas:
+                raise HTTPException(422, "Elige una cuenta bancaria activa para recibir el pago.")
+        else:
+            try:
+                cuenta_bancaria = await almacen_de_la_app.cuenta_bancaria_de_negocio(
+                    cuenta.id, cuenta_bancaria_id
+                )
+            except (ErrorDeAlmacen, ErrorDeDatos) as error:
+                registrar_falla(error)
+                raise HTTPException(503, "No se pudo validar la cuenta bancaria.") from None
+            if cuenta_bancaria is None:
+                raise HTTPException(404, "Esa cuenta bancaria no existe")
         ip = request.client.host if request.client else "desconocida"
         if not limite.permitir(ip):
             raise HTTPException(429, "Demasiados cobros seguidos. Espera un minuto.")
+
+        if cuenta_bancaria is not None:
+            try:
+                estado_pey = await cliente_final.consultar_cuenta_bancaria(cuenta_bancaria.id)
+            except ErrorPey as error:
+                registro.warning(
+                    "no se pudo verificar la cuenta bancaria (estado=%s, requestId=%s)",
+                    error.estado,
+                    error.request_id,
+                )
+                if error.estado == 404:
+                    try:
+                        await almacen_de_la_app.actualizar_estado_cuenta_bancaria(
+                            cuenta.id, cuenta_bancaria.id, "ERROR"
+                        )
+                    except (ErrorDeAlmacen, ErrorDeDatos) as falla:
+                        registrar_falla(falla)
+                        raise HTTPException(
+                            503, "No se pudo verificar la cuenta bancaria."
+                        ) from None
+                    raise HTTPException(409, "La cuenta bancaria ya no está disponible.") from None
+                raise HTTPException(503, "No se pudo verificar la cuenta bancaria.") from None
+            estado = (
+                estado_pey.codi_status
+                if estado_pey.clabe is not None
+                and estado_pey.clabe.endswith(cuenta_bancaria.ultimos4)
+                else "ERROR"
+            )
+            try:
+                await almacen_de_la_app.actualizar_estado_cuenta_bancaria(
+                    cuenta.id, cuenta_bancaria.id, estado
+                )
+            except (ErrorDeAlmacen, ErrorDeDatos) as error:
+                registrar_falla(error)
+                raise HTTPException(503, "No se pudo verificar la cuenta bancaria.") from None
+            if estado != "ACTIVE":
+                raise HTTPException(409, "La cuenta bancaria todavía no está activa.")
 
         dispositivo_hash = (
             None if dispositivo is None else hashlib.sha256(dispositivo.encode()).hexdigest()
@@ -625,6 +849,7 @@ def crear_app(
                 expiracion=duracion,
                 num_ref=cobro.num_ref,
                 metadata={"cobroId": cobro.id},
+                bank_account_id=None if cuenta_bancaria is None else cuenta_bancaria.id,
             )
         except ErrorPey as error:
             try:

@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+from urllib.parse import quote
 
 import httpx
 
 ESPERA_CREAR_SEGUNDOS = 10.0
 ESPERA_CONSULTA_SEGUNDOS = 4.0
+ESPERA_CUENTA_SEGUNDOS = 10.0
 
 
 class ErrorPey(Exception):
@@ -28,6 +30,15 @@ class QrPey:
     qr_string: str  # texto que se codifica en el QR
     qr_image: str | None  # PNG en base64, si se pidió
     request_id: str | None = None
+
+
+@dataclass(frozen=True)
+class CuentaPey:
+    """Resultado de registro/consulta; ``clabe`` solo existe durante la petición (spec 010)."""
+
+    id: str
+    codi_status: str
+    clabe: str | None = None
 
 
 @dataclass(frozen=True)
@@ -104,20 +115,24 @@ class ClientePey:
         num_ref: str,
         metadata: dict[str, str] | None = None,
         generar_imagen: bool = True,
+        bank_account_id: str | None = None,
     ) -> QrPey:
         """POST /codi/qr: crea un cobro CoDi y devuelve el contenido del QR (spec 001, RF-001)."""
+        datos = {
+            "amount": float(monto),
+            "concept": concepto,
+            "expiration": expiracion,
+            "numRef": num_ref,
+            "generateImage": generar_imagen,
+            "metadata": metadata or {},
+        }
+        if bank_account_id is not None:
+            datos["bankAccountId"] = bank_account_id
         cuerpo = await self._pedir(
             "POST",
             "/codi/qr",
             ESPERA_CREAR_SEGUNDOS,
-            json={
-                "amount": float(monto),
-                "concept": concepto,
-                "expiration": expiracion,
-                "numRef": num_ref,
-                "generateImage": generar_imagen,
-                "metadata": metadata or {},
-            },
+            json=datos,
         )
         if not cuerpo.get("id") or not cuerpo.get("qrString"):
             raise ErrorPey(502, "error general", "pey no devolvió id ni qrString")
@@ -126,6 +141,41 @@ class ClientePey:
             cuerpo["qrString"],
             cuerpo.get("qrImage"),
             cuerpo.get("requestId"),
+        )
+
+    async def registrar_cuenta_bancaria(
+        self, alias: str, nombre: str, clabe: str, entidad: str
+    ) -> CuentaPey:
+        """Registra una CLABE en pey; nunca conserva la solicitud (spec 010)."""
+        cuerpo = await self._pedir(
+            "POST",
+            "/bank-account",
+            ESPERA_CUENTA_SEGUNDOS,
+            json={"alias": alias, "name": nombre, "clabe": clabe, "entity": entidad},
+        )
+        identificador = cuerpo.get("id")
+        estado = cuerpo.get("codiStatus")
+        if not isinstance(identificador, str) or not identificador:
+            raise ErrorPey(502, "error general", "pey no devolvió el id de la cuenta")
+        if estado not in {"PENDING", "PROCESSING", "ACTIVE", "ERROR"}:
+            raise ErrorPey(502, "error general", "pey no devolvió el estado de la cuenta")
+        return CuentaPey(identificador, estado)
+
+    async def consultar_cuenta_bancaria(self, cuenta_id: str) -> CuentaPey:
+        """Consulta estado y CLABE de pey; el llamador solo conserva estado (spec 010)."""
+        ruta = f"/bank-account/{quote(cuenta_id, safe='')}"
+        cuerpo = await self._pedir("GET", ruta, ESPERA_CUENTA_SEGUNDOS)
+        identificador = cuerpo.get("id")
+        estado = cuerpo.get("codiStatus")
+        clabe = cuerpo.get("clabe")
+        if not isinstance(identificador, str) or identificador != cuenta_id:
+            raise ErrorPey(502, "error general", "pey no devolvió el id de la cuenta consultada")
+        if estado not in {"PENDING", "PROCESSING", "ACTIVE", "ERROR"}:
+            raise ErrorPey(502, "error general", "pey no devolvió el estado de la cuenta")
+        return CuentaPey(
+            identificador,
+            estado,
+            clabe if isinstance(clabe, str) else None,
         )
 
     async def transacciones_qr(self, codi_qr_id: str) -> list[dict]:

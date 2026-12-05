@@ -7,13 +7,14 @@ Web del negocio como **PWA** (HTML, CSS, JavaScript). Se instala desde el navega
 - Registro e inicio de sesión del negocio.
 - **Cobrar:** monto + concepto → QR CoDi en grande.
 - **Pago recibido:** sonido + aviso visual a pantalla completa.
-- Historial, varias cuentas, cupones, Premium y chatbot: prototipos UI marcados como demo.
+- **Cuentas:** alta, listado y estado de las cuentas del negocio; el dueño elige una cuenta activa para cada cobro.
+- Historial, cupones, Premium y chatbot: prototipos UI marcados como demo.
 
 ## Acceso de negocio
 
 Al abrir, el servidor valida la sesión. Sin una sesión vigente, la web presenta **Iniciar sesión** o **Crear una cuenta**; al terminar, abre el teclado de cobro y muestra el negocio activo. El botón **Salir** revoca la sesión y vuelve al acceso. Los endpoints y sus reglas están documentados en [backend/README.md](../backend/README.md).
 
-Las contraseñas requieren al menos 12 caracteres. Para conservar cuentas y cobros al reiniciar hace falta configurar `DATABASE_URL` y aplicar las migraciones, incluida `supabase/migraciones/0006_cuentas_y_sesiones.sql`; sin base de datos configurada el modo de desarrollo guarda todo en memoria.
+Las contraseñas requieren al menos 12 caracteres. Para conservar cuentas, cobros y sesiones al reiniciar hace falta configurar `DATABASE_URL` y aplicar todas las migraciones, incluida `supabase/migraciones/0007_cuentas_bancarias.sql`; sin base de datos configurada el modo de desarrollo guarda todo en memoria.
 
 La recuperación de contraseña y la verificación de correo aún no están implementadas.
 
@@ -24,7 +25,9 @@ La recuperación de contraseña y la verificación de correo aún no están impl
 
 ## MVP
 
-El flujo funcional actual cubre registro/inicio de sesión, teclado, QR y aviso de pago. Desde la spec 005 se instala como app. El historial, las varias cuentas, los cupones, Premium y chatbot aparecen como prototipos navegables, pero aún no guardan ni consultan datos reales.
+El flujo funcional actual cubre registro/inicio de sesión, cuentas de recepción, teclado, QR y aviso de pago. Desde la spec 005 se instala como app. El historial, los cupones, Premium y chatbot aparecen como prototipos navegables, pero aún no guardan ni consultan datos reales.
+
+La spec 010 permite registrar cuentas a través del backend y consultar su estado con pey. La CLABE se transmite al servidor, no se conserva en la web ni en la base de datos, y solo se muestran los últimos cuatro dígitos. La cuenta debe estar `ACTIVE` para seleccionarse; al crear el QR, el servidor valida que pertenece al negocio y envía su ID a pey.
 
 Hay dos cortes:
 

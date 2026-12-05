@@ -265,6 +265,8 @@ class ServidorSimulado:
             "nombre": "Negocio de prueba",
             "correo": "demo@example.com",
         }
+        self._cuentas_bancarias: list[dict[str, str]] = []
+        self._cuenta_contador = 1
         self._contrasena = "Segura-demo-123!"
         self._suscriptores: dict[str, list[asyncio.Queue[_Mensaje]]] = {}
         self._candado = threading.Lock()
@@ -341,6 +343,8 @@ class ServidorSimulado:
                 "nombre": "Negocio de prueba",
                 "correo": "demo@example.com",
             }
+            self._cuentas_bancarias.clear()
+            self._cuenta_contador = 1
             self._contrasena = "Segura-demo-123!"
             self._hora = int(time.time())
             self.retry_ms = 3000
@@ -401,6 +405,17 @@ class ServidorSimulado:
         """Programa la respuesta del siguiente POST /api/cobros (spec 002, R-2)."""
         with self._candado:
             self._programa = _Programa(codigo, cuerpo, demora, sin_respuesta)
+
+    def fijar_cuentas(self, cuentas: list[dict[str, str]]) -> None:
+        """Define las cuentas devueltas por el API para probar el selector (spec 010)."""
+        with self._candado:
+            self._cuentas_bancarias = [dict(cuenta) for cuenta in cuentas]
+
+    @property
+    def cuentas_bancarias(self) -> list[dict[str, str]]:
+        """Copia de metadatos de cuentas; el doble no guarda la CLABE completa."""
+        with self._candado:
+            return [dict(cuenta) for cuenta in self._cuentas_bancarias]
 
     def responder_aviso(
         self, ruta: str, codigo: int, cuerpo: dict[str, object] | None = None
@@ -581,6 +596,41 @@ class ServidorSimulado:
                 self._autenticada = False
             respuesta = Response(status_code=204)
             respuesta.delete_cookie("pago_facil_sesion", httponly=True, samesite="lax")
+            return respuesta
+
+        @api.get("/api/cuentas")
+        async def listar_cuentas() -> JSONResponse:
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
+            respuesta = JSONResponse({"cuentas": self.cuentas_bancarias})
+            respuesta.headers["Cache-Control"] = "no-store"
+            return respuesta
+
+        @api.post("/api/cuentas")
+        async def registrar_cuenta_bancaria(request: Request) -> JSONResponse:
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
+            datos = await self._leer_json(request)
+            if not isinstance(datos, dict) or any(
+                not isinstance(datos.get(campo), str) or not datos[campo].strip()
+                for campo in ("alias", "banco", "nombre_titular", "clabe", "tipo_titular")
+            ):
+                return JSONResponse(
+                    {"detail": "Los datos de la cuenta bancaria no son válidos."}, status_code=422
+                )
+            with self._candado:
+                identificador = f"cuenta-prueba-{self._cuenta_contador}"
+                self._cuenta_contador += 1
+                cuenta = {
+                    "id": identificador,
+                    "alias": datos["alias"].strip(),
+                    "banco": datos["banco"].strip(),
+                    "ultimos4": datos["clabe"][-4:],
+                    "estado": "PENDING",
+                }
+                self._cuentas_bancarias.append(cuenta)
+            respuesta = JSONResponse(cuenta, status_code=201)
+            respuesta.headers["Cache-Control"] = "no-store"
             return respuesta
 
         @api.post("/api/cobros")

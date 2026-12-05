@@ -8,13 +8,20 @@ import secrets
 from collections.abc import AsyncIterator, Coroutine
 from datetime import UTC, datetime
 from decimal import Decimal
+from uuid import uuid4
 
 import psycopg
 import pytest
 import pytest_asyncio
 from pydantic import SecretStr
 
-from app.almacen import AlmacenEnMemoria, ErrorDeAlmacen, ErrorDeDatos
+from app.almacen import (
+    AlmacenEnMemoria,
+    Cuenta,
+    CuentaBancaria,
+    ErrorDeAlmacen,
+    ErrorDeDatos,
+)
 from app.almacen_postgres import AlmacenPostgres
 from app.cobros import Cobro
 from app.migraciones import CARPETA_MIGRACIONES, ejecutar
@@ -59,6 +66,35 @@ async def almacen(request: pytest.FixtureRequest, reloj: RelojFalso) -> AsyncIte
         yield objeto
     finally:
         await objeto.cerrar()
+
+
+@pytest.mark.asyncio
+async def test_cuenta_bancaria_se_aísla_por_negocio_y_actualiza_estado(almacen) -> None:
+    """El almacén guarda solo metadatos de la cuenta del titular (spec 010)."""
+    id_negocio = str(uuid4())
+    id_otro_negocio = str(uuid4())
+    await almacen.crear_cuenta(Cuenta(id_negocio, "Negocio Uno", "uno@example.com", "hash"))
+    await almacen.crear_cuenta(Cuenta(id_otro_negocio, "Negocio Dos", "dos@example.com", "hash"))
+    cuenta = CuentaBancaria(
+        id="01JTEST00000000000000000000",
+        negocio_id=id_negocio,
+        alias="Principal",
+        banco="Banco de prueba",
+        ultimos4="1234",
+        estado="PENDING",
+    )
+    await almacen.guardar_cuenta_bancaria(cuenta)
+
+    assert await almacen.cuentas_bancarias_de_negocio(id_negocio) == [cuenta]
+    assert await almacen.cuentas_bancarias_de_negocio(id_otro_negocio) == []
+    assert await almacen.cuenta_bancaria_de_negocio(id_otro_negocio, cuenta.id) is None
+
+    await almacen.actualizar_estado_cuenta_bancaria(id_negocio, cuenta.id, "ACTIVE")
+
+    actualizada = await almacen.cuenta_bancaria_de_negocio(id_negocio, cuenta.id)
+    assert actualizada is not None
+    assert actualizada.estado == "ACTIVE"
+    assert not hasattr(actualizada, "clabe")
 
 
 @pytest.mark.asyncio

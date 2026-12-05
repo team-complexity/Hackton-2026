@@ -29,9 +29,16 @@ export function direccion(ruta) {
  * @param {string} concepto
  * @param {number} [duracion_segundos] solo entra al JSON si el llamador la pasa (spec 004, QP-2)
  * @param {string | null} [dispositivo] identificador del navegador (spec 005, RF-051)
+ * @param {string | null} [cuenta_bancaria_id] cuenta activa que recibirá el pago (spec 010)
  * @returns {Promise<{ cobro?: object, mensaje?: string }>}
  */
-export async function crear_cobro(monto, concepto, duracion_segundos, dispositivo) {
+export async function crear_cobro(
+  monto,
+  concepto,
+  duracion_segundos,
+  dispositivo,
+  cuenta_bancaria_id,
+) {
   const controlador = new AbortController();
   const espera = setTimeout(() => {
     controlador.abort();
@@ -42,6 +49,9 @@ export async function crear_cobro(monto, concepto, duracion_segundos, dispositiv
   }
   if (dispositivo) {
     cuerpo.dispositivo = dispositivo;
+  }
+  if (cuenta_bancaria_id) {
+    cuerpo.cuenta_bancaria_id = cuenta_bancaria_id;
   }
   try {
     const respuesta = await fetch(direccion("/api/cobros"), {
@@ -64,6 +74,8 @@ export async function crear_cobro(monto, concepto, duracion_segundos, dispositiv
     }
     if (
       respuesta.status === 422 ||
+      respuesta.status === 404 ||
+      respuesta.status === 409 ||
       respuesta.status === 429 ||
       respuesta.status === 502 ||
       respuesta.status === 503
@@ -76,6 +88,56 @@ export async function crear_cobro(monto, concepto, duracion_segundos, dispositiv
     return { mensaje: MENSAJE_SIN_CONEXION };
   } finally {
     clearTimeout(espera);
+  }
+}
+
+/** Obtiene las cuentas del negocio actual sin permitir que el navegador las persista. */
+export async function listar_cuentas_bancarias() {
+  try {
+    const respuesta = await fetch(direccion("/api/cuentas"), {
+      cache: "no-store",
+      credentials: "include",
+    });
+    if (respuesta.status === 401) {
+      avisar_sesion_vencida();
+      return { mensaje: "Tu sesión venció. Inicia sesión de nuevo." };
+    }
+    if (respuesta.status === 200) {
+      const datos = await respuesta.json();
+      return { cuentas: Array.isArray(datos?.cuentas) ? datos.cuentas : [] };
+    }
+    const datos = await respuesta.json();
+    return { mensaje: typeof datos?.detail === "string" ? datos.detail : MENSAJE_SIN_CONEXION };
+  } catch {
+    return { mensaje: MENSAJE_SIN_CONEXION };
+  }
+}
+
+/** Registra una cuenta desde el backend; no almacena la solicitud en el cliente. */
+export async function registrar_cuenta_bancaria(datos) {
+  try {
+    const respuesta = await fetch(direccion("/api/cuentas"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(datos),
+    });
+    if (respuesta.status === 401) {
+      avisar_sesion_vencida();
+      return { mensaje: "Tu sesión venció. Inicia sesión de nuevo." };
+    }
+    if (respuesta.status === 201) {
+      return { cuenta: await respuesta.json() };
+    }
+    const respuesta_datos = await respuesta.json();
+    return {
+      mensaje:
+        typeof respuesta_datos?.detail === "string"
+          ? respuesta_datos.detail
+          : MENSAJE_SIN_CONEXION,
+    };
+  } catch {
+    return { mensaje: MENSAJE_SIN_CONEXION };
   }
 }
 

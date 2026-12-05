@@ -52,6 +52,8 @@ class PeySimulado:
         self._repeticiones = 0
         # Consulta de un QR concreto. Vacío: todos siguen la respuesta global.
         self._por_qr: dict[str, tuple[list[dict] | None, int | None, bool]] = {}
+        self.cuentas: dict[str, dict[str, str]] = {}
+        self.estado_cuenta = "PENDING"
 
     def para_el_qr(
         self,
@@ -73,11 +75,37 @@ class PeySimulado:
             raise httpx.ConnectError("sin conexión")
         if self.tiempo_agotado:
             raise httpx.ReadTimeout("tiempo agotado")
+        if solicitud.method == "POST" and solicitud.url.path == "/bank-account":
+            return self._respuesta_registrar_cuenta(solicitud)
+        if solicitud.method == "GET" and solicitud.url.path.startswith("/bank-account/"):
+            return self._respuesta_cuenta(solicitud)
         if solicitud.method == "POST" and solicitud.url.path == "/codi/qr":
             return self._respuesta_crear()
         if solicitud.method == "GET" and solicitud.url.path.startswith("/transaction/codi/qr/"):
             return self._respuesta_consulta(solicitud)
         return self._error(404)
+
+    def _respuesta_registrar_cuenta(self, solicitud: httpx.Request) -> httpx.Response:
+        cuerpo = json.loads(solicitud.content)
+        identificador = "cuenta-pey-prueba"
+        self.cuentas[identificador] = {
+            "id": identificador,
+            "alias": cuerpo["alias"],
+            "name": cuerpo["name"],
+            "clabe": cuerpo["clabe"],
+            "entity": cuerpo["entity"],
+        }
+        return httpx.Response(200, json={"id": identificador, "codiStatus": self.estado_cuenta})
+
+    def _respuesta_cuenta(self, solicitud: httpx.Request) -> httpx.Response:
+        identificador = solicitud.url.path.rsplit("/", 1)[-1]
+        cuenta = self.cuentas.get(identificador)
+        if cuenta is None:
+            return self._error(404)
+        return httpx.Response(
+            200,
+            json={**cuenta, "codiStatus": self.estado_cuenta, "dateCreated": 1},
+        )
 
     def _respuesta_crear(self) -> httpx.Response:
         if self.al_crear is not None:

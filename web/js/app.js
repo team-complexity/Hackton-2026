@@ -13,13 +13,21 @@ import { descargar_qr } from "./descarga.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
-import { cancelar_cobro, crear_cobro, direccion, ver_cobro } from "./servidor.js";
+import {
+  cancelar_cobro,
+  crear_cobro,
+  direccion,
+  listar_cuentas_bancarias,
+  registrar_cuenta_bancaria,
+  ver_cobro,
+} from "./servidor.js";
 import { aplicar_tecla, cobrar_activo, evaluar_expresion } from "./teclado.js";
 import {
   fijar_mensaje_descarga,
   fijar_mostrar_qr,
   mostrar_activar_sonido,
   mostrar_aviso_anterior,
+  mostrar_cuentas,
   mostrar_demo,
   mostrar_error,
   mostrar_generando,
@@ -52,6 +60,12 @@ const estado = {
   sonido_desbloqueado: false,
   qr_reabierto: false,
   duracion_segundos: 600,
+  cuentas_bancarias: [],
+  cuentas_cargadas: false,
+  cuentas_actualizando: false,
+  cuentas_error: "",
+  cuentas_mensaje: "",
+  cuenta_bancaria_id: null,
 };
 
 /** @type {number} */
@@ -79,6 +93,8 @@ let desbloqueo_pendiente = false;
 let sonido_pendiente = false;
 /** @type {Promise<boolean> | undefined} */
 let ultimo_intento_sonoro;
+/** @type {Promise<object> | null} */
+let carga_cuentas_en_curso = null;
 
 /**
  * @param {object} cobro
@@ -177,6 +193,7 @@ function iniciar_herramientas() {
   mostrar_teclado(estado);
   actualizar_panel("cobrar");
   conectar();
+  void cargar_cuentas();
   if (apertura_inicial) {
     const consulta = ver_cobro(apertura_inicial.cobro_id);
     recuperar({ cobro_id: apertura_inicial.cobro_id, consulta });
@@ -200,6 +217,59 @@ function iniciar_herramientas() {
     avisar_sin_conexion();
   }
   conectar_bocina(document.querySelector('[data-prueba="bocina"]'));
+}
+
+/** Pide las cuentas una vez mientras haya una solicitud activa. */
+function cargar_cuentas() {
+  if (!carga_cuentas_en_curso) {
+    carga_cuentas_en_curso = cargar_cuentas_del_servidor().finally(() => {
+      carga_cuentas_en_curso = null;
+    });
+  }
+  return carga_cuentas_en_curso;
+}
+
+/** Actualiza el selector y, si está abierta, la lista de cuentas. */
+async function cargar_cuentas_del_servidor() {
+  estado.cuentas_actualizando = true;
+  if (estado.vista === "cuentas") {
+    pintar_cuentas();
+  }
+  const resultado = await listar_cuentas_bancarias();
+  if (Array.isArray(resultado.cuentas)) {
+    estado.cuentas_bancarias = resultado.cuentas;
+    estado.cuentas_error = "";
+    const activas = estado.cuentas_bancarias.filter((cuenta) => cuenta.estado === "ACTIVE");
+    if (!activas.some((cuenta) => cuenta.id === estado.cuenta_bancaria_id)) {
+      estado.cuenta_bancaria_id = activas[0]?.id ?? null;
+    }
+  } else {
+    estado.cuentas_error = resultado.mensaje ?? "No se pudieron consultar tus cuentas.";
+  }
+  estado.cuentas_actualizando = false;
+  estado.cuentas_cargadas = true;
+  if (estado.vista === "cuentas") {
+    pintar_cuentas();
+  } else if (estado.vista === "teclado") {
+    mostrar_teclado(estado);
+  }
+  return resultado;
+}
+
+function pintar_cuentas() {
+  mostrar_cuentas({
+    cuentas: estado.cuentas_bancarias,
+    cargando: !estado.cuentas_cargadas || estado.cuentas_actualizando,
+    mensaje: estado.cuentas_mensaje || estado.cuentas_error,
+  });
+}
+
+async function abrir_cuentas() {
+  estado.vista = "cuentas";
+  estado.cuentas_mensaje = "";
+  actualizar_panel("cuentas");
+  pintar_cuentas();
+  await cargar_cuentas();
 }
 
 /**
@@ -360,6 +430,19 @@ function conectar() {
       estado.concepto = concepto.value;
     });
   }
+  const selector_cuenta = raiz.querySelector('[data-prueba="selector-cuenta-bancaria"]');
+  if (selector_cuenta instanceof HTMLSelectElement) {
+    selector_cuenta.addEventListener("change", () => {
+      const cuenta = estado.cuentas_bancarias.find(
+        (item) => item.id === selector_cuenta.value && item.estado === "ACTIVE",
+      );
+      estado.cuenta_bancaria_id = cuenta?.id ?? null;
+      mostrar_teclado(estado);
+    });
+  }
+  raiz.addEventListener("submit", (evento) => {
+    void al_registrar_cuenta(evento);
+  });
   const cobrar = raiz.querySelector('[data-prueba="cobrar"]');
   if (cobrar) {
     cobrar.addEventListener("click", () => {
@@ -602,6 +685,43 @@ function al_cobrar() {
   void pedir_cobro(monto_envio);
 }
 
+/** Envía el formulario y descarta la CLABE de la vista al terminar (spec 010). */
+async function al_registrar_cuenta(evento) {
+  const formulario = evento.target;
+  if (!(formulario instanceof HTMLFormElement) || formulario.dataset.prueba !== "cuentas-form") {
+    return;
+  }
+  evento.preventDefault();
+  const boton = formulario.querySelector('[data-prueba="cuenta-registrar"]');
+  if (!(boton instanceof HTMLButtonElement) || boton.disabled) {
+    return;
+  }
+  const datos = Object.fromEntries(new FormData(formulario).entries());
+  boton.disabled = true;
+  estado.cuentas_mensaje = "Enviando la cuenta para su validación…";
+  const estado_formulario = document.querySelector('[data-prueba="cuenta-estado"]');
+  if (estado_formulario instanceof HTMLElement) {
+    estado_formulario.textContent = estado.cuentas_mensaje;
+  }
+  const resultado = await registrar_cuenta_bancaria(datos);
+  datos.clabe = "";
+  formulario.reset();
+  boton.disabled = false;
+  if (resultado.cuenta) {
+    estado.cuentas_mensaje =
+      "Cuenta enviada a pey. Podrás seleccionarla para cobrar cuando figure como activa.";
+    await cargar_cuentas();
+  } else {
+    estado.cuentas_mensaje = resultado.mensaje ?? "No se pudo registrar la cuenta.";
+  }
+  if (estado.vista === "cuentas") {
+    const estado_actual = document.querySelector('[data-prueba="cuenta-estado"]');
+    if (estado_actual instanceof HTMLElement) {
+      estado_actual.textContent = estado.cuentas_mensaje;
+    }
+  }
+}
+
 /**
  * Cobrar y Monto libre comparten el bloqueo mientras el servidor crea (spec 002, RF-008, RF-011).
  *
@@ -610,6 +730,12 @@ function al_cobrar() {
  */
 async function pedir_cobro(monto) {
   if (estado.accion_en_curso) {
+    return;
+  }
+  if (!puede_usar_cuenta_seleccionada()) {
+    estado.mensaje = estado.cuentas_error || "Elige una cuenta activa para recibir el pago.";
+    estado.vista = "teclado";
+    mostrar_teclado(estado);
     return;
   }
   if (navigator.onLine === false) {
@@ -625,7 +751,14 @@ async function pedir_cobro(monto) {
   estado.accion_en_curso = "creando";
   estado.vista = "generando";
   mostrar_generando(estado);
-  const resultado = await crear_cobro(monto, estado.concepto, estado.duracion_segundos, dispositivo);
+  const id_cuenta = estado.cuentas_bancarias.length > 0 ? estado.cuenta_bancaria_id : null;
+  const resultado = await crear_cobro(
+    monto,
+    estado.concepto,
+    estado.duracion_segundos,
+    dispositivo,
+    id_cuenta,
+  );
   estado.accion_en_curso = null;
   if (resultado.cobro) {
     estado.en_pantalla = resultado.cobro.id;
@@ -638,6 +771,18 @@ async function pedir_cobro(monto) {
   estado.vista = "teclado";
   parar_cuenta();
   mostrar_teclado(estado);
+}
+
+function puede_usar_cuenta_seleccionada() {
+  if (!estado.cuentas_cargadas || estado.cuentas_error) {
+    return false;
+  }
+  if (estado.cuentas_bancarias.length === 0) {
+    return true;
+  }
+  return estado.cuentas_bancarias.some(
+    (cuenta) => cuenta.id === estado.cuenta_bancaria_id && cuenta.estado === "ACTIVE",
+  );
 }
 
 /**
@@ -950,16 +1095,19 @@ function al_click_demo(evento) {
     return;
   }
   const prueba = boton.getAttribute("data-prueba") ?? "";
-  if (prueba === "demo-volver" || prueba === "demo-ir-cobro") {
+  if (prueba === "demo-volver" || prueba === "demo-ir-cobro" || prueba === "cuentas-volver") {
     volver_al_teclado();
     actualizar_panel("cobrar");
+    return;
+  }
+  if (prueba === "panel-cuentas") {
+    void abrir_cuentas();
     return;
   }
   const mapa = {
     "panel-inicio": "inicio",
     "demo-historial": "historial",
     "demo-ir-historial": "historial",
-    "demo-cuentas": "cuentas",
     "demo-cupones": "cupones",
     "demo-premium": "premium",
     "demo-chatbot": "chatbot",
@@ -979,7 +1127,7 @@ function actualizar_panel(vista) {
     inicio: ["panel-inicio", "Inicio"],
     cobrar: ["demo-ir-cobro", "Cobrar"],
     historial: ["demo-historial", "Historial"],
-    cuentas: ["demo-cuentas", "Cuentas"],
+    cuentas: ["panel-cuentas", "Cuentas"],
     cupones: ["demo-cupones", "Cupones"],
     premium: ["demo-premium", "Premium"],
     chatbot: ["demo-chatbot", "Asistente"],
@@ -1048,17 +1196,6 @@ function actualizar_historial_demo(filtro) {
  * @returns {void}
  */
 function manejar_accion_demo(prueba) {
-  if (prueba === "demo-cuenta-principal" || prueba === "demo-cuenta-sucursal") {
-    const estado = document.querySelector('[data-prueba="demo-cuentas-estado"]');
-    const cuenta = prueba === "demo-cuenta-principal" ? "Cuenta principal" : "Cuenta sucursal";
-    if (estado instanceof HTMLElement) {
-      estado.textContent = `Demo: ${cuenta} seleccionada; los cobros reales no cambian.`;
-    }
-    for (const boton of document.querySelectorAll('button[data-prueba^="demo-cuenta-"]')) {
-      boton.setAttribute("aria-pressed", boton.getAttribute("data-prueba") === prueba ? "true" : "false");
-    }
-    return;
-  }
   if (prueba.startsWith("demo-historial-filtro-")) {
     actualizar_historial_demo(prueba.replace("demo-historial-filtro-", ""));
     return;

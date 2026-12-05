@@ -108,7 +108,7 @@ Prioridad: **Núcleo** (no se corta), **Importante** (entra si se cumplen las pu
 | F-08 | Todo cobro con el API de pey | Regla del proyecto | Todos | Núcleo | Hugo | Siempre |
 | F-09 | Cupones por pagar con QR | En parte (canje, #37) | #37, #40, N-13, N-14 | Importante | Juan | S3 |
 | F-10 | Cobro en entregas a domicilio (repartidores) | No | N-15, N-16 | Importante (versión mínima) | Leonel | S3 |
-| F-11 | Varias cuentas para recibir pagos (demo) | No | N-10, N-11, N-12 | Importante | Juan | S1 (trámite) y S3 |
+| F-11 | Varias cuentas para recibir pagos | En parte | N-10, N-11, N-12 | Importante | Juan | S1 (trámite) y S3 |
 | F-12 | Bocina de cobro: el pago se anuncia en voz alta (**propuesta**) | No | N-09 | Deseable | Leonel | S2 |
 
 ### 3.2 Ficha de cada función
@@ -188,11 +188,11 @@ Prioridad: **Núcleo** (no se corta), **Importante** (entra si se cumplen las pu
 - Versión mínima: un enlace del pedido para el repartidor, sin cuenta propia.
 - Suma en: impacto y originalidad.
 
-**F-11 · Varias cuentas para recibir pagos (demo).** Juan (BD y backend) · Miguel (pantalla) · Hugo (alta en pey) · spec 010
+**F-11 · Varias cuentas para recibir pagos.** Juan (BD y backend) · Miguel (pantalla) · Hugo (integración con pey) · spec 010
 
 - Decisión del 19 de noviembre: **real, solo con CLABEs del titular de la API key** (regla 7.3 c). Se registran dos o más cuentas con `POST /bank-account`, y cada cobro elige la suya con `bankAccountId`.
-- El negocio ve sus cuentas (alias, banco, últimos 4 dígitos y estado), elige una predeterminada y puede cambiarla en cada cobro.
-- El alta tarda hasta 5 días hábiles: **Hugo registra las cuentas a más tardar el lunes 23 de noviembre** (N-10).
+- El dueño ve sus cuentas (alias, banco, últimos 4 dígitos y estado) y puede seleccionar una cuenta activa para cada cobro.
+- El alta se inicia desde la web y pey puede tardar hasta 5 días hábiles en marcar la cuenta `ACTIVE`.
 - La CLABE completa nunca va al repositorio, a los logs, a capturas ni al video. Que cada negocio cobre en su propia CLABE sigue esperando la respuesta de pey (`flujo-de-trabajo.md`, §7).
 - Suma en: uso del API de pey.
 

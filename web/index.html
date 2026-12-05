@@ -53,9 +53,9 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7m2-4v5l3 2"/></svg>
             Historial <span class="etiqueta-demo">DEMO</span>
           </button>
-          <button type="button" class="elemento-navegacion" data-prueba="demo-cuentas">
+          <button type="button" class="elemento-navegacion" data-prueba="panel-cuentas">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M5 10v9m5-9v9m4-9v9m5-9v9M3 21h18M2 7l10-5 10 5z"/></svg>
-            Cuentas <span class="etiqueta-demo">DEMO</span>
+            Cuentas
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-cupones">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM9 7v12m5-8h3m-3 4h3"/></svg>
@@ -118,6 +118,13 @@
           Anunciar pagos en voz alta
         </label>
       </details>
+    </template>
+    <template id="plantilla-selector-cuenta">
+      <label class="selector-cuenta" data-prueba="grupo-selector-cuenta">
+        Cuenta para recibir
+        <select data-prueba="selector-cuenta-bancaria" aria-label="Cuenta para recibir"></select>
+      </label>
+      <p data-prueba="cuenta-disponibilidad" role="status" aria-live="polite"></p>
     </template>
     <script src="config.js"></script>
     <script type="module" src="js/app.js"></script>
