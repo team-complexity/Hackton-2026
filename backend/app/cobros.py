@@ -78,6 +78,7 @@ class Cobro:
     qr_imagen: str | None = None
     cancelado_en: int | None = None
     dispositivo_hash: str | None = None
+    negocio_id: str | None = None
     pagos: list[Pago] = field(default_factory=list)
     ultima_consulta_pey: float = field(default=0.0, repr=False)
 
@@ -187,6 +188,7 @@ class RepositorioCobros:
         expiracion: int,
         ahora: float,
         dispositivo_hash: str | None = None,
+        negocio_id: str | None = None,
     ) -> Cobro:
         """Arma el cobro con la hora del reloj, sin guardarlo (spec 001, RF-008; spec 004, RF-008).
 
@@ -214,6 +216,7 @@ class RepositorioCobros:
             fin_ventana=fin_ventana,
             reloj=self._reloj,
             dispositivo_hash=dispositivo_hash,
+            negocio_id=negocio_id,
         )
 
     async def guardar_nuevo(self, cobro: Cobro, espera: float = 2) -> None:

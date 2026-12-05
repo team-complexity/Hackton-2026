@@ -249,6 +249,20 @@ def test_si_el_servidor_ya_no_conoce_el_cobro_se_ve_la_vista_error(
     pagina.clock.run_for(3_000)
     expect(pagina.locator('[data-prueba="vista-error"]')).to_be_visible()
     expect(pagina.locator('[data-prueba="error"]')).to_have_text(_MENSAJE_ERROR)
+    expect(pagina.get_by_role("region", name="Error de cobro")).to_be_visible()
+    expect(pagina.locator('[data-prueba="error"]')).to_have_attribute("role", "alert")
+    expect(pagina.locator('[data-prueba="reintentar"]')).to_be_visible()
+    assert pagina.evaluate("document.activeElement?.getAttribute('data-prueba')") == "vista-error"
+
+    with pagina.expect_response(
+        lambda respuesta: (
+            respuesta.url == f"{servidor.origen}/api/cobros/{id_cobro}"
+            and respuesta.request.method == "GET"
+        )
+    ) as respuesta_reintento:
+        pagina.locator('[data-prueba="reintentar"]').click()
+    assert respuesta_reintento.value.status == 404
+    expect(pagina.locator('[data-prueba="vista-error"]')).to_be_visible()
 
 
 def test_al_dejar_de_haber_cobros_en_escucha_se_suelta_la_pantalla(

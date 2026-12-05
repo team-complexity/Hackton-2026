@@ -19,7 +19,7 @@ from app.config import Configuracion
 from app.main import crear_app
 from app.pey import ClientePey
 from app.reloj import Reloj, RelojFalso
-from tests.conftest import BASE_PEY_DE_PRUEBA, PeySimulado
+from tests.conftest import BASE_PEY_DE_PRUEBA, PeySimulado, autenticar_de_prueba
 
 # La llamada se anota con el nombre del método. El texto del error usa la frase
 # del contrato de fallas, que es la que debe quedar en el registro.
@@ -226,6 +226,28 @@ class AlmacenQueFalla:
             raise ErrorDeAlmacen(FRASES["responde"], CLASE_DE_FALLA)
         return await self._interno.responde(espera=espera)
 
+    async def crear_cuenta(self, cuenta: object, espera: float = 5) -> None:
+        await self._interno.crear_cuenta(cuenta, espera=espera)
+
+    async def cuenta_por_correo(self, correo: str, espera: float = 5) -> object | None:
+        return await self._interno.cuenta_por_correo(correo, espera=espera)
+
+    async def cuenta_por_id(self, cuenta_id: str, espera: float = 5) -> object | None:
+        return await self._interno.cuenta_por_id(cuenta_id, espera=espera)
+
+    async def guardar_sesion(
+        self, token_hash: str, cuenta_id: str, expira_en: float, espera: float = 5
+    ) -> None:
+        await self._interno.guardar_sesion(token_hash, cuenta_id, expira_en, espera=espera)
+
+    async def cuenta_de_sesion(
+        self, token_hash: str, ahora: float, espera: float = 5
+    ) -> object | None:
+        return await self._interno.cuenta_de_sesion(token_hash, ahora, espera=espera)
+
+    async def revocar_sesion(self, token_hash: str, espera: float = 5) -> None:
+        await self._interno.revocar_sesion(token_hash, espera=espera)
+
 
 def armar_app(
     configuracion: Configuracion,
@@ -277,6 +299,7 @@ def reiniciar(app: FastAPI, almacen: object | None = None) -> FastAPI:
 def cliente_de(app: FastAPI) -> Iterator[TestClient]:
     """Cliente HTTP contra la app. Cierra el ciclo de vida al salir (spec 003, principio V)."""
     with TestClient(app) as cliente:
+        autenticar_de_prueba(cliente)
         yield cliente
 
 

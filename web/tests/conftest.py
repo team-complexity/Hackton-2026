@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -409,12 +410,17 @@ def canales(pagina: Page) -> list[dict[str, str]]:
 
 
 def reloj(pagina: Page, hora: float | str | int) -> None:
-    """Congela el reloj de la página. Tras install el tiempo seguiría solo (QT-3).
+    """Congela el reloj de la página con margen para que install no quede en el pasado.
 
     Un número es en segundos Unix (Playwright de Python lo multiplica por 1000), igual que
     `creado_en` y `hora_servidor`; no son milisegundos como en JavaScript.
     """
-    pagina.clock.install(time=hora)
+    inicio = (
+        hora - 1
+        if isinstance(hora, (int, float))
+        else (datetime.fromisoformat(hora.replace("Z", "+00:00")) - timedelta(seconds=1))
+    )
+    pagina.clock.install(time=inicio)
     pagina.clock.pause_at(hora)
 
 

@@ -289,6 +289,8 @@ def test_al_recargar_se_reintenta_la_consulta_sin_perder_el_cobro(
     with pagina.expect_event("requestfailed", predicate=lambda peticion: peticion.url == ruta):
         pagina.reload()
     expect(pagina.locator('[data-prueba="reconectando"]')).to_be_visible()
+    expect(pagina.locator('[data-prueba="reconectando"]')).to_have_attribute("role", "status")
+    expect(pagina.locator('[data-prueba="reconectando"]')).to_have_attribute("aria-live", "polite")
     expect(pagina.locator('[data-prueba="vista-teclado"]')).to_be_hidden()
     pagina.clock.run_for(3_000)
     expect(pagina.locator('[data-prueba="vista-qr"]')).to_be_visible()

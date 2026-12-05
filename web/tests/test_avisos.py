@@ -161,7 +161,7 @@ def test_sin_notificaciones_un_cobro_completo_funciona_como_en_la_002(
     expect(_apartado(pagina).get_by_text(texto, exact=True)).to_be_visible()
     id_cobro = _cobrar(pagina, servidor)
     expect(pagina.locator('[data-prueba="qr"]')).to_be_visible()
-    pagina.wait_for_function("window.__canales.some(canal => canal.readyState === 1)")
+    pagina.wait_for_function("() => window.__canales.some((canal) => canal.readyState === 1)")
     servidor.agregar_pago(id_cobro, 2)
     expect(pagina.get_by_text("Pago recibido", exact=True)).to_be_visible()
     assert pagina.evaluate("window.__permisos_pedidos") == 0

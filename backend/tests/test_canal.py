@@ -13,7 +13,7 @@ from app.cobros import RepositorioCobros
 from app.eventos import Difusor
 from app.pey import ClientePey
 from app.reloj import RelojFalso
-from tests.conftest import BASE_PEY_DE_PRUEBA, LLAVE_FALSA, PeySimulado, pago
+from tests.conftest import BASE_PEY_DE_PRUEBA, LLAVE_FALSA, PeySimulado, autenticar_de_prueba, pago
 
 
 def _flujo():
@@ -334,6 +334,7 @@ def test_sin_secreto_el_canal_avisa_el_pago_por_la_consulta(configuracion, pey, 
     with TestClient(
         crear_app(sin_secreto, cliente_pey, reloj, tareas_en_segundo_plano=False)
     ) as cliente_http:
+        autenticar_de_prueba(cliente_http)
         cobro = cliente_http.post("/api/cobros", json={"monto": 0.01, "concepto": "Tacos"}).json()
         rechazo = cliente_http.post("/webhooks/pey", json=pago())
         assert rechazo.status_code == 503

@@ -4,13 +4,17 @@ const MENSAJE_SIN_QR = "No se pudo mostrar el QR. Intenta de nuevo.";
 const ESPERA_CREAR_MS = 15_000;
 const consultas_en_curso = new Map();
 
+function avisar_sesion_vencida() {
+  window.dispatchEvent(new Event("sesion-vencida"));
+}
+
 /**
  * Junta la única dirección configurada con la ruta (spec 002, RF-064).
  *
  * @param {string} ruta
  * @returns {string}
  */
-function direccion(ruta) {
+export function direccion(ruta) {
   return window.PAGO_FACIL.servidor + ruta;
 }
 
@@ -42,10 +46,15 @@ export async function crear_cobro(monto, concepto, duracion_segundos, dispositiv
   try {
     const respuesta = await fetch(direccion("/api/cobros"), {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cuerpo),
       signal: controlador.signal,
     });
+    if (respuesta.status === 401) {
+      avisar_sesion_vencida();
+      return { mensaje: "Tu sesión venció. Inicia sesión de nuevo." };
+    }
     if (respuesta.status === 201) {
       const cobro = await respuesta.json();
       if (cobro && cobro.qr_imagen) {
@@ -95,12 +104,19 @@ export function ver_cobro(id) {
  */
 async function consultar_cobro(id) {
   try {
-    const respuesta = await fetch(direccion(`/api/cobros/${id}`), { cache: "no-store" });
+    const respuesta = await fetch(direccion(`/api/cobros/${id}`), {
+      cache: "no-store",
+      credentials: "include",
+    });
     if (respuesta.status === 200) {
       return { cobro: await respuesta.json() };
     }
     if (respuesta.status === 404) {
       return { no_existe: true };
+    }
+    if (respuesta.status === 401) {
+      avisar_sesion_vencida();
+      return { sin_conexion: true };
     }
     return { sin_conexion: true };
   } catch {
@@ -119,9 +135,14 @@ export async function cancelar_cobro(id) {
   try {
     const respuesta = await fetch(direccion(`/api/cobros/${id}/cancelar`), {
       method: "POST",
+      credentials: "include",
     });
     if (respuesta.status === 200) {
       return { cobro: await respuesta.json() };
+    }
+    if (respuesta.status === 401) {
+      avisar_sesion_vencida();
+      return { mensaje: "Tu sesión venció. Inicia sesión de nuevo." };
     }
     if (respuesta.status === 404 || respuesta.status === 409) {
       const cuerpo = await respuesta.json();
@@ -185,10 +206,14 @@ async function pedir_aviso(ruta, estado_de_exito, cuerpo) {
     const respuesta = await fetch(direccion(`/api/avisos/${ruta}`), {
       ...opciones,
       signal: controlador.signal,
+      credentials: "include",
     });
     const datos = await respuesta.json();
     if (respuesta.status === estado_de_exito) {
       return datos;
+    }
+    if (respuesta.status === 401 && cuerpo !== undefined) {
+      avisar_sesion_vencida();
     }
     return { mensaje: typeof datos?.detail === "string" ? datos.detail : MENSAJE_SIN_CONEXION };
   } catch {

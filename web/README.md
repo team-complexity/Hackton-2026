@@ -7,8 +7,15 @@ Web del negocio como **PWA** (HTML, CSS, JavaScript). Se instala desde el navega
 - Registro e inicio de sesión del negocio.
 - **Cobrar:** monto + concepto → QR CoDi en grande.
 - **Pago recibido:** sonido + aviso visual a pantalla completa.
-- Historial de cobros y corte del día.
-- Cupones y plan Premium.
+- Historial, varias cuentas, cupones, Premium y chatbot: prototipos UI marcados como demo.
+
+## Acceso de negocio
+
+Al abrir, el servidor valida la sesión. Sin una sesión vigente, la web presenta **Iniciar sesión** o **Crear una cuenta**; al terminar, abre el teclado de cobro y muestra el negocio activo. El botón **Salir** revoca la sesión y vuelve al acceso. Los endpoints y sus reglas están documentados en [backend/README.md](../backend/README.md).
+
+Las contraseñas requieren al menos 12 caracteres. Para conservar cuentas y cobros al reiniciar hace falta configurar `DATABASE_URL` y aplicar las migraciones, incluida `supabase/migraciones/0006_cuentas_y_sesiones.sql`; sin base de datos configurada el modo de desarrollo guarda todo en memoria.
+
+La recuperación de contraseña y la verificación de correo aún no están implementadas.
 
 ## Reglas
 
@@ -17,7 +24,7 @@ Web del negocio como **PWA** (HTML, CSS, JavaScript). Se instala desde el navega
 
 ## MVP
 
-El MVP es la pantalla que ya está en esta carpeta: teclado, QR y aviso de pago. Desde la spec 005 se instala como app. El registro, el historial, los cupones y Premium siguen siendo la meta del proyecto; no forman parte de este MVP.
+El flujo funcional actual cubre registro/inicio de sesión, teclado, QR y aviso de pago. Desde la spec 005 se instala como app. El historial, las varias cuentas, los cupones, Premium y chatbot aparecen como prototipos navegables, pero aún no guardan ni consultan datos reales.
 
 Hay dos cortes:
 
@@ -53,7 +60,7 @@ El servidor entrega la web en el mismo origen (spec 003, DP-21). En `backend/.en
 cd backend && uv run uvicorn app.main:app --port 8000
 ```
 
-Abre `http://localhost:8000`. Se ve "PAGO FÁCIL", el teclado y Cobrar desactivado.
+Abre `http://localhost:8000`. Crea una cuenta para entrar al teclado de cobro. Con el modo de desarrollo sin `DATABASE_URL`, la cuenta se pierde cuando el servidor se reinicia.
 
 En `http://localhost` el celular no mantiene la pantalla encendida: el navegador solo lo permite con HTTPS, o en `localhost` de la propia máquina.
 
@@ -79,10 +86,10 @@ Lo publica el issue #65. Se suben los archivos de `web/` sin `tests/` ni este `R
 
 | Forma | `web/config.js` | En el servidor |
 |---|---|---|
-| Sitio estático aparte, con HTTPS | `servidor: "https://<dominio del servidor>"` | Agregar el dominio de la web a `WEB_ORIGIN` |
+| Sitio estático aparte, con HTTPS | `servidor: "https://<dominio del servidor>"` | Agregar el origen exacto de la web a `WEB_ORIGIN`; el backend debe usar HTTPS para la cookie de sesión |
 | Servida por el backend | `servidor: ""` | Ya lo hace el servidor con `CARPETA_WEB` (spec 003, DP-21). No hace falta un cambio a la spec 001 |
 
-La política de `web/index.html` ya tiene `connect-src 'self'` (spec 003, C-7): la web solo se conecta a su propio servidor.
+La política de `web/index.html` limita `connect-src` al mismo origen. Si se publica la web aparte del backend, hay que permitir en esa directiva únicamente el origen exacto del servidor (nunca `https:` completo); CORS acepta credenciales solo desde `WEB_ORIGIN` y el navegador debe admitir cookies `SameSite=None; Secure`.
 
 Después de publicar hay que comprobar tres cosas: la web abre con HTTPS, el navegador no muestra errores de CORS al crear un cobro, y el canal de avisos se mantiene abierto porque el proxy no retiene los eventos.
 

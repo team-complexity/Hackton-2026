@@ -20,6 +20,7 @@ from pydantic import SecretStr
 from app.almacen import (
     _EDAD_MAXIMA_PENDIENTE,
     Almacen,
+    Cuenta,
     ErrorDeAlmacen,
     ErrorDeDatos,
     NotificacionPendiente,
@@ -35,9 +36,9 @@ _Fila = dict[str, object]
 # Parámetros %s: el SQL no se arma con los datos.
 _SQL_INSERTAR_COBRO = """
 insert into cobros (
-    id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
+    id, negocio_id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
     creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
-) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
 
 _SQL_GUARDAR_QR = """
@@ -72,21 +73,21 @@ on conflict (webhook_id) do nothing
 _SQL_AVISO_VISTO = "select 1 from avisos_webhook where webhook_id = %s"
 
 _SQL_POR_ID = """
-select id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
+select id, negocio_id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
        creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
 from cobros
 where id = %s
 """
 
 _SQL_POR_QR = """
-select id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
+select id, negocio_id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
        creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
 from cobros
 where codi_qr_id = %s
 """
 
 _SQL_VENTANA = """
-select id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
+select id, negocio_id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
        creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
 from cobros
 where fin_ventana > %s
@@ -167,6 +168,33 @@ set conciliado_hasta = excluded.conciliado_hasta
 """
 
 _SQL_RESPONDE = "select 1"
+
+_SQL_CREAR_CUENTA = """
+insert into negocios (id, nombre, correo, contrasena_hash)
+values (%s, %s, %s, %s)
+"""
+_SQL_CUENTA_POR_CORREO = """
+select id, nombre, correo, contrasena_hash
+from negocios
+where lower(correo) = %s
+"""
+_SQL_CUENTA_POR_ID = """
+select id, nombre, correo, contrasena_hash
+from negocios
+where id = %s
+"""
+_SQL_GUARDAR_SESION = """
+insert into sesiones_autenticacion (token_hash, negocio_id, creada_en, expira_en)
+values (%s, %s, %s, %s)
+"""
+_SQL_CUENTA_DE_SESION = """
+select negocios.id, negocios.nombre, negocios.correo, negocios.contrasena_hash
+from sesiones_autenticacion
+join negocios on negocios.id = sesiones_autenticacion.negocio_id
+where sesiones_autenticacion.token_hash = %s
+  and sesiones_autenticacion.expira_en > %s
+"""
+_SQL_REVOCAR_SESION = "delete from sesiones_autenticacion where token_hash = %s"
 
 
 class _SinRegistrosDelPool(logging.Filter):
@@ -409,6 +437,71 @@ class AlmacenPostgres(Almacen):
         await self._correr("salud", espera, trabajo)
         return True
 
+    async def crear_cuenta(self, cuenta: Cuenta, espera: float = 5) -> None:
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(
+                    _SQL_CREAR_CUENTA,
+                    (cuenta.id, cuenta.nombre, cuenta.correo, cuenta.contrasena_hash),
+                )
+
+        await self._correr("crear cuenta", espera, trabajo)
+
+    async def cuenta_por_correo(self, correo: str, espera: float = 5) -> Cuenta | None:
+        async def trabajo() -> Cuenta | None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(_SQL_CUENTA_POR_CORREO, (correo.lower(),))
+                fila = await cursor.fetchone()
+                return None if fila is None else _cuenta(fila)
+
+        return await self._correr("buscar cuenta", espera, trabajo)
+
+    async def cuenta_por_id(self, cuenta_id: str, espera: float = 5) -> Cuenta | None:
+        async def trabajo() -> Cuenta | None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(_SQL_CUENTA_POR_ID, (cuenta_id,))
+                fila = await cursor.fetchone()
+                return None if fila is None else _cuenta(fila)
+
+        return await self._correr("buscar cuenta", espera, trabajo)
+
+    async def guardar_sesion(
+        self, token_hash: str, cuenta_id: str, expira_en: float, espera: float = 5
+    ) -> None:
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(
+                    _SQL_GUARDAR_SESION,
+                    (
+                        token_hash,
+                        cuenta_id,
+                        _instante(self._reloj.ahora()),
+                        _instante(expira_en),
+                    ),
+                )
+
+        await self._correr("guardar sesión", espera, trabajo)
+
+    async def cuenta_de_sesion(
+        self, token_hash: str, ahora: float, espera: float = 5
+    ) -> Cuenta | None:
+        async def trabajo() -> Cuenta | None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(
+                    _SQL_CUENTA_DE_SESION, (token_hash, _instante(ahora))
+                )
+                fila = await cursor.fetchone()
+                return None if fila is None else _cuenta(fila)
+
+        return await self._correr("consultar sesión", espera, trabajo)
+
+    async def revocar_sesion(self, token_hash: str, espera: float = 5) -> None:
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(_SQL_REVOCAR_SESION, (token_hash,))
+
+        await self._correr("revocar sesión", espera, trabajo)
+
     async def guardar_dispositivo(
         self,
         dispositivo_hash: str,
@@ -567,6 +660,7 @@ class AlmacenPostgres(Almacen):
         ordenados = sorted(pagos, key=lambda pago: int(str(pago["numero"])))
         return Cobro(
             id=str(fila["id"]),
+            negocio_id=None if fila["negocio_id"] is None else str(fila["negocio_id"]),
             monto=monto,
             concepto=str(fila["concepto"]),
             num_ref=str(fila["num_ref"]),
@@ -598,6 +692,7 @@ def _parametros_cobro(cobro: Cobro) -> tuple[object, ...]:
     """Columnas del insert. ``""`` se va como null; la hora es la del cobro (spec 003, DP-10)."""
     return (
         cobro.id,
+        cobro.negocio_id,
         cobro.monto,
         cobro.concepto,
         cobro.num_ref,
@@ -710,6 +805,15 @@ def _texto_o_nada(valor: object) -> str | None:
     if valor is None:
         return None
     return str(valor)
+
+
+def _cuenta(fila: _Fila) -> Cuenta:
+    return Cuenta(
+        id=str(fila["id"]),
+        nombre=str(fila["nombre"]),
+        correo=str(fila["correo"]),
+        contrasena_hash=str(fila["contrasena_hash"]),
+    )
 
 
 def _decimal(valor: object) -> Decimal:

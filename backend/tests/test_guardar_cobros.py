@@ -55,6 +55,15 @@ async def _asgi(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     async with app.router.lifespan_context(app):
         transporte = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transporte, base_url="http://test") as cliente:
+            respuesta = await cliente.post(
+                "/api/auth/registro",
+                json={
+                    "nombre": "Negocio de prueba",
+                    "correo": "negocio-prueba@example.com",
+                    "contrasena": "Contrasena-segura-123",
+                },
+            )
+            assert respuesta.status_code == 201
             yield cliente
 
 
