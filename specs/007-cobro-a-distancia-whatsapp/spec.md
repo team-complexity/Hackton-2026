@@ -2,7 +2,7 @@
 
 - **ID**: `007-cobro-a-distancia-whatsapp`
 - **Fecha**: `2026-12-06`
-- **Estado**: `Aprobada`. Hugo la aprobó el 2026-12-06 después de la entrevista (`E-1` a `E-5`) y de la revisión QA en una sola pasada (`QA-1` a `QA-7`: 5 aceptadas como se recomendaron y 2 cambiadas, QA-2 y QA-5), todas aplicadas junto con su errata. Se entrega en tres cortes y el corte 3 no condiciona a los otros (§1.2). Los cortes 1 y 2 no tienen marcas abiertas; las 2 del corte 3 se contestan como cambios C-n antes de planearlo (E-5).
+- **Estado**: `Aprobada`. Hugo la aprobó el 2026-12-06 después de la entrevista (`E-1` a `E-5`) y de la revisión QA en una sola pasada (`QA-1` a `QA-7`: 5 aceptadas como se recomendaron y 2 cambiadas, QA-2 y QA-5), todas aplicadas junto con su errata. Se entrega en tres cortes y el corte 3 no condiciona a los otros (§1.2). El cambio C-19 (QP-5 del plan: la página del enlace de pey no muestra concepto) se aprobó y aplicó el mismo día. Los cortes 1 y 2 no tienen marcas abiertas; las 2 del corte 3 se contestan como cambios C-n antes de planearlo (E-5).
 - **Rama**: `feature/135-spec-007-cobro-a-distancia-whatsapp` (la crea Hugo)
 - **Issues**: #135 (escribir la spec 007), #36 (enlaces de pago y push CoDi), #46 (WhatsApp Cloud API con número de prueba), #48 (cobro CoDi y confirmación por WhatsApp), #47 (asistente con IA local que se adapta al giro, corte 3). Los datos del corte 3 los construye #169 (jesusvasquezjr3). Función F-02 del [flujo de construcción](../../docs/flujo-de-construccion.md). Se apoya en las cuentas de negocio de #24 (PR #167, ya en `main`).
 - **Entrada**: "Spec 007: cobro a distancia y asistente de WhatsApp para los clientes del negocio (alcance aprobado por Hugo el 2026-12-06). Incluye: (1) enlaces de pago de pey y push CoDi para cobrar sin que el cliente esté frente al QR, con su confirmación por webhook firmado y la web reaccionando igual que con el QR (#36); (2) canal de WhatsApp Cloud API con número de prueba: webhook con verificación y firma, y respuesta de texto (#46); (3) asistente con IA local de código abierto que atiende a los clientes del negocio y se adapta a su giro por configuración (giro, instrucciones, catálogo, horarios): registra citas, pedidos o apartados, ofrece opciones numeradas, la IA solo interpreta y el backend calcula el total y decide; nada se cobra sin que el cliente confirme (#47); (4) cobro CoDi de lo que pidió el cliente por enlace o push, confirmación automática al pagar por WhatsApp y vista 'Solicitudes de hoy' en la web del negocio, con plantilla de Meta para confirmar fuera de la ventana de 24 h (#48). Cada número de WhatsApp se liga a un negocio. Los requisitos de datos los construye la #169. Fuera de alcance: el chatbot de la web (#92, #93), las entregas a domicilio (#130, #131) salvo dejar la liga prevista, y la verificación de empresa de Meta. Restricciones: no se compra dominio (la demo va por Tailscale Funnel); entrega del hackathon el 12 dic." Después, Hugo: "me preocupa el tema del asistente del giro, puede que no alcancemos a hacerlo, déjalo para la última parte, no quiero que condicione el avance del proyecto". Antes del asistente, WhatsApp sirve para que **el dueño cobre por WhatsApp** desde la web.
@@ -85,7 +85,7 @@ La spec se construye y se cierra en tres cortes. Cada uno se puede demostrar sol
 
 1. **Dado** un dueño con sesión en la pantalla de cobro, **cuando** teclea el monto, elige la duración, toca "Enviar al celular" junto a "Cobrar" y escribe un celular de 10 dígitos, **entonces** el cliente recibe la solicitud de cobro en la app de su banco y, en lugar del QR, la web muestra el cobro en espera con el monto y los últimos 4 dígitos.
 2. **Dado** ese cobro en espera, **cuando** el cliente lo acepta y pey confirma el pago, **entonces** la web reacciona igual que con un QR pagado: sonido, vista verde, notificación y bocina (specs 002 y 005).
-3. **Dado** un cobro en espera que no le llegó al cliente, **cuando** el dueño pide el enlace de pago de respaldo, **entonces** recibe un enlace por el mismo monto y concepto, sin propina, listo para copiar o compartir.
+3. **Dado** un cobro en espera que no le llegó al cliente, **cuando** el dueño pide el enlace de pago de respaldo, **entonces** recibe un enlace por el mismo monto, sin propina, listo para copiar o compartir; el concepto se ve en la web y, si hay aviso por WhatsApp, en el mensaje (C-19).
 4. **Dado** un celular con menos o más de 10 dígitos, **cuando** el dueño intenta enviar, **entonces** la web le dice cómo escribirlo y no se crea el cobro.
 
 ---
@@ -181,7 +181,7 @@ Cada requisito lleva su corte: **[C1]**, **[C2]** o **[C3]**.
 **Cobro a distancia (#36)**
 
 - **RF-001** (Dirigido por evento) [C1]: CUANDO un negocio con sesión pide un cobro por push CoDi con un monto válido y un celular de 10 dígitos, EL SISTEMA creará el cobro en pey y lo mandará a ese celular.
-- **RF-002** (Dirigido por evento) [C1]: CUANDO el dueño pide el enlace de pago de respaldo de un cobro a distancia en espera, EL SISTEMA creará en pey un enlace por el mismo monto y concepto y le devolverá su dirección (E-1).
+- **RF-002** (Dirigido por evento) [C1]: CUANDO el dueño pide el enlace de pago de respaldo de un cobro a distancia en espera, EL SISTEMA creará en pey un enlace por el mismo monto y le devolverá su dirección; la página de pey no muestra el concepto, que se ve en la web y en el mensaje de WhatsApp (E-1, C-19).
 - **RF-003** (Ubicuo) [C1]: EL SISTEMA aplicará a los cobros a distancia las mismas reglas de monto y concepto que a los cobros con QR (spec 001), salvo el monto libre (QA-1).
 - **RF-067** (Estado) [C1]: MIENTRAS el monto está vacío o es 0, EL SISTEMA mantendrá desactivado "Enviar al celular", porque un cobro a distancia siempre es de monto fijo (QA-1).
 - **RF-004** (No deseado) [C1]: SI el celular no tiene exactamente 10 dígitos, ENTONCES EL SISTEMA rechazará el cobro con un mensaje para el dueño que explique cómo escribirlo.
@@ -194,7 +194,7 @@ Cada requisito lleva su corte: **[C1]**, **[C2]** o **[C3]**.
 - **RF-057** (Ubicuo) [C1]: EL SISTEMA ofrecerá "Enviar al celular" en la misma pantalla de cobro, junto a "Cobrar", con el mismo monto, concepto y duración (E-4).
 - **RF-058** (Ubicuo) [C1]: EL SISTEMA dará a cada cobro a distancia la duración que elija el dueño con el selector de la spec 004, entre 6 minutos y 24 horas y con 10 minutos por defecto, sin la opción *sin vencimiento* (E-2).
 - **RF-064** (Ubicuo) [C1]: EL SISTEMA mandará siempre el primer cobro a distancia por push CoDi; el enlace de pago solo existe como respaldo (E-1).
-- **RF-062** (No deseado) [C1]: SI pey no puede crear el push para ese celular, ENTONCES EL SISTEMA le ofrecerá al dueño crear el enlace de pago de respaldo por el mismo monto y concepto (E-1).
+- **RF-062** (No deseado) [C1]: SI pey no puede crear el push para ese celular, ENTONCES EL SISTEMA le ofrecerá al dueño crear el enlace de pago de respaldo por el mismo monto (E-1, C-19).
 - **RF-059** (Ubicuo) [C1]: EL SISTEMA creará los enlaces de pago sin propina (E-1).
 - **RF-060** (Dirigido por evento) [C1]: CUANDO un enlace de pago se paga con un método distinto de CoDi, EL SISTEMA registrará el pago igual y la web mostrará el método (E-1).
 - **RF-061** (No deseado) [C1]: SI se pagan el push y el enlace del mismo cobro, ENTONCES EL SISTEMA registrará los dos pagos y la web lo marcará "Pagado dos veces" para que el dueño devuelva uno desde su banco (principio VIII).
@@ -416,6 +416,7 @@ Cada requisito lleva su corte: **[C1]**, **[C2]** o **[C3]**.
 
 | # | Spec | Cambio propuesto | Origen | Estado |
 |---|---|---|---|---|
+| C-19 | 007 (esta) | RF-002, RF-062 e Historia 1 (escenario 3): el enlace de respaldo es por el mismo monto; el concepto se muestra en la web y en el mensaje de WhatsApp y viaja en los datos del enlace para el registro, porque la página de pey no muestra concepto | QP-5 del plan | Aprobado y aplicado (Hugo, 2026-12-06) |
 
 ### 8.3 Propuestas
 
