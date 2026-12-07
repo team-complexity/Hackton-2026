@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-06 (`E-1` a `E-5`, `QA-1` a `QA-7`; `C-19` aplicado)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-12-06 (`DP-1` a `DP-16`, `QP-1` a `QP-9`)
 - **Fecha**: 2026-12-06
-- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). Pendiente la revisión de Juan de la migración `0007`.
+- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). Pendiente la revisión de Juan de la migración `0007`.
 - **Entrada**: los documentos de `specs/007-cobro-a-distancia-whatsapp/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -260,7 +260,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Pruebas de F2 (primero, deben fallar antes de implementar)
 
-- [ ] T018 [P] [US1] Pruebas de `POST /api/cobros/celular` en `backend/tests/test_cobro_al_celular.py` (nuevo)
+- [X] T018 [P] [US1] Pruebas de `POST /api/cobros/celular` en `backend/tests/test_cobro_al_celular.py` (nuevo)
   - `test_un_cobro_al_celular_pide_el_push_a_pey_con_la_duracion_elegida` (y 600 s si falta).
   - Validaciones con cero solicitudes a pey y sin guardar nada: `test_un_cobro_al_celular_sin_monto_se_rechaza` (`null`, ausente o 0: "Escribe el monto que vas a cobrar"); `test_un_celular_que_no_tiene_10_digitos_se_rechaza_sin_llamar_a_pey` (`+52 55…`, 9 y 11 dígitos: "Escribe los 10 dígitos del celular, sin +52"; con espacios y guiones se acepta); `test_una_duracion_de_cero_o_fuera_de_rango_se_rechaza`; el concepto y el `dispositivo` usan las reglas y mensajes de las specs 001 y 005.
   - `test_sin_sesion_responde_401` y `test_con_origin_ajeno_responde_403` sin leer el cuerpo.
@@ -275,7 +275,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-001, RF-003 a RF-008, RF-010, RF-054, RF-058, RF-062, RF-064, RF-067, RF-079, RF-081, RF-083
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas existen y fallan porque la ruta no existe.
-- [ ] T019 [P] [US1] Pruebas de los topes diarios en `backend/tests/test_topes.py` (nuevo)
+- [X] T019 [P] [US1] Pruebas de los topes diarios en `backend/tests/test_topes.py` (nuevo)
   - `test_el_sexto_cobro_del_dia_de_una_cuenta_gratuita_se_rechaza` (429 con "Llegaste a 5 cobros al celular hoy…").
   - `test_una_cuenta_premium_pasa_del_quinto` (y sí le aplica el tope por celular).
   - `test_el_cuarto_cobro_del_dia_al_mismo_celular_se_rechaza_aunque_sea_otra_cuenta` ("Ese celular ya recibió 3 cobros hoy…").
@@ -285,7 +285,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-056, RF-068, RF-071, RF-072, CE-011
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas existen y fallan porque no hay topes.
-- [ ] T020 [P] [US1] Pruebas de `POST /api/cobros/{id}/enlace` en `backend/tests/test_enlace_de_respaldo.py` (nuevo)
+- [X] T020 [P] [US1] Pruebas de `POST /api/cobros/{id}/enlace` en `backend/tests/test_enlace_de_respaldo.py` (nuevo)
   - `test_el_enlace_se_crea_sin_propina_por_el_mismo_monto` (200 con `enlace_url`).
   - `test_pedir_el_enlace_dos_veces_devuelve_el_mismo` (una sola llamada a pey) y lo mismo con dos peticiones al mismo tiempo.
   - `test_no_se_crea_enlace_de_un_cobro_vencido` (y cancelado o pagado): 409 "Este cobro ya no está en espera. Crea uno nuevo."
@@ -295,7 +295,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-002, RF-059, RF-062, RF-073
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas existen y fallan porque la ruta no existe.
-- [ ] T021 [P] [US1] Pruebas del tope diario de registros por IP en `backend/tests/test_autenticacion.py`
+- [X] T021 [P] [US1] Pruebas del tope diario de registros por IP en `backend/tests/test_autenticacion.py`
   - `test_la_cuarta_cuenta_del_dia_desde_una_ip_se_rechaza` (429 "Ya se crearon 3 cuentas hoy desde esta conexión. Inténtalo mañana.").
   - `test_un_registro_fallido_no_cuenta_para_el_tope` (422 y 409).
   - `test_el_tope_de_registros_se_reinicia_a_medianoche_de_la_ciudad_de_mexico`.
@@ -303,7 +303,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-069, RF-070, RF-072
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas existen y fallan porque no hay tope diario.
-- [ ] T022 [P] [US1] Pruebas de las páginas de regreso y del `Origin` en `backend/tests/test_web_desde_el_servidor.py` y `backend/tests/test_origen_en_posts.py`
+- [X] T022 [P] [US1] Pruebas de las páginas de regreso y del `Origin` en `backend/tests/test_web_desde_el_servidor.py` y `backend/tests/test_origen_en_posts.py`
   - `test_las_paginas_de_regreso_no_cambian_el_cobro`: `GET /pago-listo.html` y `GET /pago-sin-completar.html` con parámetros de pey responden 200 con el texto de [paginas-de-regreso.md](contracts/paginas-de-regreso.md) §3, sin `<script>`, y el cobro no cambia.
   - Los dos `POST` nuevos rechazan un `Origin` ajeno con 403 antes de leer el cuerpo.
   - **RF**: RF-077, RF-084
@@ -312,13 +312,13 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Implementación de F2
 
-- [ ] T023 [US1] Escribir `backend/app/topes.py`
+- [X] T023 [US1] Escribir `backend/app/topes.py`
   - `TopesDiarios` cuenta por cuenta y por celular desde la medianoche de `America/Mexico_City` (`zoneinfo`) y guarda el cobro dentro de los candados `asyncio.Lock` por celular y después por cuenta (DP-15). Las cuentas `premium` se saltan el tope por cuenta.
   - `LimiteDiarioPorIp(3)` en memoria, por IP y día de la Ciudad de México.
   - **RF**: RF-056, RF-068, RF-069, RF-071, RF-072
   - **Dep.**: T019, T021
   - **Hecho cuando**: las pruebas de lógica de T019 y T021 pasan (las de ruta pasan en T025 y T026).
-- [ ] T024 [US1] Escribir `backend/app/a_distancia.py` con `crear_cobro_al_celular` y `crear_enlace`
+- [X] T024 [US1] Escribir `backend/app/a_distancia.py` con `crear_cobro_al_celular` y `crear_enlace`
   - Orden de [crear-cobro-celular.md](contracts/crear-cobro-celular.md) §4 y comportamiento de [enlace-de-respaldo.md](contracts/enlace-de-respaldo.md) §4.
   - Rechazo seguro (400 y demás 4xx, o sin llave) → descartar; respuesta dudosa (`ErrorPey.estado` 0 por `"sin conexión"`, o 500) → `cancelar_dudoso` (DP-2).
   - Candado por cobro para que el enlace se cree una sola vez.
@@ -326,22 +326,22 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-001 a RF-005, RF-008, RF-054, RF-058, RF-059, RF-062, RF-064, RF-067, RF-073, RF-081
   - **Dep.**: T018, T020, T023
   - **Hecho cuando**: las pruebas de lógica de T018 y T020 pasan.
-- [ ] T025 [US1] Agregar `POST /api/cobros/celular` y `POST /api/cobros/{id}/enlace` a `backend/app/main.py` y sus rutas a `_es_post_de_cobro` en `backend/app/origen.py`
+- [X] T025 [US1] Agregar `POST /api/cobros/celular` y `POST /api/cobros/{id}/enlace` a `backend/app/main.py` y sus rutas a `_es_post_de_cobro` en `backend/app/origen.py`
   - Sesión con `cuenta_autenticada`; límite por minuto de la spec 001; mensajes de los contratos.
   - **RF**: RF-001 a RF-008, RF-062, RF-073, RF-083
   - **Dep.**: T024
   - **Hecho cuando**: T018, T019, T020 y T022 (parte de `Origin`) pasan.
-- [ ] T026 [US1] Aplicar `LimiteDiarioPorIp(3)` en `POST /api/auth/registro` de `backend/app/main.py`
+- [X] T026 [US1] Aplicar `LimiteDiarioPorIp(3)` en `POST /api/auth/registro` de `backend/app/main.py`
   - Después del límite por minuto; solo cuenta los 201.
   - **RF**: RF-069, RF-070, RF-072
   - **Dep.**: T023
   - **Hecho cuando**: T021 pasa y el resto de `backend/tests/test_autenticacion.py` sigue en verde.
-- [ ] T027 [P] [US1] Escribir `web/pago-listo.html` y `web/pago-sin-completar.html`
+- [X] T027 [P] [US1] Escribir `web/pago-listo.html` y `web/pago-sin-completar.html`
   - HTML estático sin JavaScript, con `estilos.css`, legible a 320 px y con zoom al 200 %; textos de [paginas-de-regreso.md](contracts/paginas-de-regreso.md) §3.
   - **RF**: RF-077, RF-084
   - **Dep.**: T022
   - **Hecho cuando**: T022 pasa.
-- [ ] T028 Cierre de F2: pruebas en verde (regla 5), sección F2 en `verification-guide.md` y commit sugerido
+- [X] T028 Cierre de F2: pruebas en verde (regla 5), sección F2 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): cobro al celular con push CoDi, enlace de respaldo y topes diarios (F2)`.
   - **RF**: —
   - **Dep.**: T023 a T027

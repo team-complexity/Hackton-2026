@@ -288,3 +288,23 @@ def base_vacia() -> Iterator[str]:
     Sin ``PRUEBAS_DATABASE_URL`` la prueba se salta. No imprime la URL.
     """
     yield from base_desechable()
+
+
+@pytest.fixture
+def cliente_https(
+    configuracion: Configuracion, pey: PeySimulado, reloj: RelojFalso
+) -> Iterator[TestClient]:
+    """Cliente autenticado con un origen público HTTPS de prueba (spec 007, RF-077)."""
+    config = configuracion.model_copy(update={"web_origin": "https://negocio.prueba"})
+    http = httpx.AsyncClient(transport=httpx.MockTransport(pey))
+    cliente_pey = ClientePey(BASE_PEY_DE_PRUEBA, LLAVE_FALSA, http)
+    app = crear_app(
+        config,
+        cliente_pey,
+        reloj,
+        almacen=AlmacenEnMemoria(reloj=reloj),
+        tareas_en_segundo_plano=False,
+    )
+    with TestClient(app) as cliente_http:
+        autenticar_de_prueba(cliente_http)
+        yield cliente_http

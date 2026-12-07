@@ -107,3 +107,65 @@ En Chromium y WebKit pasaron **569 pruebas** y se omitieron **98**. Pytest emiti
 ```text
 feat(007): migración 0007, modelo y webhook de pey para push y enlace (F1)
 ```
+
+## F2 Cobro al celular, enlace de respaldo y topes diarios
+
+Fecha de implementación: 2026-12-06. Codex en `feature/36-cobro-a-distancia` para el issue `#36`.
+
+El backend crea cobros al celular con push CoDi. Si pey lo rechaza con un 4xx, el cobro se descarta. Se puede volver a pedir solo con enlace, salvo cuando pey rechazó la llave o estaba ocupado (TK-7). Un push con respuesta dudosa se conserva cancelado para registrar un pago tardío y cuenta para los topes. El negocio puede pedir un enlace único mientras su cobro siga pendiente. Los topes diarios de cobro y registro usan la medianoche de la Ciudad de México. Las dos páginas de regreso son públicas y sirven texto estático sin cambiar el cobro.
+
+### Línea base y pruebas primero
+
+Se escribieron T018 a T022 antes de la implementación. Estos seis archivos dieron **73 fallos y 22 pruebas aprobadas**. Los POST a distancia devolvían 404 o 405 porque faltaban las rutas, el registro validaba el cuerpo sin aplicar el tope diario y ambas páginas devolvían 404. La prueba de la cuenta gratuita ya pasaba con F1.
+
+```bash
+uv run --directory backend pytest -q tests/test_cobro_al_celular.py tests/test_topes.py tests/test_enlace_de_respaldo.py tests/test_autenticacion.py tests/test_web_desde_el_servidor.py tests/test_origen_en_posts.py
+```
+
+Con F2, los mismos archivos pasaron **95 pruebas**.
+
+### Cierre del backend
+
+Los comandos se ejecutaron en una copia local sin archivos de entorno. Para la segunda corrida se inició un PostgreSQL 17 desechable con un socket privado en `$D`.
+
+```bash
+uv run --directory backend pytest -q
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest -q
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+Sin PostgreSQL pasaron **460 pruebas** y se omitieron **78** que lo requieren. Con PostgreSQL pasaron **538**. Ruff aprobó lint y formato en **55 archivos**. Las corridas de pytest emitieron el aviso de deprecación de Starlette sobre `TestClient`.
+
+### Cierre de la web
+
+```bash
+uv run --directory backend pytest ../web -q
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+En Chromium y WebKit pasaron **569 pruebas** y se omitieron **98**. Pytest emitió el aviso de deprecación por una fixture de clase. Ruff aprobó lint y formato en **25 archivos**. En ambos motores verifiqué las páginas de regreso a 320 px y con zoom del 200 %, sin desbordamiento horizontal.
+
+### Qué mirar a mano, sin secretos
+
+- En `test_cobro_al_celular.py`, comprueba que un 201 muestra solo el sufijo del celular, que después de un rechazo del push queda disponible el respaldo, pero no con la llave rechazada ni con pey ocupado, y que con tiempo agotado, sin conexión o 500 queda `cancelado_en`. El último caso de cancelación comprueba que un aviso firmado sigue registrando el pago.
+- En `test_topes.py` y `test_autenticacion.py`, revisa que el cuarto cobro al mismo celular y el sexto de una cuenta gratuita se rechazan. La cuenta premium conserva el tope por celular. El cuarto registro exitoso desde una misma IP se bloquea antes de leer el cuerpo. Los conteos cambian de día a medianoche de la Ciudad de México.
+- En `test_enlace_de_respaldo.py`, comprueba que dos solicitudes simultáneas reciben la misma dirección y que pey simulado recibe una sola llamada. Un cobro QR, vencido, cancelado o pagado devuelve 409.
+- En el servidor local con la carpeta web montada, abre `/pago-listo.html` y `/pago-sin-completar.html`. Prueba ambas a 320 px y con zoom al 200 %. Puedes añadir `?status=PAID` y comprobar que el texto se mantiene y que ningún cobro cambia. Para revisar la configuración del servidor sin exponer valores, usa `GET /salud`.
+- Los cobros con dinero real se verifican en F4 con autorización de Hugo en ese momento.
+
+### Revisión de Claude
+
+Claude revisó F2 el 2026-12-07 y corrigió dos puntos que venían de su prompt para Codex, no del contrato:
+
+- Con la llave rechazada (401 o 403) o pey ocupado (429), la respuesta del push trae `puede_usar_enlace: false` (TK-7).
+- Los dos POST nuevos vuelven al filtro común de `Origin`: un origen ajeno recibe 403 antes de revisar la sesión (TK-8).
+
+Primero se cambiaron las pruebas al contrato y fallaron siete. Después de corregir `a_distancia.py`, `origen.py` y `main.py`, la suite del backend pasó **460** pruebas y omitió **78**, y ruff aprobó lint y formato.
+
+### Commit sugerido
+
+```text
+feat(007): cobro al celular con push CoDi, enlace de respaldo y topes diarios (F2)
+```

@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import json
 import logging
-import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal, InvalidOperation
@@ -22,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from app.a_distancia import CobrosADistancia, leer_solicitud_al_celular
 from app.almacen import (
     Almacen,
     AlmacenEnMemoria,
@@ -61,27 +61,22 @@ from app.tareas import (
     ReintentosDeAvisos,
     correr_tareas,
 )
+from app.topes import LimiteDiarioPorIp
+from app.validacion_cobros import leer_solicitud
 
 registro = logging.getLogger("pago_facil")
 _registro_listo = False
 
-MENSAJE_MONTO = "Escribe un monto mayor a $0 con máximo 2 decimales"
-MENSAJE_CONCEPTO_LARGO = "El concepto puede tener máximo 40 letras"
-MENSAJE_CONCEPTO_RARO = "El concepto tiene caracteres no válidos"
 MENSAJE_GUARDAR = "No se pudo guardar el cobro. Intenta de nuevo en un momento."
 MENSAJE_CONSULTAR = "No se pudo consultar el cobro. Intenta de nuevo."
 MENSAJE_CANCELAR = "No se pudo cancelar el cobro. Intenta de nuevo."
 MENSAJE_AVISO_PENDIENTE = "No se pudo registrar el aviso. Se reintentará."
 MENSAJE_AVISO_INVALIDO = "Aviso con datos no válidos"
-MENSAJE_DURACION = "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento"
-MENSAJE_DISPOSITIVO = "No se pudo identificar este dispositivo. Recarga la página."
-_DISPOSITIVO = re.compile(r"^[A-Za-z0-9_-]{43}$")
 AVISO_SIN_BASE = "Sin DATABASE_URL: los cobros se guardan en memoria"
-DURACION_MINIMA_SEGUNDOS = 360
-DURACION_MAXIMA_SEGUNDOS = 86_400
 CACHE_SALUD_SEGUNDOS = 10
 NOMBRE_COOKIE_SESION = "pago_facil_sesion"
 DURACION_SESION_SEGUNDOS = 14 * 24 * 60 * 60
+MENSAJE_SIN_SESION = "Inicia sesión para continuar"
 
 
 class RegistroEntrada(BaseModel):
@@ -139,112 +134,6 @@ class InicioSesionEntrada(BaseModel):
         if not contrasena_valida(valor):
             raise ValueError("contrasena")
         return valor
-
-
-def validar_monto(valor: object, maximo: Decimal) -> Decimal | None:
-    """Monto fijo, o None si el cobro es de monto libre (spec 001, RF-002, RF-003, RF-004).
-
-    None, ausente y 0 dejan que el cliente escriba la cantidad. Negativo, texto
-    y más de 2 decimales se rechazan.
-    """
-    if isinstance(valor, bool):
-        raise HTTPException(422, MENSAJE_MONTO)
-    if valor is None:
-        return None
-    if isinstance(valor, str):
-        try:
-            monto = Decimal(valor)
-        except InvalidOperation:
-            raise HTTPException(422, MENSAJE_MONTO) from None
-    elif isinstance(valor, Decimal):
-        monto = valor
-    elif isinstance(valor, int):
-        monto = Decimal(valor)
-    elif isinstance(valor, float):
-        monto = Decimal(str(valor))
-    else:
-        raise HTTPException(422, MENSAJE_MONTO)
-    exponente = monto.as_tuple().exponent
-    if isinstance(exponente, str) or exponente < -2 or not monto.is_finite():
-        raise HTTPException(422, MENSAJE_MONTO)
-    if monto == 0:
-        return None
-    if monto > maximo:
-        raise HTTPException(422, f"El monto máximo de la demo es ${maximo}")
-    if monto < 0:
-        raise HTTPException(422, MENSAJE_MONTO)
-    return monto
-
-
-def validar_concepto(valor: object) -> str:
-    """Limpia el concepto o usa Cobro. Rechaza lo no imprimible y lo de más de 40."""
-    if valor is None:
-        return "Cobro"
-    if not isinstance(valor, str) or any(not caracter.isprintable() for caracter in valor):
-        raise HTTPException(422, MENSAJE_CONCEPTO_RARO)
-    limpio = " ".join(valor.split())
-    if not limpio:
-        return "Cobro"
-    if len(limpio) > 40:
-        raise HTTPException(422, MENSAJE_CONCEPTO_LARGO)
-    return limpio
-
-
-def validar_duracion(
-    valor: object,
-    *,
-    permitir_sin_vencimiento: bool = False,
-    por_defecto: int,
-) -> int:
-    """Duración del QR en segundos, o ``por_defecto`` si falta (spec 004, RF-001, RF-006, RF-008).
-
-    ``por_defecto`` es ``config.expiracion_segundos``. Con
-    ``permitir_sin_vencimiento`` el 0 es un cobro que no vence. Lo demás
-    fuera de 360..86400, y lo que no es entero, se rechaza.
-    """
-    if valor is None:
-        return por_defecto
-    if isinstance(valor, bool) or not isinstance(valor, int):
-        raise HTTPException(422, MENSAJE_DURACION)
-    if valor == 0 and permitir_sin_vencimiento:
-        return 0
-    if valor < DURACION_MINIMA_SEGUNDOS or valor > DURACION_MAXIMA_SEGUNDOS:
-        raise HTTPException(422, MENSAJE_DURACION)
-    return valor
-
-
-def validar_dispositivo(valor: object) -> str | None:
-    """El identificador, o None si no vino. Si vino mal, 422 (spec 005, RF-051)."""
-    if valor is None:
-        return None
-    if not isinstance(valor, str) or _DISPOSITIVO.fullmatch(valor) is None:
-        raise HTTPException(422, MENSAJE_DISPOSITIVO)
-    return valor
-
-
-async def leer_solicitud(
-    request: Request, monto_maximo: Decimal, expiracion_por_defecto: int
-) -> tuple[Decimal | None, str, int, str | None]:
-    """Lee el JSON y valida monto, concepto, duración y dispositivo antes del límite por IP.
-
-    (spec 001, RF-004, RF-034; spec 004, RF-001, RF-002, RF-006, RF-008; spec 005, RF-051).
-    """
-    try:
-        bruto = await request.body()
-        cuerpo = json.loads(bruto or b"{}", parse_float=Decimal)
-    except json.JSONDecodeError:
-        raise HTTPException(422, MENSAJE_MONTO) from None
-    if not isinstance(cuerpo, dict):
-        raise HTTPException(422, MENSAJE_MONTO)
-    monto = validar_monto(cuerpo.get("monto"), monto_maximo)
-    concepto = validar_concepto(cuerpo.get("concepto"))
-    duracion = validar_duracion(
-        cuerpo.get("duracion_segundos"),
-        permitir_sin_vencimiento=True,
-        por_defecto=expiracion_por_defecto,
-    )
-    dispositivo = validar_dispositivo(cuerpo.get("dispositivo"))
-    return monto, concepto, duracion, dispositivo
 
 
 def configurar_registros() -> None:
@@ -364,6 +253,7 @@ def crear_app(
     )
     almacen_de_la_app = _elegir_almacen(config, reloj_de_la_app, almacen)
     cobros = RepositorioCobros(almacen_de_la_app, reloj_de_la_app, config.gracia_segundos)
+    a_distancia = CobrosADistancia(cobros, cliente_final, reloj_de_la_app, config.origenes_web)
     difusor = Difusor()
     consulta = ConsultaDeRespaldo(cliente_final, cobros, difusor, reloj_de_la_app)
     reintentos = ReintentosDeAvisos(cobros, consulta)
@@ -439,17 +329,20 @@ def crear_app(
 
     limite = LimitePorIp(config.limite_cobros_por_minuto, reloj_de_la_app)
     limite_acceso = LimitePorIp(12, reloj_de_la_app)
+    limite_registros = LimiteDiarioPorIp(3, reloj_de_la_app)
     limite_canales = LimiteDeCanales(config.canales_por_ip)
     app.state.limite_canales = limite_canales
 
-    async def cuenta_autenticada(request: Request) -> Cuenta:
+    async def cuenta_autenticada(
+        request: Request, *, mensaje_vencida: str = "Tu sesión venció. Inicia sesión de nuevo."
+    ) -> Cuenta:
         """Devuelve la cuenta de la sesión vigente.
 
         Lanza 401 si no hay cookie válida (issue #24).
         """
         token = request.cookies.get(NOMBRE_COOKIE_SESION)
         if not token:
-            raise HTTPException(401, "Inicia sesión para continuar")
+            raise HTTPException(401, MENSAJE_SIN_SESION)
         try:
             cuenta = await almacen_de_la_app.cuenta_de_sesion(
                 hash_token(token), reloj_de_la_app.ahora()
@@ -458,8 +351,13 @@ def crear_app(
             registrar_falla(error)
             raise HTTPException(503, "No se pudo validar la sesión. Intenta de nuevo.") from None
         if cuenta is None:
-            raise HTTPException(401, "Tu sesión venció. Inicia sesión de nuevo.")
+            raise HTTPException(401, mensaje_vencida)
         return cuenta
+
+    def limitar_cobros(request: Request) -> None:
+        ip = request.client.host if request.client else "desconocida"
+        if not limite.permitir(ip):
+            raise HTTPException(429, "Demasiados cobros seguidos. Espera un minuto.")
 
     async def buscar_de_cuenta(cobro_id: str, cuenta: Cuenta, mensaje: str) -> Cobro:
         cobro = await buscar(cobro_id, mensaje)
@@ -467,10 +365,11 @@ def crear_app(
             raise HTTPException(404, "Ese cobro no existe")
         return cobro
 
-    def limitar_accesos(request: Request) -> None:
+    def limitar_accesos(request: Request) -> str:
         ip = request.client.host if request.client else "desconocida"
         if not limite_acceso.permitir(ip):
             raise HTTPException(429, "Demasiados intentos. Espera un minuto e inténtalo otra vez.")
+        return ip
 
     def atributos_cookie(request: Request) -> dict[str, bool | str]:
         origen = request.headers.get("origin")
@@ -561,30 +460,53 @@ def crear_app(
             detalle = "Los datos del cobro no son válidos."
         return JSONResponse(status_code=422, content={"detail": detalle})
 
-    @app.post("/api/auth/registro", status_code=201)
-    async def registrar_cuenta(datos: RegistroEntrada, request: Request) -> JSONResponse:
-        """Crea una cuenta de negocio e inicia sesión inmediatamente (issue #24)."""
-        limitar_accesos(request)
-        cuenta = Cuenta(
-            id=str(uuid4()),
-            nombre=datos.nombre,
-            correo=datos.correo,
-            contrasena_hash=await asyncio.to_thread(hash_contrasena, datos.contrasena),
-        )
-        try:
-            await almacen_de_la_app.crear_cuenta(cuenta)
-        except ErrorDeDatos as error:
-            if error.clase == "UniqueViolation":
-                raise HTTPException(409, "Ese correo ya tiene una cuenta") from None
-            registrar_falla(error)
-            raise HTTPException(503, "No se pudo crear la cuenta. Intenta de nuevo.") from None
-        except ErrorDeAlmacen as error:
-            registrar_falla(error)
-            raise HTTPException(503, "No se pudo crear la cuenta. Intenta de nuevo.") from None
-        respuesta = JSONResponse(status_code=201, content=cuenta.publico())
-        respuesta.headers["Cache-Control"] = "no-store"
-        await iniciar_sesion(cuenta, request, respuesta)
-        return respuesta
+    @app.post(
+        "/api/auth/registro",
+        status_code=201,
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {"application/json": {"schema": RegistroEntrada.model_json_schema()}},
+            }
+        },
+    )
+    async def registrar_cuenta(request: Request) -> JSONResponse:
+        """Crea la cuenta gratuita con los dos topes de registro (spec 007, RF-069, RF-070)."""
+        ip = limitar_accesos(request)
+        async with limite_registros.registrar(ip):
+            tipo, _, subtipo = (
+                request.headers.get("content-type", "application/json")
+                .partition(";")[0]
+                .strip()
+                .lower()
+                .partition("/")
+            )
+            if tipo != "application" or (subtipo != "json" and not subtipo.endswith("+json")):
+                raise HTTPException(422, "Los datos de acceso no son válidos.")
+            try:
+                datos = RegistroEntrada.model_validate(await request.json())
+            except ValueError:
+                raise HTTPException(422, "Los datos de acceso no son válidos.") from None
+            cuenta = Cuenta(
+                id=str(uuid4()),
+                nombre=datos.nombre,
+                correo=datos.correo,
+                contrasena_hash=await asyncio.to_thread(hash_contrasena, datos.contrasena),
+            )
+            try:
+                await almacen_de_la_app.crear_cuenta(cuenta)
+            except ErrorDeDatos as error:
+                if error.clase == "UniqueViolation":
+                    raise HTTPException(409, "Ese correo ya tiene una cuenta") from None
+                registrar_falla(error)
+                raise HTTPException(503, "No se pudo crear la cuenta. Intenta de nuevo.") from None
+            except ErrorDeAlmacen as error:
+                registrar_falla(error)
+                raise HTTPException(503, "No se pudo crear la cuenta. Intenta de nuevo.") from None
+            respuesta = JSONResponse(status_code=201, content=cuenta.publico())
+            respuesta.headers["Cache-Control"] = "no-store"
+            await iniciar_sesion(cuenta, request, respuesta)
+            return respuesta
 
     @app.post("/api/auth/iniciar-sesion")
     async def iniciar_sesion_cuenta(datos: InicioSesionEntrada, request: Request) -> JSONResponse:
@@ -642,9 +564,7 @@ def crear_app(
         monto, concepto, duracion, dispositivo = await leer_solicitud(
             request, config.monto_maximo, config.expiracion_segundos
         )
-        ip = request.client.host if request.client else "desconocida"
-        if not limite.permitir(ip):
-            raise HTTPException(429, "Demasiados cobros seguidos. Espera un minuto.")
+        limitar_cobros(request)
 
         dispositivo_hash = (
             None if dispositivo is None else hashlib.sha256(dispositivo.encode()).hexdigest()
@@ -715,6 +635,27 @@ def crear_app(
             )
         response.headers["Cache-Control"] = "no-store"
         return cobro.publico(incluir_datos_a_distancia=False)
+
+    @app.post("/api/cobros/celular", status_code=201, response_model=None)
+    async def crear_cobro_celular(request: Request, response: Response) -> dict | JSONResponse:
+        """Crea un cobro al celular (spec 007, RF-001, RF-062, RF-083)."""
+        cuenta = await cuenta_autenticada(request, mensaje_vencida=MENSAJE_SIN_SESION)
+        datos = await leer_solicitud_al_celular(request, config.monto_maximo)
+        limitar_cobros(request)
+        resultado = await a_distancia.crear_cobro_al_celular(cuenta, datos)
+        if isinstance(resultado, JSONResponse):
+            return resultado
+        response.headers["Cache-Control"] = "no-store"
+        return resultado.publico()
+
+    @app.post("/api/cobros/{cobro_id}/enlace")
+    async def crear_enlace_de_cobro(cobro_id: str, request: Request, response: Response) -> dict:
+        """Crea o devuelve el enlace de un cobro propio (spec 007, RF-002, RF-073)."""
+        cuenta = await cuenta_autenticada(request, mensaje_vencida=MENSAJE_SIN_SESION)
+        cobro = await buscar_de_cuenta(cobro_id, cuenta, MENSAJE_CONSULTAR)
+        await a_distancia.crear_enlace(cobro)
+        response.headers["Cache-Control"] = "no-store"
+        return cobro.publico()
 
     @app.get("/api/cobros/{cobro_id}")
     async def ver_cobro(cobro_id: str, request: Request, response: Response) -> dict:
