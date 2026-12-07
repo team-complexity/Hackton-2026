@@ -1,14 +1,16 @@
 """Pruebas del reloj, del cobro y de los pagos (spec 001, principio V, RF-008, RF-014 a RF-021)."""
 
+import json
 import logging
 import time
 from decimal import Decimal
 
 import pytest
 
-from app.almacen import AlmacenEnMemoria
-from app.cobros import RepositorioCobros
+from app.almacen import AlmacenEnMemoria, Cuenta
+from app.cobros import Pago, RepositorioCobros
 from app.reloj import RelojFalso
+from tests.conftest import CELULAR_FICTICIO
 
 CAMPOS_COBRO = {
     "id",
@@ -28,8 +30,13 @@ CAMPOS_COBRO = {
     "pagado_en",
     "pagos",
     "hora_servidor",
+    "canal",
+    "celular_ultimos4",
+    "enlace_url",
+    "pagado_dos_veces",
+    "whatsapp",
 }
-CAMPOS_PAGO = {"numero", "monto_recibido", "monto_distinto", "pagado_en"}
+CAMPOS_PAGO = {"numero", "monto_recibido", "monto_distinto", "pagado_en", "metodo"}
 
 
 def _repositorio(inicio: float, gracia: int = 0) -> tuple[RelojFalso, RepositorioCobros]:
@@ -293,3 +300,84 @@ def test_el_objeto_publico_trae_la_hora_actual_del_servidor_como_entero() -> Non
     assert cobro.publico()["hora_servidor"] == 1_794_700_009
     reloj.avanzar(5.7)
     assert cobro.publico()["hora_servidor"] == 1_794_700_014
+
+
+def test_un_cobro_al_celular_publico_trae_los_ultimos_4_y_no_el_celular() -> None:
+    """Publica el enlace, el canal y el sufijo, con QR nulo (spec 007, RF-009, RF-083)."""
+    reloj, repo = _repositorio(1_000)
+    cobro = repo.nuevo(
+        Decimal("100"), "Pastel", 600, reloj.ahora(), canal="celular", celular=CELULAR_FICTICIO
+    )
+    cobro.enlace_url = "https://pey.prueba/enlace"
+    publico = cobro.publico()
+    assert publico["canal"] == "celular"
+    assert publico["celular_ultimos4"] == "4321"
+    assert publico["enlace_url"] == "https://pey.prueba/enlace"
+    assert publico["qr"] is publico["qr_imagen"] is None
+    assert publico["pagado_dos_veces"] is False
+    assert publico["whatsapp"] is None
+    assert "celular" not in publico
+    assert CELULAR_FICTICIO not in json.dumps(publico)
+
+
+def test_un_cobro_con_qr_publico_trae_canal_qr_y_celular_ultimos4_nulo() -> None:
+    """Un cobro anterior conserva su canal QR (spec 007, RF-010, RF-080)."""
+    reloj, repo = _repositorio(1_000)
+    publico = repo.nuevo(None, "Pastel", 600, reloj.ahora()).publico()
+    assert publico["canal"] == "qr"
+    assert publico["celular_ultimos4"] is None
+    assert publico["enlace_url"] is None
+
+
+@pytest.mark.parametrize(("canal", "doble"), [("qr", False), ("celular", True)])
+@pytest.mark.asyncio
+async def test_pagado_dos_veces_solo_en_cobros_al_celular_con_dos_pagos(
+    canal: str, doble: bool
+) -> None:
+    """El segundo pago solo activa la marca del canal celular (spec 007, RF-061)."""
+    reloj, repo = _repositorio(1_000)
+    cobro = repo.nuevo(
+        Decimal(100),
+        "Pastel",
+        600,
+        reloj.ahora(),
+        canal=canal,
+        celular=CELULAR_FICTICIO if doble else None,
+    )
+    await repo.guardar_nuevo(cobro)
+    for numero in (1, 2, 3):
+        await repo.registrar_pago(cobro, f"p-{numero}", Decimal(100), None, 1_001, "aviso")
+        assert cobro.publico()["pagado_dos_veces"] is (doble and numero >= 2)
+
+
+def test_whatsapp_es_nulo_si_no_se_pidio_aviso() -> None:
+    """Publica el estado de WhatsApp sin los ids de mensajes (spec 007, RF-023, RF-025)."""
+    reloj, repo = _repositorio(1_000)
+    cobro = repo.nuevo(Decimal(100), "Pastel", 600, reloj.ahora())
+    assert cobro.publico()["whatsapp"] is None
+    cobro.avisar_whatsapp = True
+    cobro.whatsapp_aviso = "enviado"
+    cobro.whatsapp_confirmacion = "no_llego"
+    cobro.whatsapp_aviso_id = "wamid.aviso"
+    cobro.whatsapp_confirmacion_id = "wamid.confirmacion"
+    publico = cobro.publico()
+    assert publico["whatsapp"] == {"aviso": "enviado", "confirmacion": "no_llego"}
+    assert "wamid" not in json.dumps(publico)
+
+
+def test_un_pago_sin_metodo_se_publica_como_codi() -> None:
+    """Los pagos anteriores se publican como CoDi (spec 007, RF-060)."""
+    pago = Pago("tx", 1, Decimal(100), None, 1_001, "aviso", Decimal(100))
+    assert pago.publico()["metodo"] == "CODI"
+
+
+def test_un_pago_con_tarjeta_se_publica_como_card() -> None:
+    """El método de tarjeta aparece en el objeto de pago (spec 007, RF-060)."""
+    pago = Pago("tx", 1, Decimal(100), None, 1_001, "aviso", Decimal(100), metodo="CARD")
+    assert pago.publico()["metodo"] == "CARD"
+
+
+def test_una_cuenta_sin_plan_es_gratis() -> None:
+    """Una cuenta nueva es gratuita por omisión (spec 007, RF-070)."""
+    cuenta = Cuenta("una-cuenta", "Tienda", "tienda@example.com", "hash-ficticio")
+    assert cuenta.plan == "gratis"

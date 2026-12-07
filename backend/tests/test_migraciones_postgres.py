@@ -34,6 +34,8 @@ MENSAJE_SIN_REGISTRO = (
 )
 MENSAJE_FALLO = "La versión 0002 falló y no se aplicó nada de ella (UndefinedTable)."
 MENSAJE_NADA = "No había nada que aplicar."
+VERSIONES_ANTERIORES_A_0007 = ["0001", "0002", "0003", "0004", "0005", "0006"]
+VERSIONES_ACTUALES = [*VERSIONES_ANTERIORES_A_0007, "0007"]
 MENSAJE_DATOS = "Los datos de prueba solo se cargan en la base local."
 
 
@@ -191,7 +193,7 @@ def test_aplicar_en_una_base_vacia_crea_el_esquema_la_imagen_y_el_estado(
     } <= _tablas(base_vacia)
     assert "cobros_con_estado" in _vistas(base_vacia)
     assert "qr_imagen" in _columnas(base_vacia, "cobros")
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
+    assert _versiones(base_vacia) == VERSIONES_ACTUALES
     assert _entorno(base_vacia) == "local"
 
 
@@ -268,7 +270,7 @@ def test_ya_aplicada_solo_agrega_lo_que_falta(base_vacia: str) -> None:
         ya_aplicada="0001",
     )
     assert codigo == 0
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
+    assert _versiones(base_vacia) == VERSIONES_ACTUALES
     assert "qr_imagen" in _columnas(base_vacia, "cobros")
     assert "estado_del_servidor" in _tablas(base_vacia)
     assert _entorno(base_vacia) == "demo"
@@ -304,7 +306,7 @@ def test_los_datos_de_prueba_se_rechazan_en_una_base_demo(base_vacia: str) -> No
     filas = _consulta(base_vacia, "select id from cobros where id like 'prueba-%'")
     assert filas == []
     assert _entorno(base_vacia) == "demo"
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
+    assert _versiones(base_vacia) == VERSIONES_ACTUALES
 
 
 def test_los_datos_de_prueba_se_cargan_en_local_y_se_pueden_repetir(base_vacia: str) -> None:
@@ -449,7 +451,7 @@ def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(base_vacia
     """0004 se repite, admite expira_en null y cierra la vista (spec 004, RF-008, RF-009)."""
     codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
     assert codigo == 0
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
+    assert _versiones(base_vacia) == VERSIONES_ACTUALES
     sql_0004 = _sql_de("0004_cobros_sin_vencimiento.sql")
     with _conectar(base_vacia) as conexion:
         conexion.execute(sql_0004)
@@ -512,11 +514,11 @@ def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str) -> Non
     """0005 queda anotada una sola vez y su SQL se puede correr otra vez (spec 005, T005)."""
     codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
     assert codigo == 0
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
+    assert _versiones(base_vacia) == VERSIONES_ACTUALES
     codigo, texto = _ejecutar(base_vacia, "aplicar")
     assert codigo == 0
     assert MENSAJE_NADA in texto
-    assert _versiones(base_vacia) == ["0001", "0002", "0003", "0004", "0005"]
+    assert _versiones(base_vacia) == VERSIONES_ACTUALES
     sql_0005 = _sql_de("0005_notificaciones.sql")
     with _conectar(base_vacia) as conexion:
         conexion.execute(sql_0005)
@@ -524,3 +526,27 @@ def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str) -> Non
         conexion.commit()
     assert "dispositivos" in _tablas(base_vacia)
     assert "notificaciones" in _tablas(base_vacia)
+
+
+def test_la_0007_se_lista_y_conserva_los_cobros_existentes(base_vacia: str, tmp_path: Path) -> None:
+    """Aplica la 0007 sobre una base que ya tiene QR y pagos (spec 007, RF-005, RF-060)."""
+    for archivo in sorted(CARPETA_MIGRACIONES.glob("*.sql")):
+        if archivo.name[:4] in VERSIONES_ANTERIORES_A_0007:
+            (tmp_path / archivo.name).write_bytes(archivo.read_bytes())
+
+    codigo, _ = _ejecutar(base_vacia, "aplicar", carpeta=tmp_path, entorno="local")
+    assert codigo == 0
+    assert _versiones(base_vacia) == VERSIONES_ANTERIORES_A_0007
+    _correr_script(base_vacia, (CARPETA_MIGRACIONES.parent / "datos_de_prueba.sql").read_text())
+
+    codigo, texto = _ejecutar(base_vacia, "estado")
+    assert codigo == 0
+    assert "Pendientes: 0007." in texto
+    assert (CARPETA_MIGRACIONES / "0007_cobro_a_distancia.sql").is_file()
+    codigo, _ = _ejecutar(base_vacia, "aplicar")
+    assert codigo == 0
+    assert _versiones(base_vacia) == VERSIONES_ACTUALES
+    assert _consulta(base_vacia, "select distinct canal, avisar_whatsapp from cobros") == [
+        ("qr", False)
+    ]
+    assert _consulta(base_vacia, "select distinct metodo from pagos") == [(None,)]

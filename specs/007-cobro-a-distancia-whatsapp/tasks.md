@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-06 (`E-1` a `E-5`, `QA-1` a `QA-7`; `C-19` aplicado)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-12-06 (`DP-1` a `DP-16`, `QP-1` a `QP-9`)
 - **Fecha**: 2026-12-06
-- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 en curso (Codex).
+- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). Pendiente la revisión de Juan de la migración `0007`.
 - **Entrada**: los documentos de `specs/007-cobro-a-distancia-whatsapp/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -193,6 +193,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - `test_un_aviso_de_push_con_la_base_caida_se_reintenta`: 503 y la cola de reintentos lo procesa después.
   - `test_el_pago_de_un_push_avisa_al_dispositivo_del_dueno` (QP-3): el cobro con `dispositivo_hash` dispara el notificador de la spec 005.
   - `test_los_registros_del_aviso_no_traen_el_celular_completo` (`caplog`).
+  - Agregadas en la revisión de F1 (TK-4): `test_un_aviso_del_enlace_con_monto_invalido_responde_400`, `test_la_referencia_del_push_solo_encuentra_un_cobro_al_celular_sin_push` (ni un QR ni un cobro con otro push) y `test_una_referencia_que_no_coincide_advierte_y_registra_en_el_cobro_de_pey`.
   - **RF**: RF-006, RF-007, RF-054, RF-060, RF-061, RF-074, RF-075, RF-076, RF-079
   - **Dep.**: T008 (usa los ayudantes de `conftest.py`)
   - **Hecho cuando**: las pruebas existen y fallan porque el webhook ignora los eventos nuevos.
@@ -206,7 +207,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Implementación de F1
 
-- [ ] T011 Escribir `supabase/migraciones/0007_cobro_a_distancia.sql`
+- [X] T011 Escribir `supabase/migraciones/0007_cobro_a_distancia.sql`
   - Todo lo de `data-model.md` §1 a §7, en este orden: columnas y restricciones de `cobros`, índices, `pagos.metodo`, `contactos_whatsapp`, `drop view` y `create view cobros_con_estado` con `pagado_dos_veces` (como la `0005`, H-5), RLS y `revoke`.
   - Comentarios en español con el porqué (DP-2, DP-11, QA-6).
   - **RF**: RF-005, RF-016, RF-060, RF-061, RF-082
@@ -220,7 +221,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-009, RF-010, RF-060, RF-061, RF-080, RF-083
   - **Dep.**: T006
   - **Hecho cuando**: T006 pasa y las pruebas existentes del cobro siguen en verde.
-- [ ] T013 Agregar los métodos del corte 1 al almacén en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`, y `Cuenta.plan`
+- [X] T013 Agregar los métodos del corte 1 al almacén en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`, y `Cuenta.plan`
   - Los métodos de T007 en los dos almacenes, con `RepositorioCobros` como única entrada desde las rutas.
   - Los conteos usan `creado_en >= desde` y `canal = 'celular'`.
   - **RF**: RF-005, RF-056, RF-060, RF-068, RF-070, RF-071
@@ -232,18 +233,18 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-001, RF-002, RF-007, RF-059, RF-060, RF-074, RF-075, RF-076
   - **Dep.**: T008
   - **Hecho cuando**: T008 pasa.
-- [ ] T015 Procesar `codi.pn.payment_received` y `payment_link.status_updated` en `POST /webhooks/pey` (`backend/app/main.py`) y generalizar `ReintentosDeAvisos` en `backend/app/tareas.py`
+- [X] T015 Procesar `codi.pn.payment_received` y `payment_link.status_updated` en `POST /webhooks/pey` (`backend/app/main.py`) y generalizar `ReintentosDeAvisos` en `backend/app/tareas.py`
   - Búsqueda, registro y respuestas según [webhook-pey-007.md](contracts/webhook-pey-007.md) §3 y §4; todo pago entra por `registrar_pago` con su `metodo`.
   - La cola de reintentos guarda el tipo de evento y el id con que se busca el cobro, para los tres tipos.
   - Registros con `type`, id del cobro, `transactionId` y `requestId`; nunca el celular completo.
   - **RF**: RF-006, RF-007, RF-054, RF-060, RF-061, RF-074, RF-075, RF-076, RF-079
   - **Dep.**: T009, T012, T013, T014
   - **Hecho cuando**: T009 pasa y `backend/tests/test_aviso_pey.py` sigue en verde.
-- [ ] T016 Usar `pagos_del_cobro` en `backend/app/respaldo.py` y `backend/app/tareas.py`
+- [X] T016 Usar `pagos_del_cobro` en `backend/app/respaldo.py` y `backend/app/tareas.py`
   - **RF**: RF-007
   - **Dep.**: T010, T014
   - **Hecho cuando**: T010 pasa y las pruebas del respaldo y la conciliación del QR siguen en verde.
-- [ ] T017 Cierre de F1: pruebas en verde (regla 5, con PostgreSQL desechable), sección F1 en `verification-guide.md` y commit sugerido
+- [X] T017 Cierre de F1: pruebas en verde (regla 5, con PostgreSQL desechable), sección F1 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): migración 0007, modelo y webhook de pey para push y enlace (F1)`.
   - **RF**: —
   - **Dep.**: T011 a T016

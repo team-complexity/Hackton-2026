@@ -55,3 +55,55 @@ No va en F0. Se hace en T051 (F5), en el puerto 8443 del Funnel, cuando exista l
 ### Revisión
 
 Hugo revisó y aprobó esta sección el 2026-12-06 (T004). F0 queda cerrada. Lo único pendiente es anotar aquí la respuesta de Meta a las tres plantillas.
+
+## F1 Migración 0007, almacén y confirmación de cobros a distancia
+
+Fecha de implementación: 2026-12-06. Codex en `feature/36-cobro-a-distancia` para el issue `#36`. Pendiente la revisión de Juan de la migración `0007`.
+
+El backend guarda los datos del cobro al celular en memoria y en PostgreSQL. Si dos escrituras intentan vincular enlaces distintos al mismo cobro, conserva el primero. Un aviso firmado puede registrar un push por `transactionId` o encontrarlo por la referencia de un cobro al celular que todavía no tenga id de push. Un enlace en `PAID` registra cada transacción con su método, monto base y fecha. Si falla la base a mitad del aviso, un reintento completa los pagos que faltan. El respaldo y la conciliación consultan a pey según el canal (TK-5).
+
+### Línea base y pruebas primero
+
+T005 a T010 se escribieron antes de implementar. En rojo se comprobó que faltaban la migración, los campos y los métodos, que el webhook ignoraba los avisos de push y enlace y que el respaldo y la conciliación solo consultaban QR. La revisión de Claude añadió las comprobaciones de monto inválido, referencia de un push que no corresponde y precedencia del id de pey (TK-4).
+
+Al retomar F1, la suite con PostgreSQL 17 dio **425 aprobadas y 39 fallos**. Siete fallos eran de almacén, 29 de avisos y tres de respaldo y conciliación. T013, T015 y T016 resolvieron esos fallos en ese orden con las pruebas existentes.
+
+### Cierre
+
+Los comandos se ejecutaron en una copia del proyecto sin sus archivos locales de entorno. Las pruebas usaron pey simulado y un clúster desechable de PostgreSQL 17 con socket privado.
+
+```bash
+uv run --directory backend pytest -q
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest -q
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest tests/test_migraciones_postgres.py tests/test_esquema_postgres.py tests/test_almacen.py -q
+```
+
+`$D` es el directorio del clúster desechable. Sin PostgreSQL pasaron **386 pruebas** y se omitieron las **78** que lo requieren. Con PostgreSQL pasaron **464**. La verificación específica de migraciones, esquema y almacén pasó **109** pruebas. En las tres corridas apareció el mismo aviso de deprecación de Starlette sobre `TestClient`.
+
+```bash
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+Ruff aprobó lint y formato. Revisó el formato de **48 archivos** del backend y **25** de la web.
+
+```bash
+uv run --directory backend pytest ../web -q
+```
+
+En Chromium y WebKit pasaron **569 pruebas** y se omitieron **98**. Pytest emitió un aviso de deprecación por una fixture de clase.
+
+### Qué mirar a mano, sin secretos
+
+- En la base desechable, comprueba que el comando de migraciones lista `0007` como aplicada, los cobros QR existentes quedan con `canal = 'qr'` y `contactos_whatsapp` tiene RLS y acceso revocado para `anon` y `authenticated`.
+- En `test_aviso_pey_a_distancia.py`, revisa que un enlace en `PROCESSING` o `PARTIAL` queda pendiente, que un aviso reenviado no duplica el pago y que el reintento de un enlace completa la segunda transacción. El pago de tarjeta compara el importe base con el monto del cobro.
+- En `test_modelo.py`, comprueba que el objeto público muestra el sufijo ficticio `4321`. En los registros del webhook, comprueba que aparecen el tipo, el id del cobro, los ids de transacción y el `requestId` si llega. Los datos de `metadata` quedan fuera del registro.
+- Las pruebas con pey real pertenecen al cierre de C1 (F4).
+
+### Commit sugerido
+
+```text
+feat(007): migración 0007, modelo y webhook de pey para push y enlace (F1)
+```

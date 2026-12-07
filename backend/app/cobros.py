@@ -33,7 +33,7 @@ def _numero(monto: Decimal) -> float:
 
 @dataclass
 class Pago:
-    """Un pago de un cobro (spec 001, RF-014, RF-016, RF-018, RF-019)."""
+    """Pago de un cobro (spec 001, RF-014, RF-016, RF-018, RF-019; spec 007, RF-060)."""
 
     transaccion_id: str
     numero: int
@@ -42,6 +42,7 @@ class Pago:
     pagado_en: int
     fuente: str
     monto_del_cobro: Decimal | None = field(repr=False)
+    metodo: str | None = None
 
     @property
     def monto_distinto(self) -> bool:
@@ -52,18 +53,19 @@ class Pago:
         return comparado != self.monto_del_cobro
 
     def publico(self) -> dict:
-        """Lo que ve la web, sin el identificador de la transacción (spec 001, RF-018)."""
+        """Pago sin id de transacción, con su método (spec 001, RF-018; spec 007, RF-060)."""
         return {
             "numero": self.numero,
             "monto_recibido": _numero(self.monto_recibido),
             "monto_distinto": self.monto_distinto,
             "pagado_en": self.pagado_en,
+            "metodo": self.metodo or "CODI",
         }
 
 
 @dataclass
 class Cobro:
-    """Cobro CoDi en memoria (spec 001, RF-008, RF-021, RF-032)."""
+    """Cobro en memoria para QR o celular (spec 001, RF-008; spec 007, RF-009, RF-080)."""
 
     id: str
     monto: Decimal | None
@@ -81,6 +83,21 @@ class Cobro:
     negocio_id: str | None = None
     pagos: list[Pago] = field(default_factory=list)
     ultima_consulta_pey: float = field(default=0.0, repr=False)
+    canal: str = "qr"
+    celular: str | None = field(default=None, repr=False)
+    pn_transaccion_id: str | None = None
+    enlace_id: str | None = None
+    enlace_url: str | None = None
+    avisar_whatsapp: bool = False
+    whatsapp_aviso: str | None = None
+    whatsapp_confirmacion: str | None = None
+    whatsapp_aviso_id: str | None = None
+    whatsapp_confirmacion_id: str | None = None
+
+    @property
+    def pagado_dos_veces(self) -> bool:
+        """El cobro al celular recibió dos pagos o más (spec 007, RF-061)."""
+        return self.canal == "celular" and self.numero_de_pagos >= 2
 
     @property
     def monto_libre(self) -> bool:
@@ -126,20 +143,20 @@ class Cobro:
         """La escucha sigue mientras `ahora` sea anterior a fin_ventana (spec 001, RF-032)."""
         return ahora < self.fin_ventana
 
-    def publico(self) -> dict:
-        """Objeto cobro del contrato, sin datos de quien cobra (spec 001, RF-008).
+    def publico(self, *, incluir_datos_a_distancia: bool = True) -> dict:
+        """Publica el cobro y los últimos cuatro dígitos (spec 007, RF-009, RF-010, RF-083).
 
         `hora_servidor` deja a la pantalla calcular su desfase con el servidor (C-2).
         """
-        return {
+        datos = {
             "id": self.id,
             "codi_qr_id": self.codi_qr_id,
             "monto": None if self.monto is None else _numero(self.monto),
             "monto_libre": self.monto_libre,
             "concepto": self.concepto,
             "estado": self.estado(self.reloj.ahora()),
-            "qr": self.qr,
-            "qr_imagen": self.qr_imagen,
+            "qr": self.qr if self.canal == "qr" else None,
+            "qr_imagen": self.qr_imagen if self.canal == "qr" else None,
             "creado_en": self.creado_en,
             "duracion_segundos": self.duracion_segundos,
             "expira_en": self.expira_en,
@@ -150,6 +167,23 @@ class Cobro:
             "pagos": [pago.publico() for pago in self.pagos],
             "hora_servidor": int(self.reloj.ahora()),
         }
+        if incluir_datos_a_distancia:
+            whatsapp = None
+            if self.avisar_whatsapp:
+                whatsapp = {
+                    "aviso": self.whatsapp_aviso or "pendiente",
+                    "confirmacion": self.whatsapp_confirmacion,
+                }
+            datos.update(
+                canal=self.canal,
+                celular_ultimos4=self.celular[-4:]
+                if self.canal == "celular" and self.celular
+                else None,
+                enlace_url=self.enlace_url,
+                pagado_dos_veces=self.pagado_dos_veces,
+                whatsapp=whatsapp,
+            )
+        return datos
 
 
 Oyente = Callable[[Cobro, Pago], Awaitable[None]]
@@ -173,6 +207,8 @@ class RepositorioCobros:
         self._gracia = gracia_segundos
         self._por_id: dict[str, Cobro] = {}
         self._por_codi_qr: dict[str, str] = {}
+        self._por_pn_transaccion: dict[str, str] = {}
+        self._por_enlace: dict[str, str] = {}
         self._avisos: set[str] = set()
         self._candados: dict[str, asyncio.Lock] = {}
         self._oyentes: list[Oyente] = []
@@ -189,6 +225,10 @@ class RepositorioCobros:
         ahora: float,
         dispositivo_hash: str | None = None,
         negocio_id: str | None = None,
+        *,
+        canal: str = "qr",
+        celular: str | None = None,
+        avisar_whatsapp: bool = False,
     ) -> Cobro:
         """Arma el cobro con la hora del reloj, sin guardarlo (spec 001, RF-008; spec 004, RF-008).
 
@@ -197,6 +237,7 @@ class RepositorioCobros:
         (spec 004, RF-010).
         ``dispositivo_hash`` se fija aquí y no cambia después. ``publico`` no lo incluye
         (spec 005, RF-018, RF-052, RF-053).
+        El canal y el celular quedan asociados al cobro (spec 007, RF-005, RF-082).
         """
         creado_en = int(ahora)
         if expiracion == 0:
@@ -217,12 +258,15 @@ class RepositorioCobros:
             reloj=self._reloj,
             dispositivo_hash=dispositivo_hash,
             negocio_id=negocio_id,
+            canal=canal,
+            celular=celular,
+            avisar_whatsapp=avisar_whatsapp,
         )
 
     async def guardar_nuevo(self, cobro: Cobro, espera: float = 2) -> None:
         """Escribe el cobro y, si respondió, lo deja en memoria (spec 003, RF-001, DP-35)."""
         await self._almacen.guardar_cobro(cobro, espera=espera)
-        self._por_id[cobro.id] = cobro
+        self._indexar(cobro)
 
     async def vincular_qr(
         self,
@@ -246,11 +290,39 @@ class RepositorioCobros:
             self._por_codi_qr.pop(anterior, None)
         self._por_codi_qr[codi_qr_id] = cobro.id
 
+    async def vincular_push(self, cobro: Cobro, transaccion_id: str, espera: float = 2) -> None:
+        """Confirma el id de pey en el almacén y en la caché (spec 007, RF-005, RF-006)."""
+        async with self._candado_de(cobro.id):
+            await self._almacen.vincular_push(cobro.id, transaccion_id, espera=espera)
+            self._quitar_indice(self._por_pn_transaccion, cobro.pn_transaccion_id, cobro.id)
+            cobro.pn_transaccion_id = transaccion_id
+            self._por_pn_transaccion[transaccion_id] = cobro.id
+
+    async def vincular_enlace(
+        self, cobro: Cobro, enlace_id: str, enlace_url: str, espera: float = 2
+    ) -> None:
+        """Adopta el primer enlace confirmado por el almacén (spec 007, RF-002, RF-073)."""
+        async with self._candado_de(cobro.id):
+            guardado = await self._almacen.vincular_enlace(
+                cobro.id, enlace_id, enlace_url, espera=espera
+            )
+            if guardado is not None:
+                self._quitar_indice(self._por_enlace, cobro.enlace_id, cobro.id)
+                cobro.enlace_id, cobro.enlace_url = guardado
+                self._por_enlace[cobro.enlace_id] = cobro.id
+
     def olvidar(self, cobro: Cobro) -> None:
         """Quita el cobro de la memoria, sin tocar el almacén (spec 003, RF-013, TK-16)."""
         self._por_id.pop(cobro.id, None)
-        if cobro.codi_qr_id and self._por_codi_qr.get(cobro.codi_qr_id) == cobro.id:
-            self._por_codi_qr.pop(cobro.codi_qr_id, None)
+        self._quitar_indice(self._por_codi_qr, cobro.codi_qr_id, cobro.id)
+        self._quitar_indice(self._por_pn_transaccion, cobro.pn_transaccion_id, cobro.id)
+        self._quitar_indice(self._por_enlace, cobro.enlace_id, cobro.id)
+
+    def _quitar_indice(
+        self, indice: dict[str, str], identificador: str | None, cobro_id: str
+    ) -> None:
+        if identificador is not None and indice.get(identificador) == cobro_id:
+            indice.pop(identificador)
 
     async def descartar(self, cobro: Cobro, espera: float = 2) -> None:
         """Borra el cobro del almacén y lo suelta de la memoria aunque el borrado falle.
@@ -278,14 +350,37 @@ class RepositorioCobros:
 
     async def por_codi_qr(self, codi_qr_id: str) -> Cobro | None:
         """Busca por el id de pey: memoria y, si no está, el almacén (spec 003, RF-005, DP-33)."""
-        cobro_id = self._por_codi_qr.get(codi_qr_id)
+        return await self._por_identificador(
+            codi_qr_id, self._por_codi_qr, self._almacen.cargar_por_codi_qr
+        )
+
+    async def por_pn_transaccion(self, transaccion_id: str) -> Cobro | None:
+        """Busca por el id de push de pey (spec 007, RF-006, DP-14)."""
+        return await self._por_identificador(
+            transaccion_id, self._por_pn_transaccion, self._almacen.cargar_por_pn_transaccion
+        )
+
+    async def por_enlace(self, enlace_id: str) -> Cobro | None:
+        """Busca por el enlace de pey (spec 007, RF-002, RF-006)."""
+        return await self._por_identificador(
+            enlace_id, self._por_enlace, self._almacen.cargar_por_enlace
+        )
+
+    async def _por_identificador(
+        self,
+        identificador: str,
+        indice: dict[str, str],
+        cargar: Callable[[str], Awaitable[Cobro | None]],
+    ) -> Cobro | None:
+        cobro_id = indice.get(identificador)
         if cobro_id is not None:
             return self._por_id.get(cobro_id)
-        cargado = await self._almacen.cargar_por_codi_qr(codi_qr_id)
+        cargado = await cargar(identificador)
         if cargado is None:
             return None
         encontrado = self._por_id.get(cargado.id)
         if encontrado is not None:
+            indice[identificador] = encontrado.id
             return encontrado
         self._indexar(cargado)
         return cargado
@@ -314,12 +409,15 @@ class RepositorioCobros:
         fuente: str,
         webhook_id: str | None = None,
         tipo_aviso: str = "",
+        *,
+        metodo: str | None = None,
     ) -> Pago | None:
         """Registra el pago una sola vez, con el candado del cobro (spec 003, RF-007, RF-008, DP-8).
 
         Si la transacción ya está en el cobro, no llama al almacén. El pago entra a la
         memoria solo cuando el almacén dice que es nuevo. Los oyentes corren después
         de soltar el candado; uno que falla no cambia el resultado (spec 005, DP-1).
+        Se conserva el método de pago informado por pey (spec 007, RF-060).
         """
         async with self._candado_de(cobro.id):
             if any(pago.transaccion_id == transaccion_id for pago in cobro.pagos):
@@ -336,6 +434,7 @@ class RepositorioCobros:
                 fuente=fuente,
                 webhook_id=webhook_id,
                 tipo_aviso=tipo_aviso,
+                metodo=metodo,
             )
             if not nuevo:
                 return None
@@ -347,6 +446,7 @@ class RepositorioCobros:
                 pagado_en=hora,
                 fuente=fuente,
                 monto_del_cobro=cobro.monto,
+                metodo=metodo,
             )
             cobro.pagos.append(pago)
             if pago.monto_distinto:
@@ -372,11 +472,32 @@ class RepositorioCobros:
         await self._almacen.cancelar(cobro.id, hora)
         cobro.cancelado_en = hora
 
+    async def cancelar_dudoso(self, cobro: Cobro, ahora: float, espera: float = 2) -> None:
+        """Conserva el cobro para un posible pago tardío (spec 007, RF-008, RF-079, DP-2)."""
+        async with self._candado_de(cobro.id):
+            hora = await self._almacen.cancelar_dudoso(cobro.id, int(ahora), espera=espera)
+            if hora is not None:
+                self._quitar_indice(self._por_pn_transaccion, cobro.pn_transaccion_id, cobro.id)
+                cobro.pn_transaccion_id = None
+                cobro.cancelado_en = hora
+
+    async def contar_al_celular_desde(self, negocio_id: str, desde: float) -> int:
+        """Cuenta solicitudes al celular de la cuenta (spec 007, RF-056)."""
+        return await self._almacen.contar_al_celular_desde(negocio_id, desde)
+
+    async def contar_celular_desde(self, celular: str, desde: float) -> int:
+        """Cuenta solicitudes dirigidas a ese celular (spec 007, RF-068)."""
+        return await self._almacen.contar_celular_desde(celular, desde)
+
     def _indexar(self, cobro: Cobro) -> None:
-        """Lo deja en los dos índices, sin await entre medio (spec 003, DP-33)."""
+        """Indexa el mismo objeto por sus referencias (spec 003, DP-33; spec 007, RF-006)."""
         self._por_id[cobro.id] = cobro
         if cobro.codi_qr_id:
             self._por_codi_qr[cobro.codi_qr_id] = cobro.id
+        if cobro.pn_transaccion_id:
+            self._por_pn_transaccion[cobro.pn_transaccion_id] = cobro.id
+        if cobro.enlace_id:
+            self._por_enlace[cobro.enlace_id] = cobro.id
 
     def _candado_de(self, cobro_id: str) -> asyncio.Lock:
         """Un candado por cobro, creado sin await para que las dos peticiones compartan el mismo."""

@@ -161,8 +161,9 @@ class AlmacenQueFalla:
         webhook_id: str | None = None,
         tipo_aviso: str = "",
         espera: float = 5,
+        metodo: str | None = None,
     ) -> bool:
-        """Delega ``registrar_pago`` y anota el id si el pago quedó guardado (spec 003, RF-002)."""
+        """Delega el pago y su método (spec 003, RF-002; spec 007, RF-060)."""
         await self._antes("registrar_pago", espera, (cobro_id, transaccion_id))
         nuevo = await self._interno.registrar_pago(
             cobro_id,
@@ -175,6 +176,7 @@ class AlmacenQueFalla:
             webhook_id=webhook_id,
             tipo_aviso=tipo_aviso,
             espera=espera,
+            metodo=metodo,
         )
         if nuevo:
             self.pagos_listos.append(transaccion_id)

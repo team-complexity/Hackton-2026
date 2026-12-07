@@ -51,7 +51,16 @@ from app.origen import OrigenEnPosts
 from app.pey import ClientePey, ErrorPey
 from app.reloj import Reloj
 from app.respaldo import ConsultaDeRespaldo
-from app.tareas import EVENTO_QR_PAGADO, LatidoDeConciliacion, ReintentosDeAvisos, correr_tareas
+from app.tareas import (
+    EVENTO_ENLACE,
+    EVENTO_PUSH_PAGADO,
+    EVENTO_QR_PAGADO,
+    AvisoDePey,
+    LatidoDeConciliacion,
+    PagoDeAviso,
+    ReintentosDeAvisos,
+    correr_tareas,
+)
 
 registro = logging.getLogger("pago_facil")
 _registro_listo = False
@@ -252,11 +261,7 @@ def configurar_registros() -> None:
     registro.info("Registros de pago_facil activos")
 
 
-def _monto_del_aviso(datos: dict) -> Decimal | None:
-    """Amount finito, o None si falta o no se puede leer (spec 003, DP-34)."""
-    if "amount" not in datos:
-        return None
-    valor = datos["amount"]
+def _importe_del_aviso(valor: object) -> Decimal | None:
     if isinstance(valor, bool) or valor is None:
         return None
     try:
@@ -268,19 +273,59 @@ def _monto_del_aviso(datos: dict) -> Decimal | None:
     return monto
 
 
-def _pago_para_reintento(
-    datos: dict, monto: Decimal | None
-) -> tuple[str, str, Decimal, int | None] | None:
-    """Datos del pago válido para reintentar, sin metadata (spec 003, RF-014, RF-009)."""
-    if datos.get("type") != EVENTO_QR_PAGADO or monto is None or monto <= 0:
-        return None
-    codi_qr_id = datos.get("codiQrId")
-    transaccion_id = datos.get("transactionId")
-    if not codi_qr_id or not transaccion_id:
-        return None
+def _texto_de_pey(valor: object) -> str | None:
+    return valor if isinstance(valor, str) and valor.strip() else None
+
+
+def _pago_del_aviso(datos: object, tipo: str) -> PagoDeAviso:
+    if not isinstance(datos, dict):
+        raise ValueError(MENSAJE_AVISO_INVALIDO)
+    transaccion_id = _texto_de_pey(datos.get("transactionId"))
+    monto = _importe_del_aviso(datos.get("amount"))
+    if transaccion_id is None or monto is None or monto <= 0:
+        raise ValueError(MENSAJE_AVISO_INVALIDO)
+
     pagado = datos.get("datePaid")
-    pagado_en = pagado if isinstance(pagado, int) and not isinstance(pagado, bool) else None
-    return str(codi_qr_id), str(transaccion_id), monto, pagado_en
+    pagado_en = pagado if type(pagado) is int else None
+    if tipo == EVENTO_ENLACE:
+        desglose = datos.get("amountBreakdown")
+        monto_base = (
+            _importe_del_aviso(desglose.get("base")) if isinstance(desglose, dict) else None
+        )
+        metodo = datos.get("paymentMethod")
+        if metodo not in ("CODI", "CARD"):
+            raise ValueError(MENSAJE_AVISO_INVALIDO)
+        return PagoDeAviso(transaccion_id, monto, pagado_en, monto_base, metodo)
+    metodo = "CODI" if tipo == EVENTO_PUSH_PAGADO else None
+    return PagoDeAviso(transaccion_id, monto, pagado_en, metodo=metodo)
+
+
+def _aviso_de_pey(datos: dict) -> AvisoDePey:
+    """Valida todos los pagos antes de consultar el almacén (spec 007, RF-006, RF-007)."""
+    tipo = _texto_de_pey(datos.get("type")) or ""
+    request_id = _texto_de_pey(datos.get("requestId"))
+    if tipo == EVENTO_QR_PAGADO:
+        pago = _pago_del_aviso(datos, tipo)
+        return AvisoDePey(tipo, _texto_de_pey(datos.get("codiQrId")), None, request_id, (pago,))
+    if tipo == EVENTO_PUSH_PAGADO:
+        pago = _pago_del_aviso(datos, tipo)
+        metadata = datos.get("metadata")
+        externa = metadata.get("externalMetadata") if isinstance(metadata, dict) else None
+        referencia = _texto_de_pey(externa.get("cobro_id")) if isinstance(externa, dict) else None
+        return AvisoDePey(tipo, pago.transaccion_id, referencia, request_id, (pago,))
+    if tipo == EVENTO_ENLACE and datos.get("status") == "PAID":
+        transacciones = datos.get("transactions")
+        if not isinstance(transacciones, list) or not transacciones:
+            raise ValueError(MENSAJE_AVISO_INVALIDO)
+        pagos = tuple(_pago_del_aviso(transaccion, tipo) for transaccion in transacciones)
+        return AvisoDePey(
+            tipo,
+            _texto_de_pey(datos.get("paymentLinkId")),
+            _texto_de_pey(datos.get("clientReferenceId")),
+            request_id,
+            pagos,
+        )
+    return AvisoDePey(tipo, None, None, request_id, ())
 
 
 def _elegir_almacen(config: Configuracion, reloj: Reloj, almacen: Almacen | None) -> Almacen:
@@ -669,7 +714,7 @@ def crear_app(
                 cobro.duracion_segundos,
             )
         response.headers["Cache-Control"] = "no-store"
-        return cobro.publico()
+        return cobro.publico(incluir_datos_a_distancia=False)
 
     @app.get("/api/cobros/{cobro_id}")
     async def ver_cobro(cobro_id: str, request: Request, response: Response) -> dict:
@@ -726,7 +771,7 @@ def crear_app(
     async def webhook_pey(request: Request) -> dict:
         """Recibe un aviso firmado. Si la base falla, el pago válido queda para reintentar.
 
-        (spec 001, RF-011; spec 003, RF-014, RF-048, DP-34).
+        (spec 001, RF-011; spec 003, RF-048; spec 007, RF-006, RF-007, RF-075).
         """
         secreto = config.pey_webhook_secret.get_secret_value()
         if not secreto:
@@ -745,61 +790,22 @@ def crear_app(
         # Antes del webhook-id: si esa revisión falla, un pago válido igual se reintenta (TK-18).
         try:
             datos = json.loads(cuerpo)
+            if not isinstance(datos, dict):
+                raise ValueError(MENSAJE_AVISO_INVALIDO)
+            aviso = _aviso_de_pey(datos)
         except ValueError:
             registro.warning("Aviso rechazado")
             raise HTTPException(400, MENSAJE_AVISO_INVALIDO) from None
-        if not isinstance(datos, dict):
-            registro.warning("Aviso rechazado")
-            raise HTTPException(400, MENSAJE_AVISO_INVALIDO)
-        tipo = str(datos.get("type") or "")
-        monto = _monto_del_aviso(datos)
-        # Solo el evento de pago exige un amount válido; los demás se ignoran como en la 001.
-        if tipo == EVENTO_QR_PAGADO and (monto is None or monto <= 0):
-            registro.warning("Aviso rechazado")
-            raise HTTPException(400, MENSAJE_AVISO_INVALIDO)
 
         webhook_id = request.headers.get("webhook-id", "")
-        para_reintento = _pago_para_reintento(datos, monto)
-        cobro: Cobro | None = None
         try:
-            if await cobros.aviso_ya_visto(webhook_id):
-                return {"recibido": True, "procesado": False}
-            if tipo != EVENTO_QR_PAGADO:
-                registro.info("Aviso ignorado")
-                await cobros.marcar_aviso(webhook_id, tipo)
-                return {"recibido": True, "procesado": False}
-            codi_qr_id = str(datos.get("codiQrId", ""))
-            transaccion_id = datos.get("transactionId")
-            cobro = await cobros.por_codi_qr(codi_qr_id)
-            if cobro is None or not transaccion_id:
-                registro.warning("Aviso ignorado codi_qr_id=%s", codi_qr_id)
-                await cobros.marcar_aviso(webhook_id, tipo)
-                return {"recibido": True, "procesado": False}
-            pago = await consulta.registrar_y_avisar(
-                cobro,
-                str(transaccion_id),
-                monto,
-                None,
-                datos.get("datePaid"),
-                "aviso",
-                webhook_id=webhook_id,
-                tipo_aviso=tipo,
-            )
-            return {"recibido": True, "procesado": pago is not None}
-        except ErrorDeAlmacen as error:
-            registrar_falla(error, None if cobro is None else cobro.id)
-            if para_reintento is not None:
-                codi_qr_id, transaccion_id, monto_recibido, pagado_en = para_reintento
-                reintentos.agregar(
-                    webhook_id,
-                    codi_qr_id=codi_qr_id,
-                    transaccion_id=transaccion_id,
-                    monto_recibido=monto_recibido,
-                    pagado_en=pagado_en,
-                )
+            procesado = await reintentos.procesar(webhook_id, aviso)
+            return {"recibido": True, "procesado": procesado}
+        except ErrorDeAlmacen:
+            if aviso.pagos:
+                reintentos.agregar_aviso(webhook_id, aviso)
             raise HTTPException(503, MENSAJE_AVISO_PENDIENTE) from None
-        except ErrorDeDatos as error:
-            registrar_falla(error, None if cobro is None else cobro.id)
+        except ErrorDeDatos:
             raise HTTPException(400, MENSAJE_AVISO_INVALIDO) from None
 
     incluir_avisos(

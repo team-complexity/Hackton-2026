@@ -1,9 +1,17 @@
 """Cliente del API de pey (https://docs.pey.mx). Es el único módulo que usa la API key."""
 
+from __future__ import annotations
+
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import TYPE_CHECKING
+from urllib.parse import quote, urlsplit
 
 import httpx
+
+if TYPE_CHECKING:
+    from app.cobros import Cobro
 
 ESPERA_CREAR_SEGUNDOS = 10.0
 ESPERA_CONSULTA_SEGUNDOS = 4.0
@@ -31,13 +39,31 @@ class QrPey:
 
 
 @dataclass(frozen=True)
+class PushPey:
+    """CoDi enviado al celular con su identificador de pey (spec 007, RF-001, RF-006)."""
+
+    transaccion_id: str
+    request_id: str | None
+
+
+@dataclass(frozen=True)
+class EnlacePey:
+    """Enlace de respaldo y su dirección pública (spec 007, RF-002)."""
+
+    id: str
+    url: str
+    request_id: str | None
+
+
+@dataclass(frozen=True)
 class PagoPey:
-    """Pago con estado PAID devuelto por la consulta (spec 001, RF-015, RF-018)."""
+    """Pago confirmado por pey (spec 001, RF-015, RF-018; spec 007, RF-060, RF-076)."""
 
     id: str
     monto: Decimal
     monto_base: Decimal | None
     pagado_en: int | None
+    metodo: str | None = None
 
 
 @dataclass(frozen=True)
@@ -128,6 +154,102 @@ class ClientePey:
             cuerpo.get("requestId"),
         )
 
+    async def crear_push(self, cobro: Cobro) -> PushPey:
+        """Envía el push con la referencia del cobro (spec 007, RF-001, RF-008, RF-058)."""
+        cuerpo = await self._pedir(
+            "POST",
+            "/codi/pn",
+            ESPERA_CREAR_SEGUNDOS,
+            json={
+                "amount": float(cobro.monto),
+                "phoneNumber": cobro.celular,
+                "concept": cobro.concepto,
+                "expiration": cobro.duracion_segundos,
+                "numRef": cobro.num_ref,
+                "metadata": {"cobro_id": cobro.id},
+            },
+        )
+        transaccion_id = cuerpo.get("transactionId")
+        if not isinstance(transaccion_id, str) or not transaccion_id:
+            raise ErrorPey(
+                502, "error general", "pey no devolvió transactionId", cuerpo.get("requestId")
+            )
+        return PushPey(transaccion_id, cuerpo.get("requestId"))
+
+    async def crear_enlace(self, cobro: Cobro, origenes_web: Sequence[str]) -> EnlacePey:
+        """Crea un enlace de un solo pago, sin propina y con regreso por HTTPS.
+
+        (spec 007, RF-002, RF-059, RF-077, RF-084).
+        """
+        origen = origenes_web[0].rstrip("/") if origenes_web else ""
+        partes = urlsplit(origen)
+        if partes.scheme != "https" or not partes.hostname:
+            raise ErrorPey(
+                503,
+                "sin origen HTTPS",
+                "El enlace necesita la dirección pública con HTTPS del servidor",
+            )
+        cuerpo = await self._pedir(
+            "POST",
+            "/payment-link/create",
+            ESPERA_CREAR_SEGUNDOS,
+            json={
+                "amount": float(cobro.monto),
+                "hasTip": False,
+                "isMultiplePayments": False,
+                "clientReferenceId": cobro.id,
+                "metadata": {"cobro_id": cobro.id, "concepto": cobro.concepto},
+                "successUrl": f"{origen}/pago-listo.html",
+                "backUrl": f"{origen}/pago-sin-completar.html",
+            },
+        )
+        enlace_id, url = cuerpo.get("id"), cuerpo.get("url")
+        if not isinstance(enlace_id, str) or not enlace_id or not isinstance(url, str) or not url:
+            raise ErrorPey(
+                502, "error general", "pey no devolvió id ni url", cuerpo.get("requestId")
+            )
+        return EnlacePey(enlace_id, url, cuerpo.get("requestId"))
+
+    async def consultar_transaccion(self, transaccion_id: str) -> dict:
+        """Lee el estado de la transacción del push (spec 007, RF-007)."""
+        return await self._pedir(
+            "GET", f"/transaction/{quote(transaccion_id, safe='')}", ESPERA_CONSULTA_SEGUNDOS
+        )
+
+    async def consultar_enlace(self, enlace_id: str) -> dict:
+        """Lee el estado del enlace y sus transacciones (spec 007, RF-007, RF-075)."""
+        return await self._pedir(
+            "GET", f"/payment-link/{quote(enlace_id, safe='')}", ESPERA_CONSULTA_SEGUNDOS
+        )
+
+    async def pagos_del_cobro(self, cobro: Cobro, vistas: set[str]) -> ResultadoConsulta:
+        """Consulta los pagos nuevos por canal (spec 007, RF-007, RF-060, RF-075, RF-076)."""
+        if cobro.canal == "qr":
+            return await self.pagos_del_qr(cobro.codi_qr_id, vistas)
+
+        pagos: list[PagoPey] = []
+        paginas = 0
+        request_id = None
+        if cobro.pn_transaccion_id:
+            push = await self.consultar_transaccion(cobro.pn_transaccion_id)
+            paginas += 1
+            request_id = push.get("requestId")
+            if push.get("status") == "PAID" and cobro.pn_transaccion_id not in vistas:
+                pagos.append(_pago_de(push, cobro.pn_transaccion_id))
+
+        if cobro.enlace_id:
+            enlace = await self.consultar_enlace(cobro.enlace_id)
+            paginas += 1
+            request_id = enlace.get("requestId") or request_id
+            if enlace.get("status") == "PAID":
+                conocidas = vistas | {pago.id for pago in pagos}
+                for transaccion in enlace.get("transactions") or []:
+                    identificador = transaccion.get("transactionId")
+                    if identificador and identificador not in conocidas:
+                        pagos.append(_pago_de(transaccion, identificador))
+                        conocidas.add(identificador)
+        return ResultadoConsulta(pagos, paginas, request_id)
+
     async def transacciones_qr(self, codi_qr_id: str) -> list[dict]:
         """GET de una página, para el script de prueba con pey real (spec 001, RF-025)."""
         cuerpo = await self._pedir(
@@ -191,4 +313,5 @@ def _pago_de(item: dict, identificador: str) -> PagoPey:
         monto=Decimal(str(item.get("amount", "0"))),
         monto_base=monto_base,
         pagado_en=None if pagado_en is None else int(pagado_en),
+        metodo=item.get("paymentMethod"),
     )
