@@ -54,6 +54,10 @@ create table if not exists solicitudes (
 alter table solicitudes enable row level security;
 revoke all on solicitudes from anon, authenticated;
 
+create unique index if not exists solicitudes_una_cita_por_horario
+  on solicitudes (negocio_id, fecha_hora)
+  where tipo = 'cita' and estado <> 'cancelada';
+
 
 
 
