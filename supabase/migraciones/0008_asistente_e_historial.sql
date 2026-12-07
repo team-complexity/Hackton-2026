@@ -21,6 +21,18 @@ alter table negocios add column if not exists instrucciones_asistente text
 alter table catalogo enable row level security;
 revoke all on catalogo from anon, authenticated;
 
+create table if not exists horarios_disponibles (
+  id          uuid primary key default gen_random_uuid(),
+  negocio_id  uuid not null references negocios (id) on delete cascade,
+  inicio      timestamptz not null,
+  fin         timestamptz not null,
+  check (fin > inicio),
+  unique (negocio_id, inicio)
+);
+
+alter table horarios_disponibles enable row level security;
+revoke all on horarios_disponibles from anon, authenticated;
+
 
 
 
