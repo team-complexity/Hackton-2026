@@ -61,6 +61,7 @@ h1[data-prueba="marca"] {
 
 [data-prueba="vista-teclado"],
 [data-prueba="vista-generando"],
+.vista-a-distancia,
 [data-prueba="vista-qr"],
 [data-prueba="vista-vencido"],
 [data-prueba="vista-error"],
@@ -83,6 +84,7 @@ h1[data-prueba="marca"] {
 
   [data-prueba="vista-teclado"],
   [data-prueba="vista-generando"],
+  .vista-a-distancia,
   [data-prueba="vista-qr"],
   [data-prueba="vista-vencido"],
   [data-prueba="vista-error"],
@@ -696,6 +698,7 @@ body {
 
 [data-prueba="vista-teclado"],
 [data-prueba="vista-generando"],
+.vista-a-distancia,
 [data-prueba="vista-qr"],
 [data-prueba="vista-vencido"],
 [data-prueba="vista-error"],
@@ -1006,6 +1009,7 @@ button:disabled {
 
   [data-prueba="vista-teclado"],
   [data-prueba="vista-generando"],
+  .vista-a-distancia,
   [data-prueba="vista-qr"],
   [data-prueba="vista-vencido"],
   [data-prueba="vista-error"],
@@ -1574,6 +1578,7 @@ body:not(:has(#cuenta-activa:not([hidden]))) .aplicacion {
 
 [data-prueba="vista-teclado"],
 [data-prueba="vista-generando"],
+.vista-a-distancia,
 [data-prueba="vista-qr"],
 [data-prueba="vista-vencido"],
 [data-prueba="vista-error"],
@@ -1729,6 +1734,99 @@ button:disabled {
   border-color: #2b394b;
   color: var(--color-texto);
   background: #141d28;
+}
+
+.acciones-celular {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.acciones-cobro {
+  margin-top: 0.85rem;
+}
+
+.acciones-cobro [data-prueba="cobrar"] {
+  margin-top: 0;
+}
+
+.acciones-celular button {
+  min-width: 0;
+}
+
+[data-prueba="enviar-al-celular"],
+.vista-a-distancia button {
+  min-height: 48px;
+  padding: 0.55rem;
+  font: inherit;
+  font-weight: 650;
+}
+
+#aviso-duracion-celular {
+  margin: 0.5rem 0 0;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.vista-a-distancia h2 {
+  margin: 0 0 0.85rem;
+  font-size: 1.25rem;
+}
+
+.vista-a-distancia label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.vista-a-distancia :is(input, button) {
+  width: 100%;
+  max-width: 100%;
+}
+
+.vista-a-distancia input {
+  min-height: 50px;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 14px;
+  color: var(--color-texto);
+  background: #0d141e;
+  font: inherit;
+}
+
+.vista-a-distancia button {
+  margin-top: 0.5rem;
+}
+
+.vista-a-distancia [role="status"],
+.vista-a-distancia [role="alert"] {
+  margin: 0;
+  color: var(--color-texto);
+}
+
+.vista-a-distancia [data-prueba="mensaje-cancelar-celular"] {
+  color: var(--color-error);
+}
+
+.monto-celular {
+  margin: 0.4rem 0;
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  font-weight: 700;
+  text-align: center;
+}
+
+.monto-celular ~ p:not([role]) {
+  margin: 0.4rem 0;
+  text-align: center;
+}
+
+.cuenta-celular {
+  color: #9be8c7;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-prueba="pagado-detalles-celular"] {
+  margin: 0.5rem 0;
+  text-align: center;
 }
 
 .avisos summary,

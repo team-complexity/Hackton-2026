@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-06 (`E-1` a `E-5`, `QA-1` a `QA-7`; `C-19` aplicado)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-12-06 (`DP-1` a `DP-16`, `QP-1` a `QP-9`)
 - **Fecha**: 2026-12-06
-- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). Pendiente la revisión de Juan de la migración `0007`.
+- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). Pendiente la revisión de Juan de la migración `0007`.
 - **Entrada**: los documentos de `specs/007-cobro-a-distancia-whatsapp/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -357,12 +357,12 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Pruebas de F3 (primero, deben fallar antes de implementar)
 
-- [ ] T029 [P] [US1] Ampliar `web/tests/servidor_simulado.py` con `POST /api/cobros/celular` y `POST /api/cobros/{id}/enlace`
+- [X] T029 [P] [US1] Ampliar `web/tests/servidor_simulado.py` con `POST /api/cobros/celular` y `POST /api/cobros/{id}/enlace`
   - Mismas validaciones, mensajes y objeto ampliado que los contratos; respuestas programables (`responder_celular`, `responder_enlace`) para 502 con y sin `puede_usar_enlace`, 429 de tope y 422.
   - **RF**: — (infraestructura de pruebas de RF-001 a RF-010)
   - **Dep.**: ninguna (usa los contratos)
   - **Hecho cuando**: el simulado responde las dos rutas y las pruebas existentes de la web siguen en verde.
-- [ ] T030 [US1] Pruebas de la web en `web/tests/test_cobro_al_celular.py` (nuevo)
+- [X] T030 [US1] Pruebas de la web en `web/tests/test_cobro_al_celular.py` (nuevo)
   - `test_enviar_al_celular_esta_junto_a_cobrar`.
   - `test_enviar_al_celular_se_desactiva_con_monto_vacio` (y con 0).
   - `test_sin_vencimiento_desactiva_enviar_al_celular` con el texto "Elige una duración".
@@ -383,22 +383,22 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Implementación de F3
 
-- [ ] T031 [P] [US1] Agregar `crear_cobro_al_celular` y `crear_enlace` a `web/js/servidor.js`
+- [X] T031 [P] [US1] Agregar `crear_cobro_al_celular` y `crear_enlace` a `web/js/servidor.js`
   - **RF**: RF-001, RF-002
   - **Dep.**: T030
   - **Hecho cuando**: las pruebas de T030 que solo llaman al servidor pasan.
-- [ ] T032 [US1] Escribir `web/js/a_distancia.js`
+- [X] T032 [US1] Escribir `web/js/a_distancia.js`
   - Botón, campo de celular, vista de espera, enlace con copiar y compartir, ofrecer el enlace solo con `puede_usar_enlace: true`, mensajes de tope y de respuesta dudosa, cancelar y nuevo cobro.
   - Reusa la escucha del cobro de las specs 002 y 004 (`web/js/escucha.js`) para pago, vencido y cancelado.
   - **RF**: RF-009, RF-057, RF-062, RF-067, RF-078, RF-079, RF-081
   - **Dep.**: T031
   - **Hecho cuando**: las pruebas de T030 de la vista de espera pasan.
-- [ ] T033 [US1] Integrar el cobro al celular en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css`
+- [X] T033 [US1] Integrar el cobro al celular en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css`
   - Botón junto a "Cobrar"; marca "al celular", método de pago y "Pagado dos veces" en cobros anteriores y en la vista pagada.
   - **RF**: RF-057, RF-060, RF-061, RF-080
   - **Dep.**: T032
   - **Hecho cuando**: T030 pasa completo en Chromium y WebKit, y las pruebas existentes de la web siguen en verde.
-- [ ] T034 Cierre de F3: pruebas en verde (regla 5), sección F3 en `verification-guide.md` y commit sugerido
+- [X] T034 Cierre de F3: pruebas en verde (regla 5), sección F3 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): enviar al celular desde la pantalla de cobro (F3)`.
   - **RF**: —
   - **Dep.**: T031 a T033

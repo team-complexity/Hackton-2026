@@ -1,4 +1,4 @@
-"""Servidor de pruebas: la web y las rutas de la spec 001, sin pey (spec 002, R-2)."""
+"""Servidor de pruebas de la web, sin pey (spec 002, R-2; spec 007, T029)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -51,6 +52,10 @@ _DISPOSITIVO = re.compile(r"[A-Za-z0-9_-]{43}")
 _P256 = re.compile(r"[A-Za-z0-9_-]{87}")
 _AUTH = re.compile(r"[A-Za-z0-9_-]{22}")
 _DETALLE_DISPOSITIVO = "No se pudo identificar este dispositivo. Recarga la página."
+_DETALLE_MONTO_CELULAR = "Escribe el monto que vas a cobrar"
+_DETALLE_CELULAR = "Escribe los 10 dígitos del celular, sin +52"
+_DETALLE_PUSH_DUDOSO = "No se pudo confirmar el envío con pey. Intenta de nuevo."
+_DETALLE_ENLACE = "No se pudo crear el enlace con pey. Intenta de nuevo."
 _DETALLE_SUSCRIPCION = "La suscripción no es válida"
 _DETALLE_PRUEBA = "La solicitud no es válida"
 _SIN_LLAVES = "Los avisos de pago no están configurados en el servidor"
@@ -97,9 +102,13 @@ class _Cobro:
     qr_imagen: str | None
     pagos: list[dict[str, object]] = field(default_factory=list)
     cancelado: bool = False
-    codi_qr_id: str = ""
-    qr: str = "qr-de-prueba"
+    codi_qr_id: str | None = ""
+    qr: str | None = "qr-de-prueba"
     duracion_segundos: int = _EXPIRACION
+    canal: str = "qr"
+    celular_ultimos4: str | None = None
+    enlace_url: str | None = None
+    negocio_id: str | None = None
 
 
 @dataclass
@@ -165,12 +174,13 @@ def _estado(cobro: _Cobro, hora: int) -> str:
 
 
 def _normalizar_pago(pago: dict[str, object], numero: int, hora: int) -> dict[str, object]:
-    """Deja un pago con los cuatro campos que ve la pantalla (spec 001, RF-018)."""
+    """Arma un pago para la pantalla (spec 001, RF-018; spec 007, RF-060)."""
     return {
         "numero": int(pago.get("numero", numero)),
         "monto_recibido": pago.get("monto_recibido", 0),
         "monto_distinto": bool(pago.get("monto_distinto", False)),
         "pagado_en": int(pago.get("pagado_en", hora)),
+        "metodo": pago.get("metodo", "CODI"),
     }
 
 
@@ -252,6 +262,7 @@ class ServidorSimulado:
         self._hora = int(time.time())
         self._guardados: dict[str, _Cobro] = {}
         self._programa: _Programa | None = None
+        self._respuestas_a_distancia: dict[str, tuple[int, dict[str, object]]] = {}
         self._avisos: dict[str, tuple[int, dict[str, object]]] = {}
         self._sonidos: dict[str, tuple[int, str | bytes]] = {}
         self._demora_cancelar = 0.0
@@ -328,6 +339,7 @@ class ServidorSimulado:
             self._guardados.clear()
             self.peticiones.clear()
             self._programa = None
+            self._respuestas_a_distancia.clear()
             self._avisos.clear()
             self._sonidos.clear()
             self._demora_cancelar = 0.0
@@ -412,6 +424,24 @@ class ServidorSimulado:
                 cuerpo if cuerpo is not None else _RESPUESTAS_AVISOS[ruta][codigo],
             )
 
+    def responder_celular(self, codigo: int, cuerpo: dict[str, object] | None = None) -> None:
+        """Programa el próximo POST de cobro al celular (spec 007, T029)."""
+        if cuerpo is None:
+            if codigo == 502:
+                cuerpo = {"detail": _DETALLE_PUSH_DUDOSO, "puede_usar_enlace": False}
+            else:
+                cuerpo = {"detail": _DETALLE_CREAR.get(codigo, _DETALLE_GENERICO)}
+        with self._candado:
+            self._respuestas_a_distancia["celular"] = (codigo, cuerpo)
+
+    def responder_enlace(self, codigo: int, cuerpo: dict[str, object] | None = None) -> None:
+        """Programa el próximo POST de enlace en un cobro pendiente (spec 007, T029)."""
+        with self._candado:
+            self._respuestas_a_distancia["enlace"] = (
+                codigo,
+                cuerpo if cuerpo is not None else {"detail": _DETALLE_ENLACE},
+            )
+
     def responder_sonido(self, nombre: str, cuerpo: str | bytes, codigo: int = 200) -> None:
         """Programa el manifiesto o un audio hasta el próximo reinicio (spec 005, T043)."""
         with self._candado:
@@ -423,6 +453,8 @@ class ServidorSimulado:
         monto_recibido: float,
         monto_distinto: bool = False,
         avisar: bool = True,
+        *,
+        metodo: str = "CODI",
     ) -> None:
         """Suma un pago y, si `avisar`, emite `pago` en los canales de ese cobro."""
         with self._candado:
@@ -432,6 +464,7 @@ class ServidorSimulado:
                 "monto_recibido": monto_recibido,
                 "monto_distinto": monto_distinto,
                 "pagado_en": self._hora,
+                "metodo": metodo,
             }
             cobro.pagos.append(pago)
             publico = self._publico(cobro)
@@ -502,6 +535,10 @@ class ServidorSimulado:
                 cuerpo = json.loads(bruto)
             except json.JSONDecodeError:
                 cuerpo = bruto.decode("utf-8", errors="replace")
+        if ruta == "/api/cobros/celular" and isinstance(cuerpo, dict):
+            celular = cuerpo.get("celular")
+            if isinstance(celular, str):
+                cuerpo["celular"] = "".join(celular.split()).replace("-", "")[-4:]
         with self._candado:
             self.peticiones.append((metodo, ruta, cuerpo))
 
@@ -611,7 +648,7 @@ class ServidorSimulado:
                 with self._candado:
                     cobro = self._desde_dict(programa.cuerpo)
                     self._guardados[cobro.id] = cobro
-                    return JSONResponse(self._publico(cobro), status_code=201)
+                    return JSONResponse(self._publico(cobro, ampliado=False), status_code=201)
             if datos is None:
                 return JSONResponse({"detail": _DETALLE_CREAR[422]}, status_code=422)
             monto = datos["monto"] if "monto" in datos else None
@@ -638,7 +675,48 @@ class ServidorSimulado:
                     }
                 )
                 self._guardados[cobro.id] = cobro
+                return JSONResponse(self._publico(cobro, ampliado=False), status_code=201)
+
+        @api.post("/api/cobros/celular")
+        async def crear_cobro_al_celular(request: Request) -> JSONResponse:
+            self._comprobar_acceso_a_distancia(request)
+            datos = await self._leer_cobro_al_celular(request)
+            with self._candado:
+                programada = self._respuestas_a_distancia.pop("celular", None)
+                if programada is not None and programada[0] != 201:
+                    codigo, cuerpo = programada
+                    if codigo == 502 and cuerpo.get("detail") == _DETALLE_PUSH_DUDOSO:
+                        cobro = self._desde_dict({**datos, "estado": "cancelado"})
+                        self._guardados[cobro.id] = cobro
+                    return JSONResponse(cuerpo, status_code=codigo)
+                if programada is not None:
+                    datos.update(programada[1])
+                cobro = self._desde_dict(datos)
+                if cobro.enlace_url is None and datos.get("respaldo") == "enlace":
+                    cobro.enlace_url = self._enlace_ficticio(cobro.id)
+                self._guardados[cobro.id] = cobro
                 return JSONResponse(self._publico(cobro), status_code=201)
+
+        @api.post("/api/cobros/{cobro_id}/enlace")
+        async def crear_enlace(cobro_id: str, request: Request) -> JSONResponse:
+            self._comprobar_acceso_a_distancia(request)
+            with self._candado:
+                cobro = self._guardados.get(cobro_id)
+                if cobro is None or cobro.negocio_id not in (None, self._cuenta["id"]):
+                    raise HTTPException(404, _DETALLE_NO_EXISTE)
+                if cobro.canal != "celular":
+                    raise HTTPException(409, "Este cobro es con QR; no lleva enlace")
+                if _estado(cobro, self._hora) != "pendiente":
+                    raise HTTPException(409, "Este cobro ya no está en espera. Crea uno nuevo.")
+                if cobro.enlace_url is None:
+                    programada = self._respuestas_a_distancia.pop("enlace", None)
+                    if programada is not None and programada[0] != 200:
+                        return JSONResponse(programada[1], status_code=programada[0])
+                    direccion = None if programada is None else programada[1].get("enlace_url")
+                    cobro.enlace_url = (
+                        direccion if isinstance(direccion, str) else self._enlace_ficticio(cobro.id)
+                    )
+                return JSONResponse(self._publico(cobro))
 
         @api.get("/api/avisos/llave")
         async def pedir_llave() -> JSONResponse:
@@ -810,6 +888,69 @@ class ServidorSimulado:
             return None
         return datos
 
+    def _comprobar_acceso_a_distancia(self, request: Request) -> None:
+        origen = request.headers.get("Origin")
+        if origen is not None and origen != self.origen:
+            raise HTTPException(403, "Origen no permitido")
+        if not self._sesion_activa():
+            raise HTTPException(401, "Inicia sesión para continuar")
+
+    async def _leer_cobro_al_celular(self, request: Request) -> dict[str, object]:
+        try:
+            datos = json.loads(await request.body() or b"{}", parse_float=Decimal)
+        except (ValueError, UnicodeDecodeError):
+            raise HTTPException(422, _DETALLE_MONTO_CELULAR) from None
+        if not isinstance(datos, dict):
+            raise HTTPException(422, _DETALLE_MONTO_CELULAR)
+        valor = datos.get("monto")
+        try:
+            monto_valido = (
+                isinstance(valor, (int, Decimal))
+                and not isinstance(valor, bool)
+                and 0 < valor <= 100
+                and Decimal(valor).as_tuple().exponent >= -2
+            )
+        except InvalidOperation:
+            monto_valido = False
+        if not monto_valido:
+            raise HTTPException(422, _DETALLE_MONTO_CELULAR)
+        concepto = datos.get("concepto")
+        if concepto is not None:
+            if not isinstance(concepto, str) or not all(c.isprintable() for c in concepto):
+                raise HTTPException(422, "El concepto tiene caracteres no válidos")
+            concepto = " ".join(concepto.split())
+            if len(concepto) > 40:
+                raise HTTPException(422, "El concepto puede tener máximo 40 letras")
+        celular = datos.get("celular")
+        if not isinstance(celular, str):
+            raise HTTPException(422, _DETALLE_CELULAR)
+        celular = "".join(celular.split()).replace("-", "")
+        if not re.fullmatch(r"[0-9]{10}", celular):
+            raise HTTPException(422, _DETALLE_CELULAR)
+        duracion = _interpretar_duracion(
+            datos.get("duracion_segundos"), permitir_sin_vencimiento=False
+        )
+        if duracion is None:
+            raise HTTPException(422, _MENSAJE_DURACION)
+        dispositivo = datos.get("dispositivo")
+        if dispositivo is not None and not _forma_valida(dispositivo, _DISPOSITIVO):
+            raise HTTPException(422, _DETALLE_DISPOSITIVO)
+        respaldo = datos.get("respaldo")
+        if respaldo not in (None, "enlace"):
+            raise HTTPException(422, _DETALLE_CREAR[422])
+        return {
+            "monto": float(valor),
+            "concepto": concepto or "Cobro",
+            "canal": "celular",
+            "celular_ultimos4": celular[-4:],
+            "duracion_segundos": duracion,
+            "respaldo": respaldo,
+            "negocio_id": self._cuenta["id"],
+        }
+
+    def _enlace_ficticio(self, cobro_id: str) -> str:
+        return f"https://pago.example.com/{cobro_id}"
+
     async def _seguir_conectado(self, request: Request, segundos: float) -> bool:
         limite = time.monotonic() + segundos
         while time.monotonic() < limite:
@@ -834,6 +975,7 @@ class ServidorSimulado:
         else:
             imagen = _PNG_1X1
         identificador = datos.get("id")
+        canal = str(datos.get("canal", "qr"))
         if "duracion_segundos" not in datos or datos["duracion_segundos"] is None:
             duracion = _EXPIRACION
         else:
@@ -847,20 +989,26 @@ class ServidorSimulado:
             monto=datos.get("monto", 25.5),
             concepto=str(datos.get("concepto", "Tacos")),
             creado_en=creado,
-            qr_imagen=imagen,
+            qr_imagen=None if canal == "celular" else imagen,
             pagos=pagos,
             cancelado=datos.get("estado") == "cancelado",
-            codi_qr_id=str(datos.get("codi_qr_id") or _codigo(10)),
-            qr=str(datos.get("qr") or "qr-de-prueba"),
+            codi_qr_id=None if canal == "celular" else str(datos.get("codi_qr_id") or _codigo(10)),
+            qr=None if canal == "celular" else str(datos.get("qr") or "qr-de-prueba"),
             duracion_segundos=duracion,
+            canal=canal,
+            celular_ultimos4=datos.get("celular_ultimos4"),
+            enlace_url=datos.get("enlace_url"),
+            negocio_id=datos.get("negocio_id"),
         )
 
-    def _publico(self, cobro: _Cobro, hora: int | None = None) -> dict[str, object]:
+    def _publico(
+        self, cobro: _Cobro, hora: int | None = None, *, ampliado: bool = True
+    ) -> dict[str, object]:
         momento = self._hora if hora is None else hora
         total = 0
         for pago in cobro.pagos:
             total += pago["monto_recibido"]
-        return {
+        publico = {
             "id": cobro.id,
             "codi_qr_id": cobro.codi_qr_id,
             "monto": cobro.monto,
@@ -876,9 +1024,23 @@ class ServidorSimulado:
             "numero_de_pagos": len(cobro.pagos),
             "total_recibido": total,
             "pagado_en": None if not cobro.pagos else cobro.pagos[-1]["pagado_en"],
-            "pagos": list(cobro.pagos),
+            "pagos": list(cobro.pagos)
+            if ampliado
+            else [
+                {clave: valor for clave, valor in pago.items() if clave != "metodo"}
+                for pago in cobro.pagos
+            ],
             "hora_servidor": momento,
         }
+        if ampliado:
+            publico.update(
+                canal=cobro.canal,
+                celular_ultimos4=cobro.celular_ultimos4,
+                enlace_url=cobro.enlace_url,
+                pagado_dos_veces=cobro.canal == "celular" and len(cobro.pagos) >= 2,
+                whatsapp=None,
+            )
+        return publico
 
     def _nuevo_id(self) -> str:
         ocupados = set(self._guardados)

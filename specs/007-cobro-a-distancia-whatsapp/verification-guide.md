@@ -169,3 +169,65 @@ Primero se cambiaron las pruebas al contrato y fallaron siete. Después de corre
 ```text
 feat(007): cobro al celular con push CoDi, enlace de respaldo y topes diarios (F2)
 ```
+
+## F3 Cobro al celular en la web
+
+Codex implementó esta fase el 2026-12-07 en `feature/36-cobro-a-distancia` para el issue `#36`.
+
+«Enviar al celular» toma el monto, concepto y duración de la pantalla de cobro y manda el identificador del dispositivo. Después de crear el cobro, la pantalla de espera muestra el monto y los últimos cuatro dígitos. Desde esa pantalla se puede pedir, copiar y compartir el enlace de respaldo. Si pey rechaza el push, el formulario ofrece crear el mismo cobro directamente con enlace cuando el servidor lo permite. La escucha del QR también presenta los pagos, vencimientos y cancelaciones de los cobros al celular. El pago y el aviso de un cobro anterior muestran «al celular», el método y «Pagado dos veces» cuando corresponde.
+
+### Línea base y pruebas primero
+
+Después de agregar las dos rutas al servidor simulado (T029), la suite web existente pasó **569** pruebas y omitió **98** en Chromium y WebKit.
+
+```bash
+uv run --directory backend pytest ../web/tests/test_cobro_al_celular.py -q --tb=short
+```
+
+Antes de implementar la web, T030 dio **60 fallos** en **78.84 s**. En cada motor, **27** pruebas de pantalla fallaron porque faltaba «Enviar al celular» y **3** del cliente HTTP porque faltaba la función `crear_cobro_al_celular`.
+
+En la primera corrida de toda la web, la prueba de precarga falló porque el módulo nuevo faltaba en `index.html`. Se agregó su precarga como módulo externo y la prueba pasó (TK-11).
+
+### Cierre del backend
+
+```bash
+uv run --directory backend pytest -q
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+La suite se ejecutó en una copia sin archivos locales de entorno. Pasaron **460** pruebas y se omitieron **78** que requieren PostgreSQL. Ruff aprobó lint y formato. Comprobó el formato de **55** archivos del backend. Pytest emitió el aviso de deprecación de Starlette sobre `TestClient`.
+
+### Cierre de la web
+
+```bash
+uv run --directory backend pytest ../web/tests/test_cobro_al_celular.py -q
+uv run --directory backend pytest ../web -q
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+Las **60** pruebas de F3 pasaron en Chromium (Pixel 7) y WebKit (iPhone 13), **30** por motor. Incluyen el foco de los controles, 320 px de ancho y zoom CSS del 200 % sobre el área de cobro. La suite completa pasó **629** pruebas y omitió **98** en **342.71 s**. Pytest emitió el aviso de deprecación por una fixture de clase. Ruff aprobó lint y formato en la web y comprobó el formato de **26** archivos.
+
+### Qué mirar a mano, sin secretos
+
+Arranca el servidor simulado desde la raíz y deja abierta su consola de Python.
+
+```bash
+PYTHONPATH=../web/tests UV_NO_ENV_FILE=1 uv run --directory backend python -i -c \
+  'from servidor_simulado import ServidorSimulado; servidor = ServidorSimulado(); servidor.arrancar(); print(servidor.origen)'
+```
+
+- Abre la dirección que imprime el simulado en la vista móvil del navegador. Si pruebas en un Android conectado por USB, reenvía ese puerto al teléfono. Repite con 320 px de ancho y con zoom del navegador al 200 %. Comprueba que puedes alcanzar los botones y el campo del enlace sin desplazarte horizontalmente.
+- Teclea `$1.50` y escribe `Pastel` como concepto. Comprueba que «Enviar al celular» queda junto a «Cobrar». Borra el monto o escribe cero para comprobar que se desactiva. Pon un monto y selecciona «Sin vencimiento» para comprobar que aparece «Elige una duración».
+- Elige 30 min y toca «Enviar al celular». El foco pasa al campo «Celular». Envía solo cuatro dígitos para ver el mensaje del servidor. Después usa el ficticio que se forma con seis ceros seguidos de `4321`. Comprueba que la espera muestra el monto, el concepto y solo el sufijo. Recarga y verifica que se recupera la espera.
+- Pide el enlace y comprueba que el foco pasa a su dirección. Usa «Copiar enlace» y «Compartir enlace». En un teléfono con menú nativo, comprueba que se abre y que puedes cerrarlo. Si el navegador carece de menú nativo, «Compartir enlace» intenta copiar la dirección.
+- Con el enlace ya creado, ejecuta `id_cobro = next(reversed(servidor.cobros))` y `servidor.agregar_pago(id_cobro, 1.50)` en la consola del simulado. Comprueba la vista verde y el sonido. Un segundo pago simulado con `servidor.agregar_pago(id_cobro, 1.50, metodo="CARD")` debe mostrar «Tarjeta» y «Pagado dos veces». Si ya pulsaste «Nuevo cobro», comprueba estas marcas en el aviso del cobro anterior.
+- En otro cobro, toca «Cancelar cobro» y comprueba que vuelves al teclado. Para ver el vencimiento de un cobro nuevo, fija la hora del simulado en su `expira_en` y emite `vencido` con ese objeto. En «Cobro vencido», toca «Nuevo cobro» y comprueba que vuelve el teclado vacío.
+- Programa un rechazo del push con `servidor.responder_celular(502, {"detail": "No se pudo enviar el cobro a ese celular.", "puede_usar_enlace": True})`. En el siguiente intento, comprueba que «Crear enlace de pago» abre una espera con la dirección lista. Programa `servidor.responder_celular(502)` para ver el caso dudoso. El formulario debe mostrar solo el mensaje del servidor. Los cobros de dinero real se verifican en F4.
+
+### Commit sugerido
+
+```text
+feat(007): enviar al celular desde la pantalla de cobro (F3)
+```
