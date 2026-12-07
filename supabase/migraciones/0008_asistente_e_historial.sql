@@ -33,6 +33,27 @@ create table if not exists horarios_disponibles (
 alter table horarios_disponibles enable row level security;
 revoke all on horarios_disponibles from anon, authenticated;
 
+create table if not exists solicitudes (
+  id                 uuid primary key default gen_random_uuid(),
+  negocio_id         uuid not null references negocios (id),
+  tipo               text not null check (tipo in ('cita', 'pedido', 'apartado')),
+  cliente_nombre     text not null check (length(trim(cliente_nombre)) between 1 and 80),
+  cliente_telefono   char(10) not null check (cliente_telefono ~ '^[0-9]{10}$'),
+  detalle            jsonb not null default '[]',
+  fecha_hora         timestamptz,
+  direccion_entrega  text check (direccion_entrega is null or length(trim(direccion_entrega)) between 1 and 300),
+  total              numeric(12,2) not null check (total >= 0),
+  estado             text not null default 'pendiente_de_pago'
+                       check (estado in ('pendiente_de_pago', 'confirmada', 'cancelada')),
+  cobro_id           text references cobros (id),
+  creada_en          timestamptz not null default now(),
+  check ((tipo = 'cita') = (fecha_hora is not null)),
+  check (direccion_entrega is null or tipo = 'pedido')
+);
+
+alter table solicitudes enable row level security;
+revoke all on solicitudes from anon, authenticated;
+
 
 
 
