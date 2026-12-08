@@ -61,7 +61,26 @@ create unique index if not exists solicitudes_una_cita_por_horario
 create unique index if not exists solicitudes_un_cobro_por_solicitud
   on solicitudes (cobro_id);
 
+-- Historial de transacciones para la web: un renglón por cobro.
+-- Lee el estado de cobros_con_estado (la 0007), así que si algún día esa vista se
+-- vuelve a crear con drop, primero hay que borrar esta y luego crearla otra vez.
+create or replace view historial_transacciones
+with (security_invoker = true) as
+select
+  c.negocio_id,
+  c.id as cobro_id,
+  c.creado_en as fecha,
+  coalesce(c.monto, c.total_recibido) as monto,
+  c.estado,
+  c.concepto,
+  (c.cupon_id is not null) as uso_cupon,
+  case
+    when s.id is not null then 'whatsapp'
+    when c.canal = 'celular' then 'celular'
+    else 'qr'
+  end as canal,
+  s.id as solicitud_id
+from cobros_con_estado c
+left join solicitudes s on s.cobro_id = c.id;
 
-
-
-
+revoke all on historial_transacciones from anon, authenticated;
