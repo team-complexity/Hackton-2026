@@ -2,15 +2,16 @@
 <html lang="es">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'"
     >
     <title>PAGO FÁCIL</title>
+    <link rel="stylesheet" href="tokens.css">
     <link rel="stylesheet" href="estilos.css">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#080b12">
+    <meta name="theme-color" content="#000103">
     <link rel="apple-touch-icon" href="/iconos/icono-180.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="modulepreload" href="js/a_distancia.js">
@@ -30,67 +31,52 @@
     <link rel="modulepreload" href="js/vistas.js">
   </head>
   <body>
+    <svg hidden><symbol id="marca" viewBox="0 0 64 64"><path fill="none" stroke="currentColor" stroke-width="4" d="M22 4H4v18M42 4h18v18M60 42v18H42M22 60H4V42"/><path fill="currentColor" d="M32 17l15 15-15 15-15-15z"/></symbol><symbol id="composicion" viewBox="0 0 200 200"><g fill="none" stroke="currentColor" stroke-linecap="round"><path stroke-width="2" opacity=".28" d="M44 6H22A16 16 0 0 0 6 22v22M156 6h22a16 16 0 0 1 16 16v22M194 156v22a16 16 0 0 1-16 16h-22M44 194H22a16 16 0 0 1-16-16v-22"/><path stroke-width="3.5" opacity=".55" d="M66 34H46a12 12 0 0 0-12 12v20M134 34h20a12 12 0 0 1 12 12v20M166 134v20a12 12 0 0 1-12 12h-20M66 166H46a12 12 0 0 1-12-12v-20"/><path stroke-width="5" d="M84 62H70a8 8 0 0 0-8 8v14M116 62h14a8 8 0 0 1 8 8v14M138 116v14a8 8 0 0 1-8 8h-14M84 138H70a8 8 0 0 1-8-8v-14"/></g><path fill="currentColor" d="M100 80l20 20-20 20-20-20z"/></symbol><symbol id="i-casa" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></symbol><symbol id="i-cobrar" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 17v3h-3"/></symbol><symbol id="i-reloj" viewBox="0 0 24 24"><path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></symbol><symbol id="i-cuentas" viewBox="0 0 24 24"><path d="M3 10h18M5 10v9m5-9v9m4-9v9m5-9v9M3 21h18M2 7l10-5 10 5z"/></symbol><symbol id="i-cupon" viewBox="0 0 24 24"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v10"/></symbol><symbol id="i-estrella" viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5"/></symbol><symbol id="i-recibe" viewBox="0 0 24 24"><path d="M17 7L7 17M7 9v8h8"/></symbol></svg>
     <div class="aplicacion">
       <aside class="barra-lateral" aria-label="Panel del negocio">
-        <a class="marca-panel" href="/" aria-label="PAGO FÁCIL, ir a cobrar">
-          <span class="marca-panel-icono" aria-hidden="true">PF</span>
-          <span>PAGO <strong>FÁCIL</strong></span>
-        </a>
-        <div class="negocio-panel">
-          <span class="avatar-negocio" aria-hidden="true">PF</span>
-          <span><strong>Mi negocio</strong><small>Panel de cobros</small></span>
-        </div>
-        <p class="etiqueta-navegacion">TU ESPACIO</p>
+        <a class="marca-panel" href="/" aria-label="PAGO FÁCIL, ir a cobrar"><svg class="marca" aria-hidden="true" focusable="false"><use href="#marca"/></svg></a>
         <nav id="navegacion-panel" class="navegacion-panel" aria-label="Navegación principal">
           <button type="button" class="elemento-navegacion activo" data-prueba="panel-inicio" aria-current="page">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></svg>
-            Inicio <span class="etiqueta-demo">DEMO</span>
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-casa"/></svg>
+            <span>Inicio</span> <span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-ir-cobro">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM20 14v6h-6v-2"/></svg>
-            Cobrar
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-cobrar"/></svg>
+            <span>Cobrar</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-historial">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7m2-4v5l3 2"/></svg>
-            Historial <span class="etiqueta-demo">DEMO</span>
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-reloj"/></svg>
+            <span>Historial</span> <span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-cuentas">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M5 10v9m5-9v9m4-9v9m5-9v9M3 21h18M2 7l10-5 10 5z"/></svg>
-            Cuentas <span class="etiqueta-demo">DEMO</span>
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-cuentas"/></svg>
+            <span>Cuentas</span> <span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-cupones">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM9 7v12m5-8h3m-3 4h3"/></svg>
-            Cupones <span class="etiqueta-demo">DEMO</span>
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-cupon"/></svg>
+            <span>Cupones</span> <span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-premium">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 5 5 4-8 4 8 5-5-2 14H5z"/></svg>
-            Premium <span class="etiqueta-demo">DEMO</span>
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-estrella"/></svg>
+            <span>Premium</span> <span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-chatbot">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5"/></svg>
-            Asistente <span class="etiqueta-demo">DEMO</span>
+            <svg class="i" aria-hidden="true" focusable="false"><use href="#i-chat"/></svg>
+            <span>Asistente</span> <span class="etiqueta-demo">demo</span>
           </button>
         </nav>
-        <p class="nota-panel">Las secciones marcadas como demo son vistas ilustrativas; aún no guardan datos.</p>
       </aside>
       <div class="espacio-trabajo">
         <header class="barra-superior">
-          <div class="marca-icono" aria-hidden="true">PF</div>
-          <div class="marca-texto">
-            <h1 data-prueba="marca">PAGO FÁCIL</h1>
-            <p>Cobros por CoDi</p>
-          </div>
+          <svg class="marca marca-icono" aria-hidden="true" focusable="false"><use href="#marca"/></svg>
+          <h1 data-prueba="marca">PAGO FÁCIL</h1>
           <div class="miga-pan" aria-label="Ubicación actual">
-            <span>Mi negocio</span><span aria-hidden="true">/</span><strong id="breadcrumb">Inicio</strong>
+            <strong id="breadcrumb">Inicio</strong>
           </div>
-          <div class="acciones-superiores">
-            <span class="etiqueta-codi"><span aria-hidden="true"></span>Pago directo</span>
-            <div class="cuenta-activa" id="cuenta-activa" hidden>
-              <span class="avatar-cuenta" aria-hidden="true">PF</span>
-              <span id="nombre-cuenta" data-prueba="nombre-cuenta"></span>
-              <button id="cerrar-sesion" data-prueba="cerrar-sesion" type="button">Salir</button>
-              <span id="estado-cuenta" role="status" aria-live="polite"></span>
-            </div>
+          <div class="cuenta-activa" id="cuenta-activa" hidden>
+            <span id="nombre-cuenta" data-prueba="nombre-cuenta"></span>
+            <button id="cerrar-sesion" data-prueba="cerrar-sesion" type="button">Salir</button>
+            <span id="estado-cuenta" role="status" aria-live="polite"></span>
           </div>
         </header>
         <main id="vistas">
@@ -104,7 +90,6 @@
             hidden
           ></p>
         </main>
-        <footer class="pie-panel"><span>Hecho para que tu negocio siga creciendo.</span><span>PAGO FÁCIL · México</span></footer>
       </div>
     </div>
     <template id="plantilla-avisos">

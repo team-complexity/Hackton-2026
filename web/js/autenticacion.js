@@ -5,9 +5,20 @@ export function mostrar_acceso(mensaje_inicial = "") {
   const raiz = document.getElementById("vistas");
   raiz.innerHTML = `
     <section class="vista-acceso" data-prueba="vista-acceso" aria-labelledby="acceso-titulo">
-      <p class="acceso-etiqueta">Tu negocio, en un solo lugar</p>
+      <div class="portada">
+        <svg class="marca portada-marca" aria-hidden="true" focusable="false"><use href="#marca"/></svg>
+        <div>
+          <p class="portada-titular">Cobra con QR.<br>Sin comisión.</p>
+          <p class="portada-texto">Tu cliente paga desde la app de su banco y tú oyes cuando el dinero llega.</p>
+        </div>
+      </div>
+      <figure class="plastico muestra" aria-hidden="true">
+        <figcaption><span>Pago Fácil</span><svg class="marca" focusable="false"><use href="#marca"/></svg></figcaption>
+        <div class="composicion"><svg class="composicion-dibujo" focusable="false"><use href="#composicion"/></svg></div>
+        <p class="plastico-pie"><span>Págalo en la app de tu banco</span><b>CoDi</b></p>
+      </figure>
+      <div class="hoja panel-acceso">
       <h2 id="acceso-titulo" data-prueba="acceso-titulo">Inicia sesión</h2>
-      <p class="acceso-descripcion">Accede a tus cobros y herramientas de PAGO FÁCIL.</p>
       <form class="formulario-acceso" data-prueba="formulario-acceso">
         <label class="campo-acceso" data-prueba="grupo-nombre" hidden>
           Nombre del negocio
@@ -29,6 +40,7 @@ export function mostrar_acceso(mensaje_inicial = "") {
         <span data-prueba="acceso-alternativa">¿Aún no tienes cuenta?</span>
         <button data-prueba="alternar-acceso" type="button">Crear una cuenta</button>
       </p>
+      </div>
     </section>`;
 
   const formulario = raiz.querySelector('[data-prueba="formulario-acceso"]');

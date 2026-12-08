@@ -30,11 +30,11 @@ Alcance: revisión rápida de `web/` (HTML/CSS/JS) sin backend nuevo. No sustitu
 
 | Prioridad | Hallazgo | Recomendación |
 |---|---|---|
-| Alta | Contraste/color no auditado formalmente en todas las superficies | Verificar WCAG AA en estados normal, hover, focus, pagado verde y avisos. |
+| Alta | Contraste/color no auditado formalmente en todas las superficies | Verificar WCAG AA en estados normal, hover, focus, pago recibido (sobre degradado) y avisos. |
 | Alta | Lectores de pantalla en flujo real | Probar con VoiceOver iOS, TalkBack Android y NVDA/Chrome. |
 | Media | Monto grande (`aria-live`) | Evaluar anuncio no intrusivo del monto; evitar spam por tecla. |
 | Media | Validación con tecnologías de asistencia | Probar nombres de región, encabezados, anuncios y foco con lector de pantalla real. |
-| Baja | Texto/iconos | Revisar que estados no dependan solo de color (palomita verde ya tiene texto “Pago recibido”). |
+| Baja | Texto/iconos | Revisar que estados no dependan solo de color (la palomita ya tiene texto “Pago recibido”). |
 
 ## Criterio sugerido para cierre
 

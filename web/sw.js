@@ -3,7 +3,9 @@ importScripts("/js/sw_logica.js");
 const NOMBRE_CACHE = "pago-facil-v1";
 const ARCHIVOS = [
   "/sin_conexion.html",
+  "/tokens.css",
   "/estilos.css",
+  "/fuentes/HostGrotesk.ttf",
   "/iconos/icono-192.png",
   "/iconos/icono-512.png",
   "/iconos/icono-512-maskable.png",

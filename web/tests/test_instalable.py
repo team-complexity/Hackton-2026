@@ -21,7 +21,9 @@ _FIRMA_PNG = b"\x89PNG\r\n\x1a\n"
 _ESPERA_TRABAJADOR_MS = 15_000
 _ARCHIVOS_CACHE = (
     "/sin_conexion.html",
+    "/tokens.css",
     "/estilos.css",
+    "/fuentes/HostGrotesk.ttf",
     "/iconos/icono-192.png",
     "/iconos/icono-512.png",
     "/iconos/icono-512-maskable.png",
@@ -31,13 +33,19 @@ _ARCHIVOS_CACHE = (
 
 
 def _fondo_de_la_vista_pagado(css: str) -> str:
-    """El verde de la vista de pago, que es el color de marca (spec 005, RF-001)."""
+    """El fondo de la vista de pago, que es el color de marca (spec 005, RF-001).
+
+    La hoja de estilos solo nombra el token; su valor vive en tokens.css.
+    """
     coincidencia = re.search(
-        r'\[data-prueba="vista-pagado"\]\s*\{[^}]*?\bbackground:\s*(#[0-9a-fA-F]{3,8})\s*;',
+        r'\[data-prueba="vista-pagado"\]\s*\{[^}]*?\bbackground-color:\s*var\((--[a-z0-9-]+)\)\s*;',
         css,
     )
     assert coincidencia is not None
-    return coincidencia.group(1).lower()
+    tokens = (_WEB / "tokens.css").read_text(encoding="utf-8")
+    valor = re.search(rf"{coincidencia.group(1)}:\s*(#[0-9a-fA-F]{{3,8}})\s*;", tokens)
+    assert valor is not None
+    return valor.group(1).lower()
 
 
 def _tamano_png(ruta: Path) -> tuple[int, int]:
@@ -164,15 +172,15 @@ class _CabezaInstalable(HTMLParser):
 def test_el_manifiesto_tiene_nombre_iconos_y_pantalla_completa() -> None:
     """Nombre, íconos y pantalla completa, con los colores del CSS (spec 005, RF-001, RF-002)."""
     manifiesto = json.loads((_WEB / "manifest.json").read_text(encoding="utf-8"))
-    verde = _fondo_de_la_vista_pagado((_WEB / "estilos.css").read_text(encoding="utf-8"))
+    fondo = _fondo_de_la_vista_pagado((_WEB / "estilos.css").read_text(encoding="utf-8"))
     assert manifiesto["name"] == "PAGO FÁCIL"
     assert manifiesto["short_name"] == "PAGO FÁCIL"
     assert manifiesto["start_url"] == "/"
     assert manifiesto["scope"] == "/"
     assert manifiesto["display"] == "standalone"
     assert manifiesto["lang"] == "es-MX"
-    assert str(manifiesto["background_color"]).lower() == verde
-    assert str(manifiesto["theme_color"]).lower() == verde
+    assert str(manifiesto["background_color"]).lower() == fondo
+    assert str(manifiesto["theme_color"]).lower() == fondo
 
     iconos = manifiesto["icons"]
     assert isinstance(iconos, list)
@@ -203,9 +211,9 @@ def test_la_pagina_trae_las_metas_de_instalacion() -> None:
     html = (_WEB / "index.html").read_text(encoding="utf-8")
     lector = _CabezaInstalable()
     lector.feed(html)
-    verde = _fondo_de_la_vista_pagado((_WEB / "estilos.css").read_text(encoding="utf-8"))
+    fondo = _fondo_de_la_vista_pagado((_WEB / "estilos.css").read_text(encoding="utf-8"))
     assert lector.manifiesto.endswith("manifest.json")
-    assert lector.theme_color.lower() == verde
+    assert lector.theme_color.lower() == fondo
     assert lector.capable == "yes"
     assert lector.apple
     ancho, alto = _tamano_png(_ruta_publica(lector.apple))

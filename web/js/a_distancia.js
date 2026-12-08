@@ -22,6 +22,7 @@ export function crear_vista_celular() {
   vista.setAttribute("aria-labelledby", "celular-titulo");
   vista.hidden = true;
   vista.innerHTML = `
+    <div class="hoja">
     <h2 id="celular-titulo">Enviar al celular</h2>
     <form autocomplete="off">
       <label for="celular">Celular</label>
@@ -31,7 +32,8 @@ export function crear_vista_celular() {
       <button type="submit" data-prueba="confirmar-celular">Enviar cobro</button>
       <button type="button" data-prueba="respaldo-celular" hidden>Crear enlace de pago</button>
       <button type="button" data-prueba="volver-celular">Volver al cobro</button>
-    </form>`;
+    </form>
+    </div>`;
   return vista;
 }
 
@@ -98,6 +100,7 @@ export function crear_vista_espera_celular() {
   vista.setAttribute("aria-labelledby", "espera-celular-titulo");
   vista.hidden = true;
   vista.innerHTML = `
+    <div class="hoja">
     <h2 id="espera-celular-titulo">Cobro en espera</h2>
     <p class="monto-celular" data-prueba="espera-celular-monto"></p>
     <p data-prueba="espera-celular-concepto"></p>
@@ -116,7 +119,8 @@ export function crear_vista_espera_celular() {
     </div>
     <button type="button" data-prueba="cancelar-celular">Cancelar cobro</button>
     <p data-prueba="mensaje-cancelar-celular" role="alert"></p>
-    <button type="button" data-prueba="nuevo-cobro-celular">Nuevo cobro</button>`;
+    <button type="button" data-prueba="nuevo-cobro-celular">Nuevo cobro</button>
+    </div>`;
   return vista;
 }
 
