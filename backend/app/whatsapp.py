@@ -22,6 +22,8 @@ from app.reloj import Reloj
 
 registro = logging.getLogger("pago_facil")
 RUTA_WEBHOOK = "/webhooks/whatsapp"
+# Con los 10 s de pey, el cobro con aviso contesta antes de los 15 s de la web (TK-16).
+ESPERA_META_SEGUNDOS = 3.0
 _en_meta = ContextVar("en_whatsapp_cloud_api", default=False)
 
 
@@ -73,9 +75,15 @@ class ErrorWhatsApp(Exception):
 class ClienteWhatsApp:
     """Manda texto o plantillas por WhatsApp Cloud API (spec 007, RF-019 a RF-025, RF-053)."""
 
-    def __init__(self, config: Configuracion, cliente: httpx.AsyncClient | None = None) -> None:
+    def __init__(
+        self,
+        config: Configuracion,
+        cliente: httpx.AsyncClient | None = None,
+        espera_segundos: float = ESPERA_META_SEGUNDOS,
+    ) -> None:
         self._config = config
         self._cliente = cliente
+        self._espera = espera_segundos
 
     async def cerrar(self) -> None:
         """Suelta el cliente de WhatsApp al apagar el servidor (spec 007, F5)."""
@@ -109,20 +117,22 @@ class ClienteWhatsApp:
         token = self._config.whatsapp_token.get_secret_value()
         marca = _en_meta.set(True)
         try:
-            respuesta = await self._cliente.post(
-                url,
-                headers={"Authorization": f"Bearer {token}"},
-                json={
-                    "messaging_product": "whatsapp",
-                    "to": f"52{celular}",
-                    "type": tipo,
-                    tipo: contenido,
-                },
-                timeout=5,
-                follow_redirects=False,
-            )
-            datos = respuesta.json()
-        except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+            # El tiempo de httpx cuenta por fase; este límite cubre la llamada completa.
+            async with asyncio.timeout(self._espera):
+                respuesta = await self._cliente.post(
+                    url,
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={
+                        "messaging_product": "whatsapp",
+                        "to": f"52{celular}",
+                        "type": tipo,
+                        tipo: contenido,
+                    },
+                    timeout=self._espera,
+                    follow_redirects=False,
+                )
+                datos = respuesta.json()
+        except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, ValueError):
             raise ErrorWhatsApp() from None
         finally:
             _en_meta.reset(marca)

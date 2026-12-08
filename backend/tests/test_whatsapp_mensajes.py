@@ -189,3 +189,50 @@ async def test_un_token_vencido_de_meta_se_registra_sin_el_token(
     )
     assert token not in caplog.text
     assert CELULAR_FICTICIO not in caplog.text
+
+
+def test_pey_y_meta_juntos_contestan_antes_de_que_la_web_se_rinda() -> None:
+    import re
+    from pathlib import Path
+
+    from app.pey import ESPERA_CREAR_SEGUNDOS
+    from app.whatsapp import ESPERA_META_SEGUNDOS
+
+    servidor_js = Path(__file__).parents[2] / "web" / "js" / "servidor.js"
+    encontrado = re.search(r"ESPERA_CREAR_MS = ([0-9_]+);", servidor_js.read_text(encoding="utf-8"))
+    assert encontrado is not None
+    espera_web = int(encontrado[1].replace("_", "")) / 1000
+    assert ESPERA_META_SEGUNDOS == 3
+    assert ESPERA_CREAR_SEGUNDOS + ESPERA_META_SEGUNDOS < espera_web
+
+
+@pytest.mark.asyncio
+async def test_si_meta_no_termina_a_tiempo_el_aviso_queda_no_llego(
+    configuracion_meta: Configuracion, reloj: RelojFalso
+) -> None:
+    import asyncio
+
+    from app.whatsapp import ClienteWhatsApp, MensajeroWhatsApp
+
+    async def meta_que_no_contesta(_solicitud: httpx.Request) -> httpx.Response:
+        await asyncio.Event().wait()
+        raise AssertionError("Meta no debía contestar")
+
+    almacen = AlmacenEnMemoria(reloj=reloj)
+    cobro = RepositorioCobros(almacen, reloj).nuevo(
+        Decimal("1.50"),
+        "Pastel",
+        600,
+        reloj.ahora(),
+        canal="celular",
+        celular=CELULAR_FICTICIO,
+        avisar_whatsapp=True,
+    )
+    await almacen.guardar_cobro(cobro)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(meta_que_no_contesta)) as http:
+        # Con un límite de 0 s el corte ocurre en la siguiente vuelta del bucle, sin esperar.
+        cliente = ClienteWhatsApp(configuracion_meta, http, espera_segundos=0)
+        mensajero = MensajeroWhatsApp(configuracion_meta, cliente, almacen, Difusor(), reloj)
+        await mensajero.avisar(cobro, "Pastelería")
+    assert cobro.whatsapp_aviso == "no_llego"
+    assert cobro.whatsapp_aviso_id is None

@@ -370,6 +370,17 @@ En Chromium y WebKit pasaron **629 pruebas** y se omitieron **98**. Pytest emiti
 - En `test_whatsapp_mensajes.py`, compara los mensajes de texto con sus plantillas. Revisa el límite exacto de 24 horas, el orden de los parámetros y que el código 190 se registre como error de configuración.
 - En `test_cobro_por_whatsapp.py`, comprueba el 422 por direcciones con aviso, el 201 con el push aceptado y el aviso fallido, y el primer pago tanto por webhook como por consulta. En `GET /salud`, el único dato sobre Meta es el booleano `whatsapp_configurado`.
 
+### Revisión de Claude
+
+Claude revisó F5 el 2026-12-08 y volvió a correr todo: 524 pruebas del backend, 604 con PostgreSQL 17 desechable (113 en migraciones, esquema y almacén) y 629 de la web. Los resultados coinciden con los de Codex. Las 33 pruebas que pide `tasks.md` existen con su nombre exacto.
+
+Encontró un riesgo de tiempos, que se corrigió después del commit de F5 (TK-16). El aviso por WhatsApp se manda antes de responder el cobro. Con los 10 s de pey y los 5 s por fase de httpx hacia Meta, la respuesta podía pasar de los 15 s que espera la web: el dueño veía un error aunque el push sí había salido. Ahora la llamada a Meta tiene un límite total de 3 s. Dos pruebas nuevas en `backend/tests/test_whatsapp_mensajes.py` lo cubren:
+
+- `test_pey_y_meta_juntos_contestan_antes_de_que_la_web_se_rinda` comprueba que los 10 s de pey más los 3 s de Meta caben en los 15 s de `web/js/servidor.js`;
+- `test_si_meta_no_termina_a_tiempo_el_aviso_queda_no_llego` usa un Meta que nunca contesta y un límite de 0 s, sin esperar tiempo real.
+
+Las dos fallaron antes de la corrección: faltaban `ESPERA_META_SEGUNDOS` y el parámetro `espera_segundos` del cliente.
+
 ### T051 Prueba de humo con Meta (pendiente, Hugo)
 
 1. En la rama `feature/46-canal-whatsapp`, arranca el servidor de desarrollo con `backend/.env` en el puerto 8001. La demo pública de `main` sigue en el puerto 443.
