@@ -1,3 +1,4 @@
+import { conectar_espera_celular, conectar_formulario_celular } from "./a_distancia.js";
 import { identificar_dispositivo, iniciar_avisos } from "./avisos.js";
 import { mostrar_acceso, mostrar_cuenta } from "./autenticacion.js";
 import {
@@ -13,15 +14,24 @@ import { descargar_qr } from "./descarga.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
-import { cancelar_cobro, crear_cobro, direccion, ver_cobro } from "./servidor.js";
+import {
+  cancelar_cobro,
+  crear_cobro,
+  crear_cobro_al_celular,
+  crear_enlace,
+  direccion,
+  ver_cobro,
+} from "./servidor.js";
 import { aplicar_tecla, cobrar_activo, evaluar_expresion } from "./teclado.js";
 import {
   fijar_mensaje_descarga,
   fijar_mostrar_qr,
   mostrar_activar_sonido,
   mostrar_aviso_anterior,
+  mostrar_cobro_en_espera,
   mostrar_demo,
   mostrar_error,
+  mostrar_formulario_celular,
   mostrar_generando,
   mostrar_pagado,
   mostrar_qr,
@@ -74,6 +84,7 @@ let diferencia_cuenta = 0;
 
 /** @type {string} */
 let mensaje_cancelar = "";
+let mensaje_enlace = "";
 
 let desbloqueo_pendiente = false;
 let sonido_pendiente = false;
@@ -95,6 +106,9 @@ function pintar_pagado(cobro, pago, vigente) {
     numero: pago.numero,
     total: cobro.total_recibido,
     vigente,
+    canal: cobro.canal,
+    metodo: pago.metodo,
+    pagado_dos_veces: cobro.pagado_dos_veces,
   });
 }
 
@@ -325,6 +339,7 @@ function mostrar_pago_anterior(pago, cobro, reabrir = false) {
   const aviso = mostrar_aviso_anterior(
     pago.monto_recibido,
     typeof cobro.concepto === "string" ? cobro.concepto : "",
+    { canal: cobro.canal, metodo: pago.metodo, pagado_dos_veces: cobro.pagado_dos_veces },
   );
   if (aviso) {
     avisos_anteriores_por_pago.set(clave, aviso);
@@ -366,6 +381,31 @@ function conectar() {
       void al_cobrar();
     });
   }
+  const boton_celular = raiz.querySelector('[data-prueba="enviar-al-celular"]');
+  const limpiar_celular = conectar_formulario_celular(
+    raiz.querySelector('[data-prueba="vista-celular"]'),
+    {
+      solicitar: pedir_cobro_al_celular,
+      creado: poner_cobro_en_pantalla,
+      volver() {
+        estado.vista = "teclado";
+        mostrar_teclado(estado);
+        boton_celular.focus();
+      },
+    },
+  );
+  boton_celular.addEventListener("click", () => {
+    if (estado.vista === "teclado" && !estado.accion_en_curso && !boton_celular.disabled) {
+      limpiar_celular();
+      estado.vista = "formulario_celular";
+      mostrar_formulario_celular();
+    }
+  });
+  conectar_espera_celular(raiz.querySelector('[data-prueba="vista-espera-celular"]'), {
+    pedir_enlace: al_pedir_enlace,
+    cancelar: al_cancelar,
+    nuevo: al_nuevo,
+  });
   for (const boton of raiz.querySelectorAll('[data-prueba="nuevo-cobro"]')) {
     boton.addEventListener("click", al_nuevo);
   }
@@ -443,6 +483,10 @@ function volver_al_teclado() {
   estado.qr_reabierto = false;
   ultimo_pago = null;
   mensaje_cancelar = "";
+  mensaje_enlace = "";
+  if (estado.accion_en_curso === "pidiendo_enlace") {
+    estado.accion_en_curso = null;
+  }
   escucha_sin_vencimiento_terminada = false;
   mostrar_reconectando(false);
   fijar_mensaje_descarga("");
@@ -467,13 +511,13 @@ async function al_cancelar() {
   }
   if (navigator.onLine === false) {
     mensaje_cancelar = "Sin conexión. Revisa tu internet.";
-    pintar_qr_actual();
+    pintar_cobro_actual();
     return;
   }
   const id = cobro_actual.id;
   estado.accion_en_curso = "cancelando";
   mensaje_cancelar = "";
-  pintar_qr_actual();
+  pintar_cobro_actual();
   const resultado = await cancelar_cobro(id);
   if (estado.accion_en_curso !== "cancelando") {
     return;
@@ -485,7 +529,7 @@ async function al_cancelar() {
   }
   mensaje_cancelar = resultado.mensaje ?? "";
   if (estado.vista === "qr" && cobro_actual) {
-    pintar_qr_actual();
+    pintar_cobro_actual();
   }
 }
 
@@ -628,16 +672,78 @@ async function pedir_cobro(monto) {
   const resultado = await crear_cobro(monto, estado.concepto, estado.duracion_segundos, dispositivo);
   estado.accion_en_curso = null;
   if (resultado.cobro) {
-    estado.en_pantalla = resultado.cobro.id;
-    estado.vista = "qr";
-    empezar_cuenta(resultado.cobro);
-    escuchas.poner_en_pantalla(resultado.cobro);
+    poner_cobro_en_pantalla(resultado.cobro);
     return;
   }
   estado.mensaje = resultado.mensaje ?? "";
   estado.vista = "teclado";
   parar_cuenta();
   mostrar_teclado(estado);
+}
+
+/** Mantiene el mismo monto, concepto, duración y dispositivo del QR (spec 007, RF-057; QP-3). */
+async function pedir_cobro_al_celular(celular, respaldo) {
+  const expresion = estado.expresion;
+  if (
+    estado.vista !== "formulario_celular" ||
+    estado.accion_en_curso ||
+    estado.duracion_segundos === 0 ||
+    !cobrar_activo(expresion)
+  ) {
+    return {};
+  }
+  if (navigator.onLine === false) {
+    return { mensaje: "Sin conexión. Revisa tu internet." };
+  }
+  estado.accion_en_curso = "creando_celular";
+  const { monto_envio } = evaluar_expresion(expresion);
+  const resultado = await crear_cobro_al_celular({
+    monto: monto_envio,
+    concepto: estado.concepto,
+    celular,
+    duracion_segundos: estado.duracion_segundos,
+    dispositivo,
+    respaldo,
+  });
+  estado.accion_en_curso = null;
+  return resultado;
+}
+
+/** Inicia la misma cuenta y escucha para el QR y el cobro al celular (spec 007, RF-009). */
+function poner_cobro_en_pantalla(cobro) {
+  estado.en_pantalla = cobro.id;
+  estado.vista = "qr";
+  empezar_cuenta(cobro);
+  escuchas.poner_en_pantalla(cobro);
+}
+
+/** Pide un enlace solo mientras el cobro al celular está en espera (spec 007, RF-002). */
+async function al_pedir_enlace() {
+  const actual = cobro_actual;
+  if (
+    estado.vista !== "qr" || estado.accion_en_curso ||
+    actual?.canal !== "celular" || actual.estado !== "pendiente" || actual.enlace_url
+  ) {
+    return;
+  }
+  estado.accion_en_curso = "pidiendo_enlace";
+  mensaje_enlace = "";
+  pintar_cobro_actual();
+  const resultado = await crear_enlace(actual.id);
+  if (estado.accion_en_curso !== "pidiendo_enlace" || cobro_actual?.id !== actual.id) {
+    return;
+  }
+  estado.accion_en_curso = null;
+  if (estado.vista !== "qr") {
+    return;
+  }
+  if (resultado.cobro?.enlace_url) {
+    cobro_actual = { ...cobro_actual, enlace_url: resultado.cobro.enlace_url };
+  } else {
+    mensaje_enlace = resultado.mensaje ?? "";
+  }
+  pintar_cobro_actual();
+  return true;
 }
 
 /**
@@ -662,7 +768,7 @@ function al_descargar_qr() {
  */
 function al_mostrar_qr() {
   const actual = cobro_actual;
-  if (!actual || !ultimo_pago || estado.vista !== "pago_recibido") {
+  if (!actual || actual.canal === "celular" || !ultimo_pago || estado.vista !== "pago_recibido") {
     return;
   }
   const ahora = Date.now() / 1000;
@@ -671,7 +777,7 @@ function al_mostrar_qr() {
   }
   estado.qr_reabierto = true;
   estado.vista = "qr";
-  pintar_qr_actual();
+  pintar_cobro_actual();
 }
 
 /**
@@ -685,12 +791,12 @@ function parar_cuenta() {
 }
 
 /**
- * Pinta el QR del cobro en pantalla, con Cancelar cobro si sigue pendiente
+ * Pinta el QR o la espera al celular, con Cancelar cobro si sigue pendiente
  * (spec 002, RF-046, RF-050, RF-072).
  *
  * @returns {void}
  */
-function pintar_qr_actual() {
+function pintar_cobro_actual() {
   const actual = cobro_actual;
   if (!actual) {
     return;
@@ -704,8 +810,7 @@ function pintar_qr_actual() {
     const segundos = restante(actual, diferencia_cuenta, Date.now() / 1000);
     cuenta = segundos == null ? "" : formato(segundos);
   }
-  mostrar_qr({
-    qr_imagen: typeof actual.qr_imagen === "string" ? actual.qr_imagen : "",
+  const datos = {
     monto: actual.monto,
     concepto: typeof actual.concepto === "string" ? actual.concepto : "",
     cuenta,
@@ -713,7 +818,21 @@ function pintar_qr_actual() {
     aviso_fin_escucha: terminada ? AVISO_FIN_ESCUCHA : "",
     cancelando: estado.accion_en_curso === "cancelando",
     mensaje_cancelar,
-  });
+  };
+  if (actual.canal === "celular") {
+    mostrar_cobro_en_espera({
+      ...datos,
+      celular_ultimos4: actual.celular_ultimos4,
+      enlace_url: actual.enlace_url,
+      pidiendo_enlace: estado.accion_en_curso === "pidiendo_enlace",
+      mensaje_enlace,
+    });
+  } else {
+    mostrar_qr({
+      ...datos,
+      qr_imagen: typeof actual.qr_imagen === "string" ? actual.qr_imagen : "",
+    });
+  }
 }
 
 /**
@@ -732,7 +851,7 @@ function terminar_escucha_sin_vencimiento() {
   parar_cuenta();
   escuchas.cerrar_en_pantalla();
   if (estado.vista === "qr") {
-    pintar_qr_actual();
+    pintar_cobro_actual();
     return;
   }
   if (estado.vista === "pago_recibido") {
@@ -774,7 +893,7 @@ function empezar_cuenta(cobro) {
         return;
       }
       if (estado.vista === "qr") {
-        pintar_qr_actual();
+        pintar_cobro_actual();
       }
       if (estado.vista === "pago_recibido") {
         fijar_mostrar_qr(puede_reabrir_qr(actual, diferencia_cuenta, ahora));
@@ -796,10 +915,12 @@ function empezar_cuenta(cobro) {
       return;
     }
     if (estado.vista === "qr") {
-      pintar_qr_actual();
+      pintar_cobro_actual();
     }
     if (estado.vista === "pago_recibido") {
-      fijar_mostrar_qr(puede_reabrir_qr(actual, diferencia_cuenta, ahora));
+      fijar_mostrar_qr(
+        actual.canal !== "celular" && puede_reabrir_qr(actual, diferencia_cuenta, ahora),
+      );
     }
   };
   pintar();

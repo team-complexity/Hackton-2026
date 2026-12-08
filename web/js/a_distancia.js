@@ -1,0 +1,204 @@
+import { cobrar_activo } from "./teclado.js";
+
+const buscar = (raiz, nombre) => raiz.querySelector(`[data-prueba="${nombre}"]`);
+
+/** Desactiva el envío con monto libre o sin vencimiento (spec 007, RF-067, RF-081). */
+export function actualizar_boton_celular(boton, aviso, expresion, duracion) {
+  boton.disabled = duracion === 0 || !cobrar_activo(expresion);
+  aviso.hidden = duracion !== 0;
+  if (aviso.hidden) {
+    boton.removeAttribute("aria-describedby");
+  } else {
+    boton.setAttribute("aria-describedby", aviso.id);
+  }
+}
+
+/** Crea la captura del celular dentro de la pantalla de cobro (spec 007, RF-004, RF-057). */
+export function crear_vista_celular() {
+  const vista = document.createElement("section");
+  vista.dataset.prueba = "vista-celular";
+  vista.className = "vista-a-distancia";
+  vista.tabIndex = -1;
+  vista.setAttribute("aria-labelledby", "celular-titulo");
+  vista.hidden = true;
+  vista.innerHTML = `
+    <h2 id="celular-titulo">Enviar al celular</h2>
+    <form autocomplete="off">
+      <label for="celular">Celular</label>
+      <input id="celular" data-prueba="celular" type="tel" inputmode="numeric"
+        aria-describedby="mensaje-celular">
+      <p id="mensaje-celular" role="status" aria-live="polite"></p>
+      <button type="submit" data-prueba="confirmar-celular">Enviar cobro</button>
+      <button type="button" data-prueba="respaldo-celular" hidden>Crear enlace de pago</button>
+      <button type="button" data-prueba="volver-celular">Volver al cobro</button>
+    </form>`;
+  return vista;
+}
+
+/** Conserva el número solo mientras se captura o se corrige (spec 007, RF-010, RF-062). */
+export function conectar_formulario_celular(vista, { solicitar, creado, volver }) {
+  const formulario = vista.querySelector("form");
+  const campo = buscar(vista, "celular");
+  const confirmar = buscar(vista, "confirmar-celular");
+  const respaldo = buscar(vista, "respaldo-celular");
+  const regresar = buscar(vista, "volver-celular");
+  const mensaje = vista.querySelector("#mensaje-celular");
+
+  function limpiar() {
+    formulario.reset();
+    mensaje.textContent = "";
+    respaldo.hidden = true;
+  }
+
+  async function enviar(con_respaldo) {
+    if (confirmar.disabled || (con_respaldo && respaldo.hidden)) {
+      return;
+    }
+    campo.readOnly = true;
+    confirmar.disabled = true;
+    regresar.disabled = true;
+    respaldo.hidden = true;
+    mensaje.textContent = con_respaldo ? "Creando enlace…" : "Enviando…";
+    const resultado = await solicitar(campo.value, con_respaldo ? "enlace" : undefined);
+    campo.readOnly = false;
+    confirmar.disabled = false;
+    regresar.disabled = false;
+    if (resultado.cobro) {
+      limpiar();
+      creado(resultado.cobro);
+      return;
+    }
+    mensaje.textContent = resultado.mensaje ?? "";
+    respaldo.hidden = con_respaldo || resultado.puede_usar_enlace !== true;
+    (respaldo.hidden ? campo : respaldo).focus();
+  }
+
+  formulario.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    void enviar(false);
+  });
+  respaldo.addEventListener("click", () => void enviar(true));
+  campo.addEventListener("input", () => {
+    respaldo.hidden = true;
+    mensaje.textContent = "";
+  });
+  regresar.addEventListener("click", () => {
+    limpiar();
+    volver();
+  });
+  return limpiar;
+}
+
+/** Crea la espera que ocupa el lugar del QR (spec 007, RF-009, RF-002, RF-079). */
+export function crear_vista_espera_celular() {
+  const vista = document.createElement("section");
+  vista.dataset.prueba = "vista-espera-celular";
+  vista.className = "vista-a-distancia";
+  vista.tabIndex = -1;
+  vista.setAttribute("aria-labelledby", "espera-celular-titulo");
+  vista.hidden = true;
+  vista.innerHTML = `
+    <h2 id="espera-celular-titulo">Cobro en espera</h2>
+    <p class="monto-celular" data-prueba="espera-celular-monto"></p>
+    <p data-prueba="espera-celular-concepto"></p>
+    <p data-prueba="espera-celular-destino" hidden>Celular terminado en <span></span></p>
+    <p class="cuenta-celular" data-prueba="espera-celular-cuenta"></p>
+    <button type="button" data-prueba="pedir-enlace">Crear enlace de pago</button>
+    <p data-prueba="mensaje-enlace" role="status" aria-live="polite"></p>
+    <div data-prueba="enlace-creado" hidden>
+      <label for="enlace-de-pago">Enlace de pago</label>
+      <input id="enlace-de-pago" data-prueba="enlace-url" type="text" readonly>
+      <div class="acciones-celular">
+        <button type="button" data-prueba="copiar-enlace">Copiar enlace</button>
+        <button type="button" data-prueba="compartir-enlace">Compartir enlace</button>
+      </div>
+      <p data-prueba="mensaje-copiar-enlace" role="status" aria-live="polite"></p>
+    </div>
+    <button type="button" data-prueba="cancelar-celular">Cancelar cobro</button>
+    <p data-prueba="mensaje-cancelar-celular" role="alert"></p>
+    <button type="button" data-prueba="nuevo-cobro-celular">Nuevo cobro</button>`;
+  return vista;
+}
+
+function fijar_texto(nodo, texto) {
+  if (nodo.textContent !== texto) {
+    nodo.textContent = texto;
+  }
+}
+
+/** Actualiza la espera y sus acciones sin volver a anunciar los mensajes en cada tick. */
+export function pintar_espera_celular(vista, datos) {
+  fijar_texto(buscar(vista, "espera-celular-monto"), datos.monto_formateado);
+  fijar_texto(buscar(vista, "espera-celular-concepto"), datos.concepto);
+  fijar_texto(buscar(vista, "espera-celular-cuenta"), datos.cuenta);
+  const destino = buscar(vista, "espera-celular-destino");
+  const ultimos4 = typeof datos.celular_ultimos4 === "string" &&
+    /^[0-9]{4}$/.test(datos.celular_ultimos4) ? datos.celular_ultimos4 : "";
+  fijar_texto(destino.querySelector("span"), ultimos4);
+  destino.hidden = ultimos4 === "";
+
+  const url = datos.enlace_url ?? "";
+  const campo = buscar(vista, "enlace-url");
+  if (campo.value !== url) {
+    campo.value = url;
+    fijar_texto(buscar(vista, "mensaje-copiar-enlace"), "");
+  }
+  buscar(vista, "enlace-creado").hidden = !url;
+  const pedir = buscar(vista, "pedir-enlace");
+  pedir.hidden = !datos.pendiente || Boolean(url);
+  pedir.disabled = datos.pidiendo_enlace || datos.cancelando;
+  fijar_texto(
+    buscar(vista, "mensaje-enlace"),
+    datos.pidiendo_enlace ? "Creando enlace…" : datos.mensaje_enlace,
+  );
+
+  const cancelar = buscar(vista, "cancelar-celular");
+  cancelar.hidden = !datos.pendiente;
+  cancelar.disabled = datos.pidiendo_enlace || datos.cancelando;
+  fijar_texto(cancelar, datos.cancelando ? "Cancelando…" : "Cancelar cobro");
+  fijar_texto(buscar(vista, "mensaje-cancelar-celular"), datos.mensaje_cancelar);
+}
+
+/** Enlaza las acciones de un cobro en espera (spec 007, RF-002, RF-079). */
+export function conectar_espera_celular(vista, { pedir_enlace, cancelar, nuevo }) {
+  const pedir = buscar(vista, "pedir-enlace");
+  const campo = buscar(vista, "enlace-url");
+  pedir.addEventListener("click", async () => {
+    const actualizado = await pedir_enlace();
+    if (actualizado && !vista.hidden) {
+      (pedir.hidden ? campo : pedir).focus();
+    }
+  });
+  buscar(vista, "cancelar-celular").addEventListener("click", cancelar);
+  buscar(vista, "nuevo-cobro-celular").addEventListener("click", nuevo);
+  const mensaje = buscar(vista, "mensaje-copiar-enlace");
+  async function copiar() {
+    const url = campo.value;
+    try {
+      await navigator.clipboard.writeText(url);
+      if (!vista.hidden && campo.value === url) {
+        mensaje.textContent = "Enlace copiado.";
+      }
+    } catch {
+      if (!vista.hidden && campo.value === url) {
+        campo.focus();
+        campo.select();
+        mensaje.textContent = "Copia el enlace seleccionado.";
+      }
+    }
+  }
+  buscar(vista, "copiar-enlace").addEventListener("click", copiar);
+  buscar(vista, "compartir-enlace").addEventListener("click", async () => {
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ url: campo.value });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") {
+          return;
+        }
+      }
+    }
+    await copiar();
+  });
+}

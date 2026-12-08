@@ -30,7 +30,7 @@ from tests.almacen_de_prueba import (
     armar_app,
     reiniciar,
 )
-from tests.conftest import BASE_PEY_DE_PRUEBA, PeySimulado
+from tests.conftest import BASE_PEY_DE_PRUEBA, CELULAR_FICTICIO, PeySimulado
 
 INICIO = 1_794_700_000
 CLABE_FALSA = "CLABE-FALSA"
@@ -485,5 +485,29 @@ async def test_cada_consulta_de_la_conciliacion_registra_el_requestid_de_pey(
         texto = "\n".join(lineas)
         assert CLABE_FALSA not in texto
         assert NOMBRE_FALSO not in texto
+    finally:
+        await cliente.cerrar()
+
+
+@pytest.mark.asyncio
+async def test_la_conciliacion_de_un_cobro_al_celular_usa_pagos_del_cobro() -> None:
+    """El latido encuentra un push al cerrar su ventana (spec 007, RF-007)."""
+    almacen, repositorio, pey, cliente, latido, reloj = _mundo()
+    try:
+        cobro = repositorio.nuevo(Decimal(100), "Pastel", 600, reloj.ahora())
+        cobro.canal = "celular"
+        cobro.celular = CELULAR_FICTICIO
+        cobro.pn_transaccion_id = "push-conciliado"
+        await repositorio.guardar_nuevo(cobro)
+        await almacen.guardar_conciliado_hasta(reloj.ahora())
+        ruta = "/transaction/push-conciliado"
+        pey.respuestas_a_distancia["GET", ruta] = (
+            200,
+            _tx("push-conciliado") | {"amount": 100, "paymentMethod": "CODI"},
+        )
+        reloj.avanzar(601)
+        await latido.una_vez()
+        assert [solicitud.url.path for solicitud in pey.solicitudes] == [ruta]
+        assert [pago.metodo for pago in cobro.pagos] == ["CODI"]
     finally:
         await cliente.cerrar()

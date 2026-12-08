@@ -80,6 +80,53 @@ export async function crear_cobro(monto, concepto, duracion_segundos, dispositiv
 }
 
 /**
+ * Pide el push CoDi, o el mismo cobro con enlace si pey rechazó el push
+ * (spec 007, RF-001, RF-062; QP-3).
+ */
+export function crear_cobro_al_celular({
+  monto, concepto, celular, duracion_segundos, dispositivo, respaldo,
+}) {
+  const cuerpo = { monto, concepto, celular, duracion_segundos, respaldo };
+  if (dispositivo) {
+    cuerpo.dispositivo = dispositivo;
+  }
+  return pedir_cobro_a_distancia("/api/cobros/celular", 201, cuerpo);
+}
+
+/** Pide el enlace de un cobro al celular que sigue en espera (spec 007, RF-002, RF-073). */
+export function crear_enlace(id) {
+  return pedir_cobro_a_distancia(`/api/cobros/${encodeURIComponent(id)}/enlace`, 200);
+}
+
+async function pedir_cobro_a_distancia(ruta, codigo_exito, cuerpo) {
+  const controlador = new AbortController();
+  const espera = setTimeout(() => controlador.abort(), ESPERA_CREAR_MS);
+  const opciones = { method: "POST", credentials: "include", signal: controlador.signal };
+  if (cuerpo !== undefined) {
+    opciones.headers = { "Content-Type": "application/json" };
+    opciones.body = JSON.stringify(cuerpo);
+  }
+  try {
+    const respuesta = await fetch(direccion(ruta), opciones);
+    if (respuesta.status === 401) {
+      avisar_sesion_vencida();
+    }
+    const datos = await respuesta.json();
+    if (respuesta.status === codigo_exito && datos?.id) {
+      return { cobro: datos };
+    }
+    return {
+      mensaje: typeof datos?.detail === "string" ? datos.detail : MENSAJE_SIN_CONEXION,
+      puede_usar_enlace: respuesta.status === 502 && datos?.puede_usar_enlace === true,
+    };
+  } catch {
+    return { mensaje: MENSAJE_SIN_CONEXION };
+  } finally {
+    clearTimeout(espera);
+  }
+}
+
+/**
  * Comparte la consulta del mismo cobro mientras esté en curso, también al tocar
  * una notificación (spec 002, RF-079; spec 005, RF-033).
  *

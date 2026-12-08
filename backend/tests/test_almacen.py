@@ -6,19 +6,22 @@ no el proceso) y se salta sin ``PRUEBAS_DATABASE_URL``.
 
 import secrets
 from collections.abc import AsyncIterator, Coroutine
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from uuid import uuid4
 
 import psycopg
 import pytest
 import pytest_asyncio
 from pydantic import SecretStr
 
-from app.almacen import AlmacenEnMemoria, ErrorDeAlmacen, ErrorDeDatos
+from app.almacen import Almacen, AlmacenEnMemoria, Cuenta, ErrorDeAlmacen, ErrorDeDatos
 from app.almacen_postgres import AlmacenPostgres
-from app.cobros import Cobro
+from app.cobros import Cobro, RepositorioCobros
 from app.migraciones import CARPETA_MIGRACIONES, ejecutar
 from app.reloj import RelojFalso
+from tests.conftest import CELULAR_FICTICIO
 
 URL_CERRADA = "postgresql://usuario-falso:clave-falsa@127.0.0.1:1/prueba"
 # 2020-06-15 12:00:00 UTC. No es la hora de la base.
@@ -45,7 +48,7 @@ def _nuevo(
 
 
 @pytest_asyncio.fixture(params=["memoria", "postgres"])
-async def almacen(request: pytest.FixtureRequest, reloj: RelojFalso) -> AsyncIterator[object]:
+async def almacen(request: pytest.FixtureRequest, reloj: RelojFalso) -> AsyncIterator[Almacen]:
     """Almacén en memoria, o PostgreSQL vacío con las migraciones aplicadas (spec 003, T051)."""
     if request.param == "memoria":
         objeto = AlmacenEnMemoria(reloj=reloj)
@@ -669,3 +672,123 @@ async def test_marcar_una_notificacion_con_datos_fuera_del_modelo_lanza_error_de
         )
         assert (error.operacion, error.clase) == ("marcar notificación", "CheckViolation")
         assert _estado_notificacion(almacen, request, "tx-1") == ("pendiente", 1, None)
+
+
+def _nuevo_al_celular(
+    repositorio: RepositorioCobros, ahora: float, negocio_id: str | None = None
+) -> Cobro:
+    cobro = repositorio.nuevo(Decimal("100"), "Pastel", 600, ahora, negocio_id=negocio_id)
+    cobro.canal = "celular"
+    cobro.celular = CELULAR_FICTICIO
+    cobro.avisar_whatsapp = True
+    return cobro
+
+
+@pytest.mark.asyncio
+async def test_el_almacen_recupera_el_cobro_y_sus_identificadores_externos(
+    almacen: Almacen,
+    reloj: RelojFalso,
+) -> None:
+    """Recupera todos los campos de un cobro por los tres identificadores (spec 007, RF-005)."""
+    repositorio = RepositorioCobros(almacen, reloj)
+    cobro = _nuevo_al_celular(repositorio, reloj.ahora())
+    cobro.whatsapp_aviso = "enviado"
+    cobro.whatsapp_confirmacion = "no_llego"
+    cobro.whatsapp_aviso_id = "wamid.aviso"
+    cobro.whatsapp_confirmacion_id = "wamid.confirmacion"
+
+    await repositorio.guardar_nuevo(cobro)
+    await repositorio.vincular_push(cobro, "push-1")
+    await repositorio.vincular_enlace(cobro, "enlace-1", "https://pey.prueba/uno")
+    recargado = RepositorioCobros(almacen, reloj)
+    assert await almacen.cargar_por_id(cobro.id) == cobro
+    assert await almacen.cargar_por_pn_transaccion("push-1") == cobro
+    assert await almacen.cargar_por_enlace("enlace-1") == cobro
+    assert await recargado.por_pn_transaccion("push-1") == cobro
+    assert await recargado.por_enlace("enlace-1") == cobro
+
+
+@pytest.mark.asyncio
+async def test_vincular_un_segundo_enlace_conserva_el_primero(
+    almacen: Almacen,
+    reloj: RelojFalso,
+) -> None:
+    """Una copia rezagada del cobro no reemplaza su enlace (spec 007, RF-002, RF-073)."""
+    repositorio = RepositorioCobros(almacen, reloj)
+    otro_repositorio = RepositorioCobros(almacen, reloj)
+    cobro = _nuevo_al_celular(repositorio, reloj.ahora())
+    await repositorio.guardar_nuevo(cobro)
+    copia = await otro_repositorio.obtener(cobro.id)
+    assert copia is not None
+    await repositorio.vincular_enlace(cobro, "enlace-1", "https://pey.prueba/uno")
+    await otro_repositorio.vincular_enlace(copia, "enlace-2", "https://pey.prueba/dos")
+    assert await almacen.cargar_por_enlace("enlace-2") is None
+    cargado = await almacen.cargar_por_id(cobro.id)
+    assert cargado is not None
+    assert (cargado.enlace_id, cargado.enlace_url) == ("enlace-1", "https://pey.prueba/uno")
+    assert (copia.enlace_id, copia.enlace_url) == (cargado.enlace_id, cargado.enlace_url)
+
+
+@pytest.mark.asyncio
+async def test_los_topes_cuentan_cancelados_y_excluyen_qr_descartados_y_anteriores(
+    almacen: Almacen,
+    reloj: RelojFalso,
+) -> None:
+    """El push dudoso sigue contando, incluso sin id de pey (spec 007, RF-056, RF-068)."""
+    repositorio = RepositorioCobros(almacen, reloj)
+    cuenta = Cuenta(str(uuid4()), "Tienda", "tienda@example.com", "hash-ficticio")
+    await almacen.crear_cuenta(cuenta)
+    desde = reloj.ahora()
+    anterior = _nuevo_al_celular(repositorio, desde - 1, cuenta.id)
+    dudoso = _nuevo_al_celular(repositorio, desde, cuenta.id)
+    descartado = _nuevo_al_celular(repositorio, desde, cuenta.id)
+    otro_negocio = _nuevo_al_celular(repositorio, desde)
+    qr = repositorio.nuevo(Decimal(100), "Pastel", 600, desde, negocio_id=cuenta.id)
+    for cobro in (anterior, dudoso, descartado, otro_negocio, qr):
+        await repositorio.guardar_nuevo(cobro)
+    await repositorio.cancelar_dudoso(dudoso, desde + 1)
+    await repositorio.descartar(descartado)
+    cargado = await almacen.cargar_por_id(dudoso.id)
+    assert cargado is not None
+    assert cargado.cancelado_en == dudoso.cancelado_en == desde + 1
+    assert cargado.pn_transaccion_id is None
+    assert await repositorio.contar_al_celular_desde(cuenta.id, desde) == 1
+    assert await repositorio.contar_celular_desde(CELULAR_FICTICIO, desde) == 2
+
+
+@pytest.mark.asyncio
+async def test_el_pago_con_tarjeta_se_recupera_con_su_metodo(
+    almacen: Almacen,
+    reloj: RelojFalso,
+) -> None:
+    """El método de pey sobrevive a recargar el cobro (spec 007, RF-060)."""
+    repositorio = RepositorioCobros(almacen, reloj)
+    cobro = _nuevo_al_celular(repositorio, reloj.ahora())
+    await repositorio.guardar_nuevo(cobro)
+    await repositorio.registrar_pago(
+        cobro, "tx", Decimal("103.50"), Decimal("100"), None, "consulta", metodo="CARD"
+    )
+    cargado = await almacen.cargar_por_id(cobro.id)
+    assert cargado is not None
+    assert cargado.pagos[0].metodo == "CARD"
+
+
+@pytest.mark.asyncio
+async def test_la_cuenta_cargada_lee_gratis_o_premium(
+    almacen: Almacen, request: pytest.FixtureRequest
+) -> None:
+    """Lee el plan inicial y el cambio manual a Premium (spec 007, RF-070, RF-071)."""
+    cuenta = Cuenta(str(uuid4()), "Tienda", "tienda@example.com", "hash-ficticio")
+    await almacen.crear_cuenta(cuenta)
+    cargada = await almacen.cuenta_por_id(cuenta.id)
+    assert cargada is not None
+    assert cargada.plan == "gratis"
+    if isinstance(almacen, AlmacenPostgres):
+        with psycopg.connect(request.getfixturevalue("base_vacia")) as conexion:
+            conexion.execute("update negocios set plan = 'premium' where id = %s", (cuenta.id,))
+    else:
+        assert isinstance(almacen, AlmacenEnMemoria)
+        almacen.datos.cuentas[cuenta.id] = replace(cuenta, plan="premium")
+    cargada = await almacen.cuenta_por_correo(cuenta.correo)
+    assert cargada is not None
+    assert cargada.plan == "premium"

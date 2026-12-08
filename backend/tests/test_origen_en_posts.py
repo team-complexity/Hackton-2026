@@ -2,6 +2,7 @@
 
 import json
 import logging
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
 import httpx
@@ -9,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.almacen import AlmacenEnMemoria
+from app.reloj import RelojFalso
 from tests.conftest import SECRETO_FALSO, firmar_aviso, pago
 
 ORIGEN_AJENO = "https://otro.ejemplo"
@@ -131,3 +133,29 @@ def test_el_registro_no_copia_el_origen_ajeno(cliente, caplog: pytest.LogCapture
     ]
     assert avisos == ["Petición rechazada por origen"]
     assert origen not in caplog.text
+
+
+@pytest.mark.parametrize("ruta", ["/api/cobros/celular", "/api/cobros/inexistente/enlace"])
+@pytest.mark.parametrize("sesion", ["ausente", "vencida", "vigente"])
+@pytest.mark.asyncio
+async def test_los_posts_a_distancia_rechazan_un_origen_ajeno_sin_leer_el_cuerpo(
+    cliente: TestClient, reloj: RelojFalso, ruta: str, sesion: str
+) -> None:
+    """Un Origin ajeno recibe 403 antes de revisar la sesión (spec 007, T022; contrato §4)."""
+    if sesion == "vencida":
+        reloj.avanzar(14 * 24 * 60 * 60)
+
+    async def cuerpo() -> AsyncIterator[bytes]:
+        pytest.fail("No se debe leer el cuerpo")
+        yield b""
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=cliente.app),
+        base_url=str(cliente.base_url),
+        cookies=None if sesion == "ausente" else cliente.cookies,
+    ) as cliente_http:
+        respuesta = await cliente_http.post(
+            ruta, content=cuerpo(), headers={"Origin": ORIGEN_AJENO}
+        )
+    assert respuesta.status_code == 403
+    assert respuesta.json() == {"detail": MENSAJE}
