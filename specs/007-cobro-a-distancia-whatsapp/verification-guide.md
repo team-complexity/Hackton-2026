@@ -231,3 +231,73 @@ PYTHONPATH=../web/tests UV_NO_ENV_FILE=1 uv run --directory backend python -i -c
 ```text
 feat(007): enviar al celular desde la pantalla de cobro (F3)
 ```
+
+## F4 Cierre del corte 1 en la demo
+
+### T035 Migración de la demo
+
+El 2026-12-07 Hugo exportó a CSV las tablas del proyecto `pago-fácil-para-demos` en Supabase. Después Claude aplicó las migraciones pendientes contra la base de la demo:
+
+```bash
+uv run --directory backend --env-file .env.demo python -m app.migraciones aplicar
+uv run --directory backend --env-file .env.demo python -m app.migraciones estado
+```
+
+Faltaban dos: la `0006` (cuentas y sesiones, issue #24), que nunca se había aplicado en la demo, y la `0007`. Hugo decidió aplicarlas sin esperar la revisión de Juan de la `0007`, porque las dos solo agregan tablas y columnas y la `0007` pasó la suite con PostgreSQL 17 en F1. `estado` dice `Aplicadas: 0001, 0002, 0003, 0004, 0005, 0006, 0007` y `Pendientes: ninguna`.
+
+Comprobación del esquema, sin imprimir la conexión:
+
+- Los 116 cobros que ya había quedaron con `canal = 'qr'`.
+- `negocios`, `sesiones_autenticacion` y `contactos_whatsapp` tienen RLS activado, y `anon` no puede leer `contactos_whatsapp`.
+- La vista `cobros_con_estado` tiene la columna `pagado_dos_veces`.
+
+Los cobros anteriores a la `0006` quedaron sin `negocio_id`, así que ninguna cuenta los ve en la web. Siguen en la base.
+
+### T036 Demo con la rama de C1
+
+El 2026-12-07 la demo se encendió desde `feature/36-cobro-a-distancia` (commit `402298e`), con `uvicorn` en `127.0.0.1:8000`, `.env.demo`, un solo proceso, Funnel en `https://pago-facil.tail8d44cb.ts.net` y `caffeinate` atado al PID del servidor (`docs/operacion-demo.md` §3).
+
+`GET /salud` respondió `{"estado":"ok","llave_pey":true,"secreto_aviso_pey":true,"base_de_datos":"responde"}`, en local y desde fuera por la IP pública del relay (HTTP 200). El primer origen de `WEB_ORIGIN` es la dirección HTTPS del túnel, que es la condición para que el enlace no responda 503. El enlace real se crea en T038.
+
+### T037 Primer intento: el push no llegó a BBVA
+
+El 2026-12-07, con autorización de Hugo, se creó en la demo un cobro al celular de $0.01, 10 min, al celular de Hugo (BBVA, terminado en 8304). Hugo se registró antes en la demo, con la sesión y las notificaciones activas.
+
+- El servidor registró `Push creado cobro=a_1HCGpeZGAu … celular_ultimos4=8304` y `POST /api/cobros/celular` respondió 201. La web mostró la espera y abrió su canal de eventos.
+- Hugo abrió la app de BBVA y no le llegó ninguna solicitud de cobro.
+- `GET /transaction/{id}` en pey respondió `status: PENDING`, `payableType: API_CODI_PN`, `amount: 0.01`. pey no dice si el banco entregó la solicitud.
+- No llegó ningún aviso de pey y la consulta de respaldo dio `pagos_nuevos=0`. El cobro venció sin pago, así que no hubo cargo.
+
+Queda como TK-12. CE-001 sigue sin comprobar.
+
+### T037 Segundo y tercer intento en BBVA
+
+Hugo pidió repetir el push en BBVA. Con su autorización se crearon dos cobros más de $0.01 al mismo celular (`PjciexCIqVvh` y `Gud_ut9TmTdV`). pey aceptó los dos (`Push creado`, 201) y los dejó en `PENDING`, igual que el primero. No llegó ningún aviso de pey ni ningún pago, y no hubo cargo.
+
+Con estos tres, ese celular llegó al tope diario de 3 cobros (RF-068). Un cuarto intento hoy responde 429. TK-12 sigue abierto y CE-001 sigue sin comprobar.
+
+### T038 Primer intento con el enlace del tercer cobro
+
+El 2026-12-07 la demo se volvió a encender (servidor, Funnel y `caffeinate`) y Hugo pidió el enlace del cobro `Gud_ut9TmTdV` desde la espera, antes de que venciera. El enlace se guardó a las 01:26:09 UTC (`enlace_id` presente). Hugo abrió el enlace y eligió CoDi, pero a la app de BBVA no le llegó la solicitud. El cobro venció a las 01:31:42 UTC sin pago.
+
+`GET /payment-link/{id}` en pey dice `status: PENDING`, `remainingAmount: 0.01`, sin fecha de vencimiento y sin transacciones: el enlace se puede pagar todavía. Si se paga, el pago entra como pago tardío del cobro vencido.
+
+### T039 Casos sin dinero en la demo
+
+El 2026-12-07 Hugo probó los casos de `quickstart.md` §3.3 desde su teléfono. Claude revisó el registro del servidor y la base de la demo.
+
+| Caso | Resultado |
+|---|---|
+| Monto vacío y *sin vencimiento* | Hugo vio "Enviar al celular" desactivado y, con *sin vencimiento*, «Elige una duración» |
+| Celular mal escrito | `POST /api/cobros/celular` 422 y ningún `Push creado`: no se llamó a pey |
+| Tope por celular | Un cuarto cobro al celular de Hugo respondió 429 sin llamar a pey (RF-068) |
+| Celular oculto | El registro solo muestra `celular_ultimos4`; la espera solo enseña los últimos 4 dígitos |
+| Cancelar y vencer | No se pudieron probar al celular. pey rechazó los dos push al ficticio `0000004321` (`pey no confirmó el push … celular_ultimos4=4321`, 502). El servidor descartó esos cobros, como pide DP-2 para un rechazo, y ofreció el enlace. La lógica es la misma del QR y la cubren las pruebas automáticas (T018 y T030). Queda para la prueba con el banco de otra persona del equipo |
+| Pago tardío tras cancelar y notificación con la web cerrada | Necesitan un pago que llegue. Quedan para la misma prueba |
+| Topes por cuenta y de registros | Cubiertos por las pruebas automáticas (CE-011, T019 y T021) |
+
+Al entrar con otra cuenta, la web pidió un cobro QR de la cuenta anterior que tenía en memoria y el servidor respondió 404. Es lo esperado: una cuenta no ve los cobros de otra.
+
+### T040 Cuenta de los jueces
+
+Hugo registró en la demo la cuenta «Jueces Pey» con datos ficticios y entró con ella. Claude la marcó Premium en la base de la demo, por su id y su nombre (`update negocios set plan = 'premium' …`). La comprobación dice `('Jueces Pey', 'premium')`. El correo y la contraseña van solo en las instrucciones para los jueces (#55).

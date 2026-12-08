@@ -412,12 +412,12 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 **Prueba independiente**: CE-001 y CE-002 comprobados con cobros reales de $0.01.
 
-- [ ] T035 Migrar la demo a `0007` (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T035 Migrar la demo a `0007` (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Antes, Hugo exporta una copia de la base de la demo (spec 003, RF-051). Después, `uv run --directory backend --env-file .env.demo python -m app.migraciones aplicar` (`docs/operacion-demo.md`).
   - **RF**: RF-005
   - **Dep.**: T017, T028, T034
   - **Hecho cuando**: `uv run --directory backend --env-file .env.demo python -m app.migraciones estado` no tiene pendientes.
-- [ ] T036 Desplegar la rama de C1 en la demo y revisar su configuración (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T036 Desplegar la rama de C1 en la demo y revisar su configuración (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - `GET /salud` con `llave_pey` y `secreto_aviso_pey` verdaderos; `WEB_ORIGIN` con la dirección HTTPS del túnel primero.
   - **RF**: RF-054
   - **Dep.**: T035
@@ -432,12 +432,12 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-002, RF-006, RF-077, CE-002
   - **Dep.**: T036
   - **Hecho cuando**: la web reacciona igual que en T037.
-- [ ] T039 Revisar en la demo los casos sin dinero de [quickstart.md](quickstart.md) §3.3 (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T039 Revisar en la demo los casos sin dinero de [quickstart.md](quickstart.md) §3.3 (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Los de tope se comprueban con las pruebas automáticas (CE-011, T019 y T021) para no gastar cobros reales.
   - **RF**: RF-004, RF-010, RF-056, RF-067, RF-068, RF-069, RF-078, RF-079, RF-081, CE-011
   - **Dep.**: T036
   - **Hecho cuando**: cada caso da lo esperado o queda como `TK-n`.
-- [ ] T040 Crear en la demo la cuenta de prueba de los jueces y marcarla Premium (Hugo, QT-1) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T040 Crear en la demo la cuenta de prueba de los jueces y marcarla Premium (Hugo, QT-1) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Hugo registra la cuenta desde la web de la demo (registro de #24) con datos ficticios y después la marca Premium a mano en la base de la demo: `update negocios set plan = 'premium' where lower(correo) = lower('<correo de la cuenta>');` (RF-071).
   - La contraseña no va en el repositorio, en la guía ni en el PR: solo en las instrucciones de prueba para los jueces (#55). La guía dice que la cuenta existe y es Premium, sin el correo ni la contraseña.
   - Sirve aunque C3 no llegue (spec §7, QA-5).
