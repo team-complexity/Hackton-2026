@@ -6,17 +6,9 @@ export function mostrar_acceso(mensaje_inicial = "") {
   raiz.innerHTML = `
     <section class="vista-acceso" data-prueba="vista-acceso" aria-labelledby="acceso-titulo">
       <div class="portada">
-        <svg class="marca portada-marca" aria-hidden="true" focusable="false"><use href="#marca"/></svg>
-        <div>
-          <p class="portada-titular">Cobra con QR.<br>Sin comisión.</p>
-          <p class="portada-texto">Tu cliente paga desde la app de su banco y tú oyes cuando el dinero llega.</p>
-        </div>
+        <p class="portada-titular">Cobra con QR.<br>Sin comisión.</p>
+        <p class="portada-texto">Tu cliente paga desde la app de su banco y tú oyes cuando el dinero llega.</p>
       </div>
-      <figure class="plastico muestra" aria-hidden="true">
-        <figcaption><span>Pago Fácil</span><svg class="marca" focusable="false"><use href="#marca"/></svg></figcaption>
-        <div class="composicion"><svg class="composicion-dibujo" focusable="false"><use href="#composicion"/></svg></div>
-        <p class="plastico-pie"><span>Págalo en la app de tu banco</span><b>CoDi</b></p>
-      </figure>
       <div class="hoja panel-acceso">
       <h2 id="acceso-titulo" data-prueba="acceso-titulo">Inicia sesión</h2>
       <form class="formulario-acceso" data-prueba="formulario-acceso">

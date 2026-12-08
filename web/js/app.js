@@ -11,6 +11,7 @@ import {
 } from "./cuenta.js";
 import { anunciar, bocina_encendida, desbloquear_voz, fijar_bocina } from "./bocina.js";
 import { descargar_qr } from "./descarga.js";
+import { pintar_iconos } from "./iconos.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
@@ -162,6 +163,8 @@ const escuchas = new Escuchas({
   },
 });
 
+pintar_iconos();
+conectar_mas();
 void iniciar_aplicacion();
 window.addEventListener("sesion-vencida", () => window.location.reload(), { once: true });
 
@@ -1071,6 +1074,12 @@ function al_click_demo(evento) {
     return;
   }
   const prueba = boton.getAttribute("data-prueba") ?? "";
+  if (prueba === "panel-mas") {
+    return;
+  }
+  if (boton.closest("#navegacion-panel")) {
+    abrir_mas(false);
+  }
   if (prueba === "demo-volver" || prueba === "demo-ir-cobro") {
     volver_al_teclado();
     actualizar_panel("cobrar");
@@ -1122,6 +1131,45 @@ function actualizar_panel(vista) {
   if (migas) {
     migas.textContent = etiqueta;
   }
+  const mas = document.querySelector('[data-prueba="panel-mas"]');
+  mas?.classList.toggle(
+    "activo",
+    document.querySelector("#mas-secciones [aria-current]") !== null,
+  );
+}
+
+/**
+ * Abre o cierra Más: en el celular reúne las secciones que no caben en la barra.
+ *
+ * @param {boolean} abierto
+ * @returns {void}
+ */
+function abrir_mas(abierto) {
+  document.querySelector('[data-prueba="panel-mas"]')?.setAttribute("aria-expanded", String(abierto));
+}
+
+/** Enlaza el botón Más, la tecla Escape y el toque fuera del menú. */
+function conectar_mas() {
+  const mas = document.querySelector('[data-prueba="panel-mas"]');
+  if (!(mas instanceof HTMLButtonElement)) {
+    return;
+  }
+  mas.addEventListener("click", () => {
+    abrir_mas(mas.getAttribute("aria-expanded") !== "true");
+  });
+  document.addEventListener("keydown", (evento) => {
+    if (evento.key === "Escape" && mas.getAttribute("aria-expanded") === "true") {
+      // Escape solo cierra Más: no limpia el teclado ni cambia de vista.
+      evento.stopImmediatePropagation();
+      abrir_mas(false);
+      mas.focus();
+    }
+  }, true);
+  document.addEventListener("click", (evento) => {
+    if (evento.target instanceof Element && !evento.target.closest("#navegacion-panel")) {
+      abrir_mas(false);
+    }
+  });
 }
 
 /** Actualiza los filtros sobre los movimientos ficticios ya renderizados. */

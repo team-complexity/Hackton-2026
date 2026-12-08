@@ -28,6 +28,7 @@
   --velo: rgb(255 255 255 / 12%);
   --velo-fuerte: rgb(255 255 255 / 55%);
   --telon: rgb(0 1 3 / 55%);
+  --celeste: #a6dcf3;
   --aviso-fondo: #fff3d6;
   --aviso-texto: #4a3500;
 
@@ -37,7 +38,8 @@
   --color-superficie: var(--hoja);
   --color-muted: var(--gris);
 
-  --r-tecla: 12px;
+  --r-control: 14px;
+  --r-segmento: 10px;
   --r-mosaico: 14px;
   --r-tarjeta: 22px;
   --r-hoja: 28px;
@@ -50,7 +52,9 @@
   --e-5: 24px;
   --e-6: 32px;
   --e-7: 48px;
-  --muelle-alto: 56px;
+  --alto-control: 52px;
+  --alto-compacto: 44px;
+  --barra-alto: 64px;
   --riel-ancho: 96px;
 
   --t-xs: 0.75rem;
@@ -62,6 +66,7 @@
 
   --sombra-objeto: 0 30px 44px -22px rgb(10 11 40 / 55%);
   --sombra-flotante: 0 12px 34px -10px rgb(10 11 40 / 30%);
+  --sombra-segmento: 0 1px 3px rgb(10 11 40 / 14%);
   --sombra-mosaico: 0 8px 18px -12px rgb(10 11 60 / 55%);
   --suave: cubic-bezier(0.2, 0.8, 0.2, 1);
   --fuente: "Host Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
