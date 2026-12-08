@@ -22,6 +22,7 @@ from app.pey import ClientePey
 from app.reloj import RelojFalso
 from tests.postgres_desechable import base_desechable
 
+CELULAR_FICTICIO = "0" * 6 + "4321"
 CODI_QR_ID = "ab12cd34ef"
 LLAVE_FALSA = "llave-falsa-NO-DEBE-SALIR"
 SECRETO_FALSO = "whsec_" + base64.b64encode(b"secreto-falso-NO-DEBE-SALIR").decode()
@@ -42,6 +43,7 @@ class PeySimulado:
         # Cada página es el JSON de GET /transaction/codi/qr/{id}: items y nextToken.
         self.paginas: list[dict] | None = None
         self.request_id = "r1"
+        self.respuestas_a_distancia: dict[tuple[str, str], tuple[int, dict]] = {}
         self.sin_conexion = False
         self.tiempo_agotado = False
         # Se llama al responder POST /codi/qr; sirve para simular que pey tarda (C-2).
@@ -77,6 +79,26 @@ class PeySimulado:
             return self._respuesta_crear()
         if solicitud.method == "GET" and solicitud.url.path.startswith("/transaction/codi/qr/"):
             return self._respuesta_consulta(solicitud)
+        ruta = solicitud.url.path
+        respuesta = self.respuestas_a_distancia.get((solicitud.method, ruta))
+        if respuesta is not None:
+            estado, cuerpo = respuesta
+            if estado >= 400:
+                return self._error(estado)
+            return httpx.Response(estado, json=cuerpo)
+        if solicitud.method == "POST" and ruta == "/codi/pn":
+            return httpx.Response(
+                200, json={"transactionId": "push-1", "requestId": self.request_id}
+            )
+        if solicitud.method == "POST" and ruta == "/payment-link/create":
+            return httpx.Response(
+                200,
+                json={
+                    "id": "enlace-1",
+                    "url": "https://pey.prueba/uno",
+                    "requestId": self.request_id,
+                },
+            )
         return self._error(404)
 
     def _respuesta_crear(self) -> httpx.Response:
@@ -266,3 +288,23 @@ def base_vacia() -> Iterator[str]:
     Sin ``PRUEBAS_DATABASE_URL`` la prueba se salta. No imprime la URL.
     """
     yield from base_desechable()
+
+
+@pytest.fixture
+def cliente_https(
+    configuracion: Configuracion, pey: PeySimulado, reloj: RelojFalso
+) -> Iterator[TestClient]:
+    """Cliente autenticado con un origen público HTTPS de prueba (spec 007, RF-077)."""
+    config = configuracion.model_copy(update={"web_origin": "https://negocio.prueba"})
+    http = httpx.AsyncClient(transport=httpx.MockTransport(pey))
+    cliente_pey = ClientePey(BASE_PEY_DE_PRUEBA, LLAVE_FALSA, http)
+    app = crear_app(
+        config,
+        cliente_pey,
+        reloj,
+        almacen=AlmacenEnMemoria(reloj=reloj),
+        tareas_en_segundo_plano=False,
+    )
+    with TestClient(app) as cliente_http:
+        autenticar_de_prueba(cliente_http)
+        yield cliente_http

@@ -1,16 +1,19 @@
 """La web servida por el mismo servidor (spec 003, RF-024, RF-029)."""
 
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
 
+from app.almacen import AlmacenEnMemoria
 from app.config import Configuracion
 from app.main import crear_app
 from app.pey import ClientePey
 from app.reloj import RelojFalso
 from tests.conftest import (
     BASE_PEY_DE_PRUEBA,
+    CELULAR_FICTICIO,
     LLAVE_FALSA,
     SECRETO_FALSO,
     PeySimulado,
@@ -79,3 +82,36 @@ def test_sin_carpeta_web_el_servidor_no_entrega_la_web() -> None:
 def test_carpeta_web_esta_vacia_por_defecto() -> None:
     """Las pruebas del servidor no entregan la web (spec 003, DP-21, R-12)."""
     assert Configuracion(_env_file=None).carpeta_web == ""
+
+
+def test_las_paginas_de_regreso_no_cambian_el_cobro(reloj: RelojFalso) -> None:
+    """Los retornos de pey son páginas estáticas y públicas (spec 007, RF-077, RF-084)."""
+    web = Path(__file__).resolve().parents[2] / "web"
+    config = Configuracion(_env_file=None, carpeta_web=str(web))
+    pey = PeySimulado()
+    http = httpx.AsyncClient(transport=httpx.MockTransport(pey))
+    cliente_pey = ClientePey(BASE_PEY_DE_PRUEBA, "", http)
+    almacen = AlmacenEnMemoria(reloj=reloj)
+    app = crear_app(config, cliente_pey, reloj, almacen=almacen, tareas_en_segundo_plano=False)
+    cobro = app.state.cobros.nuevo(
+        Decimal("1.50"), "Pastel", 600, reloj.ahora(), canal="celular", celular=CELULAR_FICTICIO
+    )
+    with TestClient(app) as cliente:
+        assert cliente.portal is not None
+        cliente.portal.call(app.state.cobros.guardar_nuevo, cobro)
+        antes = almacen.datos.cobros[cobro.id].copy()
+        for pagina, texto in (
+            ("pago-listo.html", "Listo. El negocio recibirá la confirmación."),
+            (
+                "pago-sin-completar.html",
+                "El pago no se completó. Puedes volver a abrir el enlace que te mandaron.",
+            ),
+        ):
+            respuesta = cliente.get(f"/{pagina}", params={"id": cobro.id, "status": "PAID"})
+            assert respuesta.status_code == 200
+            assert respuesta.headers["content-type"].startswith("text/html")
+            assert texto in respuesta.text
+            assert "<script" not in respuesta.text.lower()
+            assert cobro.id not in respuesta.text
+            assert almacen.datos.cobros[cobro.id] == antes
+    assert pey.solicitudes == []

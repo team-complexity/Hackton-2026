@@ -37,10 +37,13 @@ class ConsultaDeRespaldo:
         fuente: str,
         webhook_id: str | None = None,
         tipo_aviso: str = "",
+        *,
+        metodo: str | None = None,
     ) -> Pago | None:
         """Si el pago es nuevo y ya quedó guardado, publica el evento (spec 003, RF-002).
 
         ``ErrorDeAlmacen`` y ``ErrorDeDatos`` salen hacia quien llama (TK-16).
+        El método de pey se conserva hasta publicar el pago (spec 007, RF-060).
         """
         pago = await self._repositorio.registrar_pago(
             cobro,
@@ -51,6 +54,7 @@ class ConsultaDeRespaldo:
             fuente,
             webhook_id=webhook_id,
             tipo_aviso=tipo_aviso,
+            metodo=metodo,
         )
         if pago is None:
             return None
@@ -69,7 +73,7 @@ class ConsultaDeRespaldo:
         return pago
 
     async def consultar(self, cobro: Cobro, intervalo_minimo: float) -> None:
-        """Consulta a pey si toca. Si el almacén falla, se registra y sigue (spec 003, RF-016)."""
+        """Consulta por canal (spec 003, RF-016; spec 007, RF-007, RF-060)."""
         ahora = self._reloj.ahora()
         if not cobro.en_ventana(ahora):
             return
@@ -79,7 +83,7 @@ class ConsultaDeRespaldo:
         try:
             # Las transacciones son las de este cobro: tras un reinicio no hay un conjunto global.
             transacciones = {pago.transaccion_id for pago in cobro.pagos}
-            resultado = await self._pey.pagos_del_qr(cobro.codi_qr_id, transacciones)
+            resultado = await self._pey.pagos_del_cobro(cobro, transacciones)
         except ErrorPey as error:
             registro.warning(
                 "No se pudo consultar el cobro %s en pey (requestId=%s)",
@@ -97,6 +101,7 @@ class ConsultaDeRespaldo:
                     pago_pey.monto_base,
                     pago_pey.pagado_en,
                     "consulta",
+                    metodo=pago_pey.metodo,
                 )
             except (ErrorDeAlmacen, ErrorDeDatos) as error:
                 registrar_falla(error, cobro.id)

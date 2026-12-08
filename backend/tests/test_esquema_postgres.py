@@ -351,3 +351,191 @@ def test_la_vista_trae_dispositivo_hash_con_security_invoker(
     ).fetchone()
     assert opciones is not None and opciones[0] is not None
     assert "security_invoker=true" in opciones[0]
+
+
+_CELULAR_FICTICIO = "0" * 6 + "4321"
+_INSERTAR_COBRO = """
+    insert into cobros (
+        id, concepto, num_ref, creado_en, expira_en, fin_ventana, monto,
+        canal, celular, pn_transaccion_id, enlace_id, whatsapp_aviso,
+        whatsapp_confirmacion, whatsapp_aviso_id, whatsapp_confirmacion_id
+    )
+    values (
+        %s, 'Pastel', '1', '2020-01-01', %s, '2020-01-03', %s,
+        %s, %s, %s, %s, %s, %s, %s, %s
+    )
+"""
+
+
+def _insertar_cobro_al_celular(
+    conexion: psycopg.Connection, identificador: str = "c-celular", **cambios: object
+) -> None:
+    campos = {
+        "expira_en": "2020-01-02",
+        "monto": 100,
+        "canal": "celular",
+        "celular": _CELULAR_FICTICIO,
+        "pn_transaccion_id": None,
+        "enlace_id": None,
+        "whatsapp_aviso": None,
+        "whatsapp_confirmacion": None,
+        "whatsapp_aviso_id": None,
+        "whatsapp_confirmacion_id": None,
+    }
+    conexion.execute(_INSERTAR_COBRO, (identificador, *(campos | cambios).values()))
+
+
+def test_la_0007_declara_las_columnas_y_los_indices(conexion: psycopg.Connection) -> None:
+    """Comprueba tipos, valores iniciales e índices (spec 007, RF-005, RF-082)."""
+    filas = conexion.execute("""
+        select column_name, data_type, character_maximum_length, is_nullable, column_default
+        from information_schema.columns where table_schema = 'public' and table_name = 'cobros'
+        """).fetchall()
+    columnas = {nombre: info for nombre, *info in filas}
+    assert columnas["canal"] == ["text", None, "NO", "'qr'::text"]
+    assert columnas["celular"] == ["character", 10, "YES", None]
+    assert columnas["avisar_whatsapp"] == ["boolean", None, "NO", "false"]
+    for nombre in (
+        "pn_transaccion_id",
+        "enlace_id",
+        "enlace_url",
+        "whatsapp_aviso",
+        "whatsapp_confirmacion",
+        "whatsapp_aviso_id",
+        "whatsapp_confirmacion_id",
+    ):
+        assert columnas[nombre] == ["text", None, "YES", None]
+
+    filas = conexion.execute("""
+        select c.relname, i.indisunique, pg_get_expr(i.indpred, i.indrelid)
+        from pg_index i join pg_class c on c.oid = i.indexrelid
+        where i.indrelid = 'cobros'::regclass
+        """).fetchall()
+    indices = {nombre: (unico, predicado) for nombre, unico, predicado in filas}
+    assert indices["cobros_celular_por_fecha"] == (False, "(canal = 'celular'::text)")
+    for campo in ("whatsapp_aviso", "whatsapp_confirmacion"):
+        assert indices[f"cobros_por_{campo}"] == (True, f"({campo}_id IS NOT NULL)")
+
+
+@pytest.mark.parametrize(
+    "cambios",
+    [
+        {"canal": "otro"},
+        {"celular": "x" * 10},
+        {"celular": "0" * 9},
+        {"celular": None},
+        {"monto": None},
+        {"expira_en": None},
+        {"canal": "qr"},
+        {"canal": "qr", "celular": None, "pn_transaccion_id": "push"},
+        {"canal": "qr", "celular": None, "enlace_id": "enlace"},
+        {"whatsapp_aviso": "otro"},
+        {"whatsapp_confirmacion": "pendiente"},
+    ],
+)
+def test_la_0007_rechaza_cobros_fuera_del_modelo(
+    conexion: psycopg.Connection, cambios: dict[str, object]
+) -> None:
+    """Cada restricción se comprueba con su propio insert (spec 007, RF-005, RF-082)."""
+    with pytest.raises(psycopg.errors.CheckViolation), conexion.transaction():
+        _insertar_cobro_al_celular(conexion, **cambios)
+
+
+@pytest.mark.parametrize(
+    "campo", ["pn_transaccion_id", "enlace_id", "whatsapp_aviso_id", "whatsapp_confirmacion_id"]
+)
+def test_la_0007_rechaza_identificadores_repetidos(
+    conexion: psycopg.Connection, campo: str
+) -> None:
+    """Los identificadores externos pertenecen a un solo cobro (spec 007, RF-006, RF-023)."""
+    _insertar_cobro_al_celular(conexion, "c-primero", **{campo: "id-repetido"})
+    with pytest.raises(psycopg.errors.UniqueViolation), conexion.transaction():
+        _insertar_cobro_al_celular(conexion, "c-segundo", **{campo: "id-repetido"})
+
+
+@pytest.mark.parametrize("metodo", [None, "CODI", "CARD", "otro"])
+def test_la_0007_limita_el_metodo_del_pago(
+    conexion: psycopg.Connection, metodo: str | None
+) -> None:
+    """Admite CoDi, tarjeta y los pagos anteriores sin método (spec 007, RF-060)."""
+    orden = """
+        insert into pagos (
+            cobro_id, transaccion_id, numero, monto_recibido, pagado_en, fuente, metodo
+        )
+        values ('prueba-pagado', 'otra-transaccion', 2, 100, '2020-01-02', 'aviso', %s)
+        returning metodo
+        """
+    if metodo == "otro":
+        with pytest.raises(psycopg.errors.CheckViolation), conexion.transaction():
+            conexion.execute(orden, (metodo,))
+    else:
+        assert conexion.execute(orden, (metodo,)).fetchone() == (metodo,)
+
+
+def test_los_contactos_whatsapp_tienen_llave_y_quedan_privados(
+    conexion: psycopg.Connection,
+) -> None:
+    """Verifica contacto, fecha, RLS y revocación de permisos (spec 007, RF-016, RF-082)."""
+    orden = "insert into contactos_whatsapp (celular, ultimo_mensaje_en) values (%s, %s)"
+    assert conexion.execute(
+        "select relrowsecurity from pg_class where oid = 'contactos_whatsapp'::regclass"
+    ).fetchone() == (True,)
+    conexion.execute(orden, (_CELULAR_FICTICIO, "2020-01-02"))
+    casos = [
+        (psycopg.errors.UniqueViolation, _CELULAR_FICTICIO, "2020-01-03"),
+        (psycopg.errors.CheckViolation, "x" * 10, "2020-01-03"),
+        (psycopg.errors.NotNullViolation, "0" * 6 + "1234", None),
+    ]
+    for error, celular, instante in casos:
+        with pytest.raises(error), conexion.transaction():
+            conexion.execute(orden, (celular, instante))
+    for rol in ("anon", "authenticated"):
+        for relacion in ("contactos_whatsapp", "cobros_con_estado"):
+            for permiso in ("select", "insert", "update", "delete"):
+                assert conexion.execute(
+                    "select has_table_privilege(%s, %s, %s)", (rol, relacion, permiso)
+                ).fetchone() == (False,)
+
+
+def test_la_vista_solo_marca_doble_pago_en_cobros_al_celular(
+    conexion: psycopg.Connection,
+) -> None:
+    """Expone los campos nuevos y conserva el cálculo del estado (spec 007, RF-061)."""
+    _insertar_cobro_al_celular(conexion, enlace_id="enlace", pn_transaccion_id="push")
+    consulta = """
+        select canal, celular, enlace_id, pn_transaccion_id, enlace_url, avisar_whatsapp,
+               whatsapp_aviso, whatsapp_confirmacion, whatsapp_aviso_id, whatsapp_confirmacion_id,
+               pagado_dos_veces, estado
+        from cobros_con_estado where id = 'c-celular'
+        """
+    resultado = conexion.execute(consulta).fetchone()
+    assert resultado is not None
+    assert resultado == (
+        "celular",
+        _CELULAR_FICTICIO,
+        "enlace",
+        "push",
+        None,
+        False,
+        None,
+        None,
+        None,
+        None,
+        False,
+        "vencido",
+    )
+    for numero in (1, 2):
+        conexion.execute(
+            """
+            insert into pagos (cobro_id, transaccion_id, numero, monto_recibido, pagado_en, fuente)
+            values ('c-celular', %s, %s, 100, '2020-01-03', 'aviso')
+            """,
+            (f"p-celular-{numero}", numero),
+        )
+        fila = conexion.execute(consulta).fetchone()
+        assert fila is not None
+        assert fila[-2:] == (numero == 2, "pagado")
+    conexion.execute(INSERTAR_PAGO, ("segundo-qr",))
+    assert conexion.execute(
+        "select pagado_dos_veces from cobros_con_estado where id = 'prueba-pagado'"
+    ).fetchone() == (False,)

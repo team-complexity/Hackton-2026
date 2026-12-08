@@ -67,6 +67,7 @@ class _PagoPlano(TypedDict):
     monto_base: Decimal | None
     pagado_en: int
     fuente: str
+    metodo: str | None
 
 
 class _CobroPlano(TypedDict):
@@ -83,6 +84,16 @@ class _CobroPlano(TypedDict):
     qr_imagen: str | None
     cancelado_en: int | None
     dispositivo_hash: str | None
+    canal: str
+    celular: str | None
+    pn_transaccion_id: str | None
+    enlace_id: str | None
+    enlace_url: str | None
+    avisar_whatsapp: bool
+    whatsapp_aviso: str | None
+    whatsapp_confirmacion: str | None
+    whatsapp_aviso_id: str | None
+    whatsapp_confirmacion_id: str | None
     pagos: list[_PagoPlano]
 
 
@@ -141,12 +152,13 @@ class NotificacionPendiente:
 
 @dataclass(frozen=True)
 class Cuenta:
-    """Cuenta del negocio que crea cobros (schema inicial, negocios)."""
+    """Cuenta del negocio con su plan de cobro (spec 007, RF-070, RF-071)."""
 
     id: str
     nombre: str
     correo: str
     contrasena_hash: str
+    plan: str = "gratis"
 
     def publico(self) -> dict[str, str]:
         """Datos de la cuenta que pueden llegar a la web, nunca el hash."""
@@ -220,10 +232,11 @@ class Almacen(ABC):
         webhook_id: str | None = None,
         tipo_aviso: str = "",
         espera: float = 5,
+        metodo: str | None = None,
     ) -> bool:
         """Guarda el pago y, si viene, su aviso juntos (spec 003, RF-002, RF-007, DP-9).
 
-        Devuelve verdadero solo si el pago es nuevo.
+        Incluye el método de pey (spec 007, RF-060). Devuelve verdadero si el pago es nuevo.
         """
 
     @abstractmethod
@@ -243,10 +256,46 @@ class Almacen(ABC):
         """Arma el cobro a partir del id de pey (spec 003, RF-005)."""
 
     @abstractmethod
+    async def cargar_por_pn_transaccion(
+        self, transaccion_id: str, espera: float = 5
+    ) -> Cobro | None:
+        """Busca el cobro por el id de la transacción del push (spec 007, RF-006)."""
+
+    @abstractmethod
+    async def cargar_por_enlace(self, enlace_id: str, espera: float = 5) -> Cobro | None:
+        """Busca el cobro por el id del enlace (spec 007, RF-002, RF-006)."""
+
+    @abstractmethod
+    async def vincular_push(self, cobro_id: str, transaccion_id: str, espera: float = 5) -> None:
+        """Guarda el id de la transacción del push (spec 007, RF-005, RF-006)."""
+
+    @abstractmethod
+    async def vincular_enlace(
+        self, cobro_id: str, enlace_id: str, enlace_url: str, espera: float = 5
+    ) -> tuple[str, str | None] | None:
+        """Devuelve el primer enlace guardado para el cobro (spec 007, RF-002, RF-073)."""
+
+    @abstractmethod
+    async def cancelar_dudoso(
+        self, cobro_id: str, cancelado_en: int, espera: float = 5
+    ) -> int | None:
+        """Conserva la cancelación y borra el id del push (spec 007, RF-008, DP-2)."""
+
+    @abstractmethod
+    async def contar_al_celular_desde(
+        self, negocio_id: str, desde: float, espera: float = 5
+    ) -> int:
+        """Cuenta cobros al celular por negocio desde la hora dada (spec 007, RF-056)."""
+
+    @abstractmethod
+    async def contar_celular_desde(self, celular: str, desde: float, espera: float = 5) -> int:
+        """Cuenta cobros al mismo celular desde la hora dada (spec 007, RF-068)."""
+
+    @abstractmethod
     async def cobros_con_ventana_terminada(
         self, desde: float, hasta: float, espera: float = 5
     ) -> list[Cobro]:
-        """Cobros con QR cuya ``fin_ventana`` cae en (desde, hasta] (spec 003, RF-061)."""
+        """Cobros consultables en (desde, hasta] (spec 003, RF-061; spec 007, RF-007)."""
 
     @abstractmethod
     async def leer_conciliado_hasta(self, espera: float = 5) -> float | None:
@@ -365,10 +414,16 @@ class AlmacenEnMemoria(Almacen):
         """No cierra nada: los diccionarios siguen para el siguiente almacén (spec 003, DP-6)."""
 
     async def guardar_cobro(self, cobro: Cobro, espera: float = 5) -> None:
-        """Copia los campos del cobro, sin su lista de pagos (spec 003, RF-001)."""
+        """Copia el cobro con sus identificadores externos (spec 003, RF-001; spec 007, RF-005)."""
         del espera
         if cobro.id in self.datos.cobros:
             raise ErrorDeDatos("guardar cobro", "UniqueViolation")
+        for plano in self.datos.cobros.values():
+            if (
+                cobro.pn_transaccion_id is not None
+                and cobro.pn_transaccion_id == plano["pn_transaccion_id"]
+            ) or (cobro.enlace_id is not None and cobro.enlace_id == plano["enlace_id"]):
+                raise ErrorDeDatos("guardar cobro", "UniqueViolation")
         self._ocupar_qr(cobro.id, cobro.codi_qr_id, "guardar cobro")
         self.datos.cobros[cobro.id] = _plano_de(cobro)
 
@@ -418,8 +473,9 @@ class AlmacenEnMemoria(Almacen):
         webhook_id: str | None = None,
         tipo_aviso: str = "",
         espera: float = 5,
+        metodo: str | None = None,
     ) -> bool:
-        """Guarda el pago nuevo y, en el mismo paso, su aviso (spec 003, RF-007, DP-9)."""
+        """Guarda el pago con su método y su aviso (spec 003, RF-007; spec 007, RF-060)."""
         del espera
         plano = self.datos.cobros.get(cobro_id)
         if plano is None:
@@ -436,6 +492,7 @@ class AlmacenEnMemoria(Almacen):
                     "monto_base": monto_base,
                     "pagado_en": pagado_en,
                     "fuente": fuente,
+                    "metodo": metodo,
                 }
             )
             self.datos.transacciones.add(transaccion_id)
@@ -469,15 +526,101 @@ class AlmacenEnMemoria(Almacen):
             return None
         return self._armar(self.datos.cobros[cobro_id])
 
+    async def cargar_por_pn_transaccion(
+        self, transaccion_id: str, espera: float = 5
+    ) -> Cobro | None:
+        """Recupera el cobro por su transacción de push (spec 007, RF-006)."""
+        del espera
+        for plano in self.datos.cobros.values():
+            if plano["pn_transaccion_id"] == transaccion_id:
+                return self._armar(plano)
+        return None
+
+    async def cargar_por_enlace(self, enlace_id: str, espera: float = 5) -> Cobro | None:
+        """Recupera el cobro por su enlace de pey (spec 007, RF-006)."""
+        del espera
+        for plano in self.datos.cobros.values():
+            if plano["enlace_id"] == enlace_id:
+                return self._armar(plano)
+        return None
+
+    async def vincular_push(self, cobro_id: str, transaccion_id: str, espera: float = 5) -> None:
+        """Asigna el identificador único que devuelve pey (spec 007, RF-005, RF-006)."""
+        plano = self.datos.cobros.get(cobro_id)
+        if plano is None:
+            return
+        dueno = await self.cargar_por_pn_transaccion(transaccion_id, espera)
+        if dueno is not None and dueno.id != cobro_id:
+            raise ErrorDeDatos("vincular push", "UniqueViolation")
+        if plano["canal"] != "celular":
+            raise ErrorDeDatos("vincular push", "CheckViolation")
+        plano["pn_transaccion_id"] = transaccion_id
+
+    async def vincular_enlace(
+        self, cobro_id: str, enlace_id: str, enlace_url: str, espera: float = 5
+    ) -> tuple[str, str | None] | None:
+        """Conserva el enlace si otra petición ya lo guardó (spec 007, RF-002, RF-073)."""
+        plano = self.datos.cobros.get(cobro_id)
+        if plano is None:
+            return None
+        if plano["enlace_id"] is not None:
+            return plano["enlace_id"], plano["enlace_url"]
+        dueno = await self.cargar_por_enlace(enlace_id, espera)
+        if dueno is not None and dueno.id != cobro_id:
+            raise ErrorDeDatos("vincular enlace", "UniqueViolation")
+        if plano["canal"] != "celular":
+            raise ErrorDeDatos("vincular enlace", "CheckViolation")
+        plano["enlace_id"] = enlace_id
+        plano["enlace_url"] = enlace_url
+        return enlace_id, enlace_url
+
+    async def cancelar_dudoso(
+        self, cobro_id: str, cancelado_en: int, espera: float = 5
+    ) -> int | None:
+        """Guarda la cancelación de un push sin respuesta (spec 007, RF-008, DP-2)."""
+        del espera
+        plano = self.datos.cobros.get(cobro_id)
+        if plano is None:
+            return None
+        if plano["cancelado_en"] is None:
+            plano["cancelado_en"] = cancelado_en
+        plano["pn_transaccion_id"] = None
+        return plano["cancelado_en"]
+
+    async def contar_al_celular_desde(
+        self, negocio_id: str, desde: float, espera: float = 5
+    ) -> int:
+        """Cuenta los cobros al celular del negocio, incluidos los cancelados (spec 007, RF-056)."""
+        del espera
+        return sum(
+            plano["negocio_id"] == negocio_id and plano["creado_en"] >= desde
+            for plano in self.datos.cobros.values()
+            if plano["canal"] == "celular"
+        )
+
+    async def contar_celular_desde(self, celular: str, desde: float, espera: float = 5) -> int:
+        """Cuenta los cobros dirigidos a ese celular (spec 007, RF-068)."""
+        del espera
+        return sum(
+            plano["celular"] == celular and plano["creado_en"] >= desde
+            for plano in self.datos.cobros.values()
+            if plano["canal"] == "celular"
+        )
+
     async def cobros_con_ventana_terminada(
         self, desde: float, hasta: float, espera: float = 5
     ) -> list[Cobro]:
-        """(desde, hasta], solo con QR, en orden de ``fin_ventana`` (spec 003, RF-061)."""
+        """Cobros consultables ordenados por fin de ventana (spec 003, RF-061; spec 007, RF-007)."""
         del espera
         planos = [
             plano
             for plano in self.datos.cobros.values()
-            if plano["codi_qr_id"] and desde < plano["fin_ventana"] <= hasta
+            if desde < plano["fin_ventana"] <= hasta
+            and (
+                plano["codi_qr_id"]
+                if plano["canal"] == "qr"
+                else plano["pn_transaccion_id"] or plano["enlace_id"]
+            )
         ]
         planos.sort(key=lambda plano: plano["fin_ventana"])
         return [self._armar(plano) for plano in planos]
@@ -672,6 +815,7 @@ class AlmacenEnMemoria(Almacen):
                 pagado_en=pago["pagado_en"],
                 fuente=pago["fuente"],
                 monto_del_cobro=monto,
+                metodo=pago.get("metodo"),
             )
             for pago in sorted(plano["pagos"], key=lambda pago: pago["numero"])
         ]
@@ -690,6 +834,16 @@ class AlmacenEnMemoria(Almacen):
             qr_imagen=plano["qr_imagen"],
             cancelado_en=plano["cancelado_en"],
             dispositivo_hash=plano["dispositivo_hash"],
+            canal=plano["canal"],
+            celular=plano["celular"],
+            pn_transaccion_id=plano["pn_transaccion_id"],
+            enlace_id=plano["enlace_id"],
+            enlace_url=plano["enlace_url"],
+            avisar_whatsapp=plano["avisar_whatsapp"],
+            whatsapp_aviso=plano["whatsapp_aviso"],
+            whatsapp_confirmacion=plano["whatsapp_confirmacion"],
+            whatsapp_aviso_id=plano["whatsapp_aviso_id"],
+            whatsapp_confirmacion_id=plano["whatsapp_confirmacion_id"],
             pagos=pagos,
         )
 
@@ -725,6 +879,16 @@ def _plano_de(cobro: Cobro) -> _CobroPlano:
         "qr_imagen": cobro.qr_imagen,
         "cancelado_en": cobro.cancelado_en,
         "dispositivo_hash": cobro.dispositivo_hash,
+        "canal": cobro.canal,
+        "celular": cobro.celular,
+        "pn_transaccion_id": cobro.pn_transaccion_id,
+        "enlace_id": cobro.enlace_id,
+        "enlace_url": cobro.enlace_url,
+        "avisar_whatsapp": cobro.avisar_whatsapp,
+        "whatsapp_aviso": cobro.whatsapp_aviso,
+        "whatsapp_confirmacion": cobro.whatsapp_confirmacion,
+        "whatsapp_aviso_id": cobro.whatsapp_aviso_id,
+        "whatsapp_confirmacion_id": cobro.whatsapp_confirmacion_id,
         "pagos": [],
     }
 

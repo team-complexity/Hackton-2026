@@ -1,3 +1,9 @@
+import {
+  actualizar_boton_celular,
+  crear_vista_celular,
+  crear_vista_espera_celular,
+  pintar_espera_celular,
+} from "./a_distancia.js";
 import { cobrar_activo, evaluar_expresion, monto_libre_activo } from "./teclado.js";
 
 const TEXTO_GENERANDO = "Generando QR…";
@@ -22,8 +28,10 @@ function asegurar() {
   listas = true;
   raiz.append(
     crear_teclado(),
+    crear_vista_celular(),
     crear_generando(),
     crear_qr(),
+    crear_vista_espera_celular(),
     crear_vencido(),
     crear_pagado(),
     crear_error(),
@@ -122,7 +130,16 @@ function crear_teclado() {
   cobrar.type = "button";
   cobrar.setAttribute("data-prueba", "cobrar");
   cobrar.textContent = "Cobrar";
-  vista.append(cobrar);
+  const acciones = document.createElement("div");
+  acciones.className = "acciones-celular acciones-cobro";
+  const enviar = crear_tecla("enviar-al-celular", "Enviar al celular");
+  acciones.append(cobrar, enviar);
+  const aviso_duracion = document.createElement("p");
+  aviso_duracion.id = "aviso-duracion-celular";
+  aviso_duracion.hidden = true;
+  aviso_duracion.setAttribute("role", "status");
+  aviso_duracion.textContent = "Elige una duración";
+  vista.append(acciones, aviso_duracion);
 
   const libre = document.createElement("button");
   libre.type = "button";
@@ -350,6 +367,10 @@ function crear_pagado() {
   const concepto = document.createElement("p");
   concepto.setAttribute("data-prueba", "pagado-concepto");
 
+  const detalles = document.createElement("p");
+  detalles.setAttribute("data-prueba", "pagado-detalles-celular");
+  detalles.hidden = true;
+
   const distinto = document.createElement("p");
   distinto.setAttribute("data-prueba", "pagado-distinto");
   distinto.hidden = true;
@@ -374,6 +395,7 @@ function crear_pagado() {
     anuncio,
     monto,
     concepto,
+    detalles,
     distinto,
     numero,
     total,
@@ -483,12 +505,33 @@ export function mostrar_teclado(estado) {
     mensaje.textContent = estado.mensaje ?? "";
   }
   const duracion = estado.duracion_segundos ?? 600;
+  actualizar_boton_celular(
+    document.querySelector('[data-prueba="enviar-al-celular"]'),
+    document.getElementById("aviso-duracion-celular"),
+    expresion,
+    duracion,
+  );
   for (const chip of document.querySelectorAll('[data-prueba^="duracion-"]')) {
     const nombre = chip.getAttribute("data-prueba") ?? "";
     const valor = Number(nombre.slice("duracion-".length));
     chip.setAttribute("aria-checked", valor === duracion ? "true" : "false");
   }
   mostrar_solo("vista-teclado");
+}
+
+/** Abre el formulario de cobro al celular y enfoca el campo (spec 007, RF-057). */
+export function mostrar_formulario_celular() {
+  asegurar();
+  mostrar_solo("vista-celular");
+  document.getElementById("celular")?.focus();
+}
+
+/** Muestra el cobro a distancia en lugar del QR (spec 007, RF-009). */
+export function mostrar_cobro_en_espera(datos) {
+  asegurar();
+  const vista = document.querySelector('[data-prueba="vista-espera-celular"]');
+  pintar_espera_celular(vista, { ...datos, monto_formateado: texto_monto(datos.monto) });
+  mostrar_solo("vista-espera-celular");
 }
 
 /**
@@ -591,6 +634,10 @@ export function mostrar_qr(datos) {
  */
 export function mostrar_pagado(datos) {
   asegurar();
+  const detalles = detalles_del_pago(datos);
+  const nodo_detalles = document.querySelector('[data-prueba="pagado-detalles-celular"]');
+  nodo_detalles.textContent = detalles.join(" · ");
+  nodo_detalles.hidden = detalles.length === 0;
   const anuncio = document.querySelector('[data-prueba="anuncio-pago"]');
   if (anuncio) {
     let texto = `Se recibió un pago de ${pesos(datos.monto_recibido)}.`;
@@ -600,7 +647,7 @@ export function mostrar_pagado(datos) {
     if (Number(datos.numero) >= 2) {
       texto = `Pago ${datos.numero} recibido. Total acumulado: ${pesos(datos.total)}.`;
     }
-    anuncio.textContent = texto;
+    anuncio.textContent = [texto, ...detalles].join(" ");
   }
   const titulo = document.querySelector('[data-prueba="pagado"]');
   if (titulo) {
@@ -637,7 +684,7 @@ export function mostrar_pagado(datos) {
   }
   const otra_vez = document.querySelector('[data-prueba="mostrar-qr"]');
   if (otra_vez) {
-    otra_vez.hidden = !datos.vigente;
+    otra_vez.hidden = !datos.vigente || datos.canal === "celular";
   }
   mostrar_solo("vista-pagado");
   const vista = document.querySelector('[data-prueba="vista-pagado"]');
@@ -690,7 +737,7 @@ export function mostrar_vencido(cobro, con_espera) {
   asegurar();
   const titulo = document.querySelector('[data-prueba="vencido"]');
   if (titulo) {
-    titulo.textContent = "QR vencido";
+    titulo.textContent = cobro.canal === "celular" ? "Cobro vencido" : "QR vencido";
   }
   const monto = document.querySelector('[data-prueba="vencido-monto"]');
   if (monto) {
@@ -740,9 +787,10 @@ export function mostrar_error() {
  *
  * @param {number | string | null | undefined} monto
  * @param {string} concepto
+ * @param {object} [datos] canal, método y doble pago (spec 007, RF-060, RF-061, RF-080)
  * @returns {HTMLButtonElement | null}
  */
-export function mostrar_aviso_anterior(monto, concepto) {
+export function mostrar_aviso_anterior(monto, concepto, datos) {
   const raiz = document.getElementById("vistas");
   if (!raiz) {
     return null;
@@ -756,12 +804,29 @@ export function mostrar_aviso_anterior(monto, concepto) {
   const aviso = document.createElement("button");
   aviso.type = "button";
   aviso.setAttribute("data-prueba", "aviso-anterior");
-  aviso.textContent = `Pago de un cobro anterior: ${pesos(monto)} ${concepto}`.trim();
+  const texto = `Pago de un cobro anterior: ${pesos(monto)} ${concepto}`.trim();
+  aviso.textContent = [texto, ...detalles_del_pago(datos)].join(" · ");
   aviso.addEventListener("click", () => {
     aviso.hidden = true;
   });
   caja.append(aviso);
   return aviso;
+}
+
+function detalles_del_pago({ canal, metodo, pagado_dos_veces } = {}) {
+  if (canal !== "celular") {
+    return [];
+  }
+  const detalles = ["al celular"];
+  if (metodo === "CARD") {
+    detalles.push("Tarjeta");
+  } else if (metodo === "CODI") {
+    detalles.push("CoDi");
+  }
+  if (pagado_dos_veces === true) {
+    detalles.push("Pagado dos veces");
+  }
+  return detalles;
 }
 
 /**

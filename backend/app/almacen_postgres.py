@@ -37,8 +37,13 @@ _Fila = dict[str, object]
 _SQL_INSERTAR_COBRO = """
 insert into cobros (
     id, negocio_id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
-    creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
-) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash,
+    canal, celular, pn_transaccion_id, enlace_id, enlace_url, avisar_whatsapp,
+    whatsapp_aviso, whatsapp_confirmacion, whatsapp_aviso_id, whatsapp_confirmacion_id
+) values (
+    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+)
 """
 
 _SQL_GUARDAR_QR = """
@@ -49,6 +54,24 @@ where id = %s
 
 _SQL_BORRAR = "delete from cobros where id = %s"
 
+_SQL_VINCULAR_PUSH = """
+update cobros set pn_transaccion_id = %s where id = %s
+"""
+
+_SQL_VINCULAR_ENLACE = """
+update cobros set enlace_id = %s, enlace_url = %s
+where id = %s and enlace_id is null
+returning enlace_id, enlace_url
+"""
+
+_SQL_ENLACE_GUARDADO = "select enlace_id, enlace_url from cobros where id = %s"
+
+_SQL_CANCELAR_DUDOSO = """
+update cobros set cancelado_en = coalesce(cancelado_en, %s), pn_transaccion_id = null
+where id = %s
+returning cancelado_en
+"""
+
 _SQL_CANCELAR = """
 update cobros
 set cancelado_en = %s
@@ -58,8 +81,8 @@ where id = %s and cancelado_en is null
 _SQL_PAGO = """
 insert into pagos (
     cobro_id, transaccion_id, numero, monto_recibido, monto_base,
-    pagado_en, fuente, registrado_en
-) values (%s, %s, %s, %s, %s, %s, %s, %s)
+    pagado_en, fuente, registrado_en, metodo
+) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
 on conflict (transaccion_id) do nothing
 returning id
 """
@@ -72,30 +95,36 @@ on conflict (webhook_id) do nothing
 
 _SQL_AVISO_VISTO = "select 1 from avisos_webhook where webhook_id = %s"
 
-_SQL_POR_ID = """
+_SQL_LEER_COBRO = """
 select id, negocio_id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
-       creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
+       creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash,
+       canal, celular, pn_transaccion_id, enlace_id, enlace_url, avisar_whatsapp,
+       whatsapp_aviso, whatsapp_confirmacion, whatsapp_aviso_id, whatsapp_confirmacion_id
 from cobros
-where id = %s
 """
 
-_SQL_POR_QR = """
-select id, negocio_id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
-       creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
-from cobros
-where codi_qr_id = %s
-"""
-
-_SQL_VENTANA = """
-select id, negocio_id, monto, concepto, num_ref, codi_qr_id, qr, qr_imagen,
-       creado_en, expira_en, fin_ventana, cancelado_en, dispositivo_hash
-from cobros
+_SQL_POR_ID = _SQL_LEER_COBRO + "where id = %s"
+_SQL_POR_QR = _SQL_LEER_COBRO + "where codi_qr_id = %s"
+_SQL_POR_PUSH = _SQL_LEER_COBRO + "where pn_transaccion_id = %s"
+_SQL_POR_ENLACE = _SQL_LEER_COBRO + "where enlace_id = %s"
+_SQL_VENTANA = (
+    _SQL_LEER_COBRO
+    + """
 where fin_ventana > %s
   and fin_ventana <= %s
-  and codi_qr_id is not null
-  and codi_qr_id <> ''
+  and (
+    (canal = 'qr' and nullif(codi_qr_id, '') is not null)
+    or (canal = 'celular' and (pn_transaccion_id is not null or enlace_id is not null))
+  )
 order by fin_ventana
 """
+)
+
+_SQL_CONTAR_CELULAR_DESDE = """
+select count(*) as total from cobros where canal = 'celular' and creado_en >= %s
+"""
+_SQL_CONTAR_POR_NEGOCIO = _SQL_CONTAR_CELULAR_DESDE + "and negocio_id = %s"
+_SQL_CONTAR_POR_CELULAR = _SQL_CONTAR_CELULAR_DESDE + "and celular = %s"
 
 _SQL_GUARDAR_DISPOSITIVO = """
 insert into dispositivos (
@@ -152,7 +181,7 @@ order by creada_en
 
 _SQL_PAGOS = """
 select cobro_id, transaccion_id, numero, monto_recibido, monto_base,
-       pagado_en, fuente
+       pagado_en, fuente, metodo
 from pagos
 where cobro_id = any(%s)
 order by numero
@@ -174,12 +203,12 @@ insert into negocios (id, nombre, correo, contrasena_hash)
 values (%s, %s, %s, %s)
 """
 _SQL_CUENTA_POR_CORREO = """
-select id, nombre, correo, contrasena_hash
+select id, nombre, correo, contrasena_hash, plan
 from negocios
 where lower(correo) = %s
 """
 _SQL_CUENTA_POR_ID = """
-select id, nombre, correo, contrasena_hash
+select id, nombre, correo, contrasena_hash, plan
 from negocios
 where id = %s
 """
@@ -188,7 +217,7 @@ insert into sesiones_autenticacion (token_hash, negocio_id, creada_en, expira_en
 values (%s, %s, %s, %s)
 """
 _SQL_CUENTA_DE_SESION = """
-select negocios.id, negocios.nombre, negocios.correo, negocios.contrasena_hash
+select negocios.id, negocios.nombre, negocios.correo, negocios.contrasena_hash, negocios.plan
 from sesiones_autenticacion
 join negocios on negocios.id = sesiones_autenticacion.negocio_id
 where sesiones_autenticacion.token_hash = %s
@@ -308,11 +337,13 @@ class AlmacenPostgres(Almacen):
         webhook_id: str | None = None,
         tipo_aviso: str = "",
         espera: float = 5,
+        metodo: str | None = None,
     ) -> bool:
         """Inserta el pago y, si viene, el aviso, en una transacción (spec 003, RF-007, DP-9).
 
         Devuelve verdadero solo si el ``insert`` del pago devolvió fila.
         No guarda datos de quien paga: no hay columna para ellos (RF-009).
+        Conserva el método informado por pey (spec 007, RF-060).
         """
 
         async def trabajo() -> bool:
@@ -329,6 +360,7 @@ class AlmacenPostgres(Almacen):
                         _instante(pagado_en),
                         fuente,
                         ahora,
+                        metodo,
                     ),
                 )
                 fila = await cursor.fetchone()
@@ -362,34 +394,105 @@ class AlmacenPostgres(Almacen):
 
     async def cargar_por_id(self, cobro_id: str, espera: float = 5) -> Cobro | None:
         """Arma el cobro y sus pagos ordenados por número (spec 003, RF-005, RF-008)."""
-
-        async def trabajo() -> Cobro | None:
-            async with self._conexion(espera) as conexion:
-                cursor = await conexion.execute(_SQL_POR_ID, (cobro_id,))
-                fila = await cursor.fetchone()
-                if fila is None:
-                    return None
-                return (await self._armar_varios(conexion, [fila]))[0]
-
-        return await self._correr("cargar cobro", espera, trabajo)
+        return await self._cargar_un_cobro(_SQL_POR_ID, cobro_id, espera)
 
     async def cargar_por_codi_qr(self, codi_qr_id: str, espera: float = 5) -> Cobro | None:
         """Arma el cobro a partir del id de pey (spec 003, RF-005)."""
+        return await self._cargar_un_cobro(_SQL_POR_QR, codi_qr_id, espera)
+
+    async def cargar_por_pn_transaccion(
+        self, transaccion_id: str, espera: float = 5
+    ) -> Cobro | None:
+        """Arma el cobro por el id del push (spec 007, RF-006)."""
+        return await self._cargar_un_cobro(_SQL_POR_PUSH, transaccion_id, espera)
+
+    async def cargar_por_enlace(self, enlace_id: str, espera: float = 5) -> Cobro | None:
+        """Arma el cobro por el id del enlace (spec 007, RF-006)."""
+        return await self._cargar_un_cobro(_SQL_POR_ENLACE, enlace_id, espera)
+
+    async def _cargar_un_cobro(
+        self, consulta: str, identificador: str, espera: float
+    ) -> Cobro | None:
 
         async def trabajo() -> Cobro | None:
             async with self._conexion(espera) as conexion:
-                cursor = await conexion.execute(_SQL_POR_QR, (codi_qr_id,))
+                cursor = await conexion.execute(consulta, (identificador,))
                 fila = await cursor.fetchone()
                 if fila is None:
                     return None
                 return (await self._armar_varios(conexion, [fila]))[0]
 
         return await self._correr("cargar cobro", espera, trabajo)
+
+    async def vincular_push(self, cobro_id: str, transaccion_id: str, espera: float = 5) -> None:
+        """Guarda el identificador único de la transacción de push (spec 007, RF-005, RF-006)."""
+
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(_SQL_VINCULAR_PUSH, (transaccion_id, cobro_id))
+
+        await self._correr("vincular push", espera, trabajo)
+
+    async def vincular_enlace(
+        self, cobro_id: str, enlace_id: str, enlace_url: str, espera: float = 5
+    ) -> tuple[str, str | None] | None:
+        """Devuelve el enlace definitivo aunque otra petición lo haya creado (spec 007, RF-073)."""
+
+        async def trabajo() -> tuple[str, str | None] | None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(
+                    _SQL_VINCULAR_ENLACE, (enlace_id, enlace_url, cobro_id)
+                )
+                if await cursor.fetchone() is not None:
+                    return enlace_id, enlace_url
+                # Una nueva sentencia ve el enlace confirmado por una transacción concurrente.
+                cursor = await conexion.execute(_SQL_ENLACE_GUARDADO, (cobro_id,))
+                fila = await cursor.fetchone()
+                if fila is None or fila["enlace_id"] is None:
+                    return None
+                return str(fila["enlace_id"]), _texto_o_nada(fila["enlace_url"])
+
+        return await self._correr("vincular enlace", espera, trabajo)
+
+    async def cancelar_dudoso(
+        self, cobro_id: str, cancelado_en: int, espera: float = 5
+    ) -> int | None:
+        """Cancela el cobro y deja vacío el id de push (spec 007, RF-008, DP-2)."""
+
+        async def trabajo() -> int | None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(
+                    _SQL_CANCELAR_DUDOSO, (_instante(cancelado_en), cobro_id)
+                )
+                fila = await cursor.fetchone()
+                return None if fila is None else _unix_o_nada(fila["cancelado_en"])
+
+        return await self._correr("cancelar cobro dudoso", espera, trabajo)
+
+    async def contar_al_celular_desde(
+        self, negocio_id: str, desde: float, espera: float = 5
+    ) -> int:
+        """Cuenta los cobros al celular de la cuenta (spec 007, RF-056)."""
+        return await self._contar_cobros(_SQL_CONTAR_POR_NEGOCIO, negocio_id, desde, espera)
+
+    async def contar_celular_desde(self, celular: str, desde: float, espera: float = 5) -> int:
+        """Cuenta los cobros dirigidos al celular (spec 007, RF-068)."""
+        return await self._contar_cobros(_SQL_CONTAR_POR_CELULAR, celular, desde, espera)
+
+    async def _contar_cobros(self, consulta: str, valor: str, desde: float, espera: float) -> int:
+        async def trabajo() -> int:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(consulta, (_instante(desde), valor))
+                fila = await cursor.fetchone()
+                assert fila is not None
+                return int(str(fila["total"]))
+
+        return await self._correr("contar cobros al celular", espera, trabajo)
 
     async def cobros_con_ventana_terminada(
         self, desde: float, hasta: float, espera: float = 5
     ) -> list[Cobro]:
-        """(desde, hasta], solo con QR, en orden de ``fin_ventana`` (spec 003, RF-061)."""
+        """Cobros consultables ordenados por fin de ventana (spec 003, RF-061; spec 007, RF-007)."""
 
         async def trabajo() -> list[Cobro]:
             async with self._conexion(espera) as conexion:
@@ -673,6 +776,16 @@ class AlmacenPostgres(Almacen):
             qr_imagen=_texto_o_nada(fila["qr_imagen"]),
             cancelado_en=_unix_o_nada(fila["cancelado_en"]),
             dispositivo_hash=_hash_o_nada(fila["dispositivo_hash"]),
+            canal=str(fila["canal"]),
+            celular=_texto_o_nada(fila["celular"]),
+            pn_transaccion_id=_texto_o_nada(fila["pn_transaccion_id"]),
+            enlace_id=_texto_o_nada(fila["enlace_id"]),
+            enlace_url=_texto_o_nada(fila["enlace_url"]),
+            avisar_whatsapp=bool(fila["avisar_whatsapp"]),
+            whatsapp_aviso=_texto_o_nada(fila["whatsapp_aviso"]),
+            whatsapp_confirmacion=_texto_o_nada(fila["whatsapp_confirmacion"]),
+            whatsapp_aviso_id=_texto_o_nada(fila["whatsapp_aviso_id"]),
+            whatsapp_confirmacion_id=_texto_o_nada(fila["whatsapp_confirmacion_id"]),
             pagos=[_pago(pago, monto) for pago in ordenados],
         )
 
@@ -704,6 +817,16 @@ def _parametros_cobro(cobro: Cobro) -> tuple[object, ...]:
         _instante(cobro.fin_ventana),
         _instante(cobro.cancelado_en),
         cobro.dispositivo_hash,
+        cobro.canal,
+        cobro.celular,
+        cobro.pn_transaccion_id,
+        cobro.enlace_id,
+        cobro.enlace_url,
+        cobro.avisar_whatsapp,
+        cobro.whatsapp_aviso,
+        cobro.whatsapp_confirmacion,
+        cobro.whatsapp_aviso_id,
+        cobro.whatsapp_confirmacion_id,
     )
 
 
@@ -717,6 +840,7 @@ def _pago(fila: _Fila, monto_del_cobro: Decimal | None) -> Pago:
         pagado_en=_unix_entero(_fecha(fila["pagado_en"])),
         fuente=str(fila["fuente"]),
         monto_del_cobro=monto_del_cobro,
+        metodo=_texto_o_nada(fila["metodo"]),
     )
 
 
@@ -813,6 +937,7 @@ def _cuenta(fila: _Fila) -> Cuenta:
         nombre=str(fila["nombre"]),
         correo=str(fila["correo"]),
         contrasena_hash=str(fila["contrasena_hash"]),
+        plan=str(fila["plan"]),
     )
 
 

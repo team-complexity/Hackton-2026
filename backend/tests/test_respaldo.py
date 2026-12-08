@@ -11,7 +11,8 @@ from app.cobros import RepositorioCobros
 from app.eventos import Difusor
 from app.pey import ClientePey, ErrorPey, PagoPey
 from app.reloj import RelojFalso
-from tests.conftest import BASE_PEY_DE_PRUEBA, PeySimulado
+from app.respaldo import ConsultaDeRespaldo
+from tests.conftest import BASE_PEY_DE_PRUEBA, CELULAR_FICTICIO, PeySimulado
 
 
 def test_sin_webhook_el_estado_se_confirma_consultando_a_pey(cliente, pey, reloj) -> None:
@@ -360,3 +361,50 @@ async def test_si_el_almacen_rechaza_los_datos_la_consulta_lo_registra_como_rech
         for linea in lineas
     )
     assert not any("sin respuesta" in linea for linea in lineas)
+
+
+async def _consulta_al_celular(pey: PeySimulado, canal_de_pago: str) -> None:
+    reloj = RelojFalso(inicio=1_794_700_000)
+    repositorio = RepositorioCobros(AlmacenEnMemoria(reloj=reloj), reloj)
+    cobro = repositorio.nuevo(Decimal(100), "Pastel", 600, reloj.ahora())
+    cobro.canal = "celular"
+    cobro.celular = CELULAR_FICTICIO
+    pago = {
+        "id": "push-1", "transactionId": "tarjeta-1", "amount": 100,
+        "amountBreakdown": {"base": 100}, "datePaid": int(reloj.ahora()), "status": "PAID",
+    }
+    if canal_de_pago == "push":
+        cobro.pn_transaccion_id = "push-1"
+        ruta = "/transaction/push-1"
+        pey.respuestas_a_distancia["GET", ruta] = (200, pago | {"paymentMethod": "CODI"})
+        metodo = "CODI"
+    else:
+        cobro.enlace_id = "enlace-1"
+        ruta = "/payment-link/enlace-1"
+        pey.respuestas_a_distancia["GET", ruta] = (
+            200, {"status": "PAID", "transactions": [pago | {"paymentMethod": "CARD"}]}
+        )
+        metodo = "CARD"
+    await repositorio.guardar_nuevo(cobro)
+    http = httpx.AsyncClient(transport=httpx.MockTransport(pey))
+    cliente = ClientePey(BASE_PEY_DE_PRUEBA, "llave-falsa", http)
+    consulta = ConsultaDeRespaldo(cliente, repositorio, Difusor(), reloj)
+    try:
+        await consulta.consultar(cobro, 0)
+        assert [solicitud.url.path for solicitud in pey.solicitudes] == [ruta]
+        assert cobro.estado(reloj.ahora()) == "pagado"
+        assert (cobro.pagos[0].fuente, cobro.pagos[0].metodo) == ("consulta", metodo)
+    finally:
+        await cliente.cerrar()
+
+
+@pytest.mark.asyncio
+async def test_la_consulta_de_respaldo_encuentra_el_push_pagado(pey: PeySimulado) -> None:
+    """El servidor recupera un push aunque no llegue el webhook (spec 007, RF-007)."""
+    await _consulta_al_celular(pey, "push")
+
+
+@pytest.mark.asyncio
+async def test_la_consulta_de_respaldo_encuentra_el_enlace_pagado(pey: PeySimulado) -> None:
+    """El servidor recupera un pago del enlace y su método (spec 007, RF-007, RF-060)."""
+    await _consulta_al_celular(pey, "enlace")

@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-06 (`E-1` a `E-5`, `QA-1` a `QA-7`; `C-19` aplicado)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-12-06 (`DP-1` a `DP-16`, `QP-1` a `QP-9`)
 - **Fecha**: 2026-12-06
-- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. Ninguna fase ha empezado.
+- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). F4 cerrada el 2026-12-08 sin el pago real de push y enlace (TK-12, TK-14). Pendiente la revisión de Juan de la migración `0007`.
 - **Entrada**: los documentos de `specs/007-cobro-a-distancia-whatsapp/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -100,7 +100,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 **Prueba independiente**: el panel de Meta muestra la app, el número de prueba, los teléfonos registrados, el token permanente y las tres plantillas enviadas; la app del banco del celular de prueba muestra CoDi activo.
 
-- [ ] T001 Crear la app de Meta con WhatsApp Cloud API, registrar los teléfonos del equipo y poner las 4 variables en `backend/.env`
+- [x] T001 Crear la app de Meta con WhatsApp Cloud API, registrar los teléfonos del equipo y poner las 4 variables en `backend/.env`
   - Portafolio comercial gratuito de Meta (no hace falta WhatsApp Business ni verificar la empresa, QP-7).
   - Destinatarios de prueba: solo teléfonos del equipo, máximo 5.
   - Usuario del sistema administrador con permiso `whatsapp_business_messaging` y **token permanente** (no el temporal de la pantalla de prueba, que vence a las 24 horas). Si Meta no deja crearlo sin verificar la empresa, se anota como `TK-n` y se usa el temporal renovado a mano del 10 al 14.
@@ -108,19 +108,19 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-053 (prerrequisito de RF-011 a RF-027)
   - **Dep.**: ninguna
   - **Hecho cuando**: Hugo confirma en la sección F0 de la guía de verificación, sin valores, que las 4 variables están puestas y el token es permanente.
-- [ ] T002 [P] Pedir a Meta las tres plantillas de utilidad en `es_MX` con los textos de `research.md` R-6
-  - `aviso_de_cobro`: «{{1}} te envió un cobro de {{2}} por {{3}}. Acéptalo en la app de tu banco, en CoDi.»
-  - `enlace_de_pago`: «{{1}} te envió un enlace para pagar {{2}} por {{3}}: {{4}}» (QP-6)
+- [x] T002 [P] Pedir a Meta las tres plantillas de utilidad en `es_MX` con los textos de `research.md` R-6
+  - `aviso_de_cobro`: «Hola, {{1}} te envió un cobro de {{2}} por {{3}}. Acéptalo en la app de tu banco, en CoDi.»
+  - `enlace_de_pago`: «Hola, {{1}} te envió un enlace para pagar {{2}} por {{3}}: {{4}} ¡Gracias!» (QP-6)
   - `pago_confirmado`: «✅ Recibimos tu pago de {{1}} en {{2}}. ¡Gracias!»
   - **RF**: RF-022, RF-024, RF-063
   - **Dep.**: T001
   - **Hecho cuando**: las tres aparecen en el panel de Meta como enviadas o aprobadas; su estado queda en la guía de F0.
-- [ ] T003 [P] Confirmar que un celular del equipo tiene CoDi registrado en la app de su banco (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [x] T003 [P] Confirmar que un celular del equipo tiene CoDi registrado en la app de su banco (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Si el banco no muestra CoDi o los cobros por notificación, se prueba con otro banco del equipo (riesgo en `plan.md §11`).
   - **RF**: CE-001, CE-004 (prerrequisito)
   - **Dep.**: ninguna
   - **Hecho cuando**: la guía de F0 dice qué banco se usa y los últimos 4 dígitos del celular.
-- [ ] T004 Escribir la sección F0 de `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`
+- [x] T004 Escribir la sección F0 de `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`
   - Estado de T001 a T003, sin secretos ni celulares completos.
   - La prueba de humo del webhook de Meta por el Funnel (plan, F0) necesita la ruta de verificación del servidor, así que se hace en `T051`, en cuanto la ruta existe.
   - **RF**: —
@@ -139,7 +139,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Pruebas de F1 (primero, deben fallar antes de implementar)
 
-- [ ] T005 [P] Pruebas de la migración `0007` en `backend/tests/test_migraciones_postgres.py` y `backend/tests/test_esquema_postgres.py`
+- [X] T005 [P] Pruebas de la migración `0007` en `backend/tests/test_migraciones_postgres.py` y `backend/tests/test_esquema_postgres.py`
   - La `0007` se aplica sobre `0001` a `0006` y el comando de migraciones la lista.
   - `cobros` tiene `canal text not null default 'qr'`, `celular char(10)`, `pn_transaccion_id text`, `enlace_id text`, `enlace_url text`, `avisar_whatsapp boolean not null default false`, `whatsapp_aviso text`, `whatsapp_confirmacion text`, `whatsapp_aviso_id text` y `whatsapp_confirmacion_id text`; los cobros existentes quedan con `canal = 'qr'`.
   - Restricciones de `data-model.md §1`, cada una con un `insert` que falla: `canal in ('qr', 'celular')`; `celular ~ '^[0-9]{10}$'`; un cobro `'celular'` exige `celular`, `monto` y `expira_en`; un cobro `'qr'` no admite `celular`, `pn_transaccion_id` ni `enlace_id`; `whatsapp_aviso in ('pendiente', 'enviado', 'no_llego')`; `whatsapp_confirmacion in ('enviado', 'no_llego')`; `pn_transaccion_id` y `enlace_id` únicos.
@@ -150,7 +150,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-005, RF-016, RF-060, RF-061, RF-082
   - **Dep.**: ninguna
   - **Hecho cuando**: las pruebas existen y fallan (o se saltan sin `PRUEBAS_DATABASE_URL`) porque la `0007` no existe.
-- [ ] T006 [P] Pruebas del modelo en `backend/tests/test_modelo.py`
+- [X] T006 [P] Pruebas del modelo en `backend/tests/test_modelo.py`
   - `test_un_cobro_al_celular_publico_trae_los_ultimos_4_y_no_el_celular`: `publico()` trae `canal`, `celular_ultimos4`, `enlace_url`, `pagado_dos_veces` y `whatsapp`, y ningún valor del objeto contiene los 10 dígitos.
   - `test_un_cobro_con_qr_publico_trae_canal_qr_y_celular_ultimos4_nulo`.
   - `test_pagado_dos_veces_solo_en_cobros_al_celular_con_dos_pagos`.
@@ -160,7 +160,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-009, RF-010, RF-060, RF-061, RF-070, RF-080, RF-083
   - **Dep.**: ninguna
   - **Hecho cuando**: las pruebas existen y fallan porque faltan los campos.
-- [ ] T007 [P] Pruebas del almacén para el corte 1 en `backend/tests/test_almacen.py` (parametrizadas en memoria y Postgres)
+- [X] T007 [P] Pruebas del almacén para el corte 1 en `backend/tests/test_almacen.py` (parametrizadas en memoria y Postgres)
   - Guardar y recuperar un cobro al celular con todos sus campos (también con `cargar_por_id`).
   - `cargar_por_pn_transaccion`, `cargar_por_enlace` (por `enlace_id`) y la búsqueda por id para el respaldo del aviso (DP-14).
   - `vincular_push(cobro, transaccion_id)` y `vincular_enlace(cobro, enlace_id, enlace_url)`; el segundo enlace del mismo cobro no se guarda.
@@ -171,7 +171,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-005, RF-056, RF-060, RF-068, RF-070, RF-071
   - **Dep.**: ninguna
   - **Hecho cuando**: las pruebas existen y fallan porque faltan los métodos.
-- [ ] T008 [P] Pruebas del cliente de pey en `backend/tests/test_pey_a_distancia.py` (nuevo), con `PeySimulado` ampliado en `backend/tests/conftest.py`
+- [X] T008 [P] Pruebas del cliente de pey en `backend/tests/test_pey_a_distancia.py` (nuevo), con `PeySimulado` ampliado en `backend/tests/conftest.py`
   - `PeySimulado` aprende `POST /codi/pn`, `POST /payment-link/create`, `GET /transaction/{id}` y `GET /payment-link/{id}`, con respuestas programables y errores 400, 429, 500, 503 y tiempo agotado.
   - `test_crear_push_manda_monto_celular_concepto_duracion_numref_y_metadata`: cuerpo `amount`, `phoneNumber` (10 dígitos), `concept`, `expiration`, `numRef` y `metadata: {"cobro_id": …}`; devuelve `transactionId`.
   - `test_un_400_del_push_es_rechazo_seguro` y `test_tiempo_agotado_o_500_del_push_es_respuesta_dudosa` (`ErrorPey` con `estado` 400 frente a `estado` 0 por `"sin conexión"` o 500, QP-1).
@@ -180,7 +180,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-001, RF-002, RF-007, RF-008, RF-059, RF-060, RF-074, RF-075, RF-076
   - **Dep.**: ninguna
   - **Hecho cuando**: las pruebas existen y fallan porque faltan los métodos del cliente.
-- [ ] T009 [P] Pruebas del webhook de pey con los eventos nuevos en `backend/tests/test_aviso_pey_a_distancia.py` (nuevo)
+- [X] T009 [P] Pruebas del webhook de pey con los eventos nuevos en `backend/tests/test_aviso_pey_a_distancia.py` (nuevo)
   - `test_el_aviso_de_un_push_pagado_registra_el_pago_una_vez` (reenvío con otro `webhook-id`: un solo pago).
   - `test_un_aviso_de_push_que_llega_antes_que_la_respuesta_encuentra_el_cobro`: usa el **ejemplo exacto** de la documentación de pey (`metadata.externalMetadata.cobro_id`, QP-2).
   - `test_el_pago_de_un_push_dudoso_entra_como_pago_tardio`: cobro cancelado sin `pn_transaccion_id` se encuentra por `externalMetadata` y queda pagado (QP-1).
@@ -193,10 +193,11 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - `test_un_aviso_de_push_con_la_base_caida_se_reintenta`: 503 y la cola de reintentos lo procesa después.
   - `test_el_pago_de_un_push_avisa_al_dispositivo_del_dueno` (QP-3): el cobro con `dispositivo_hash` dispara el notificador de la spec 005.
   - `test_los_registros_del_aviso_no_traen_el_celular_completo` (`caplog`).
+  - Agregadas en la revisión de F1 (TK-4): `test_un_aviso_del_enlace_con_monto_invalido_responde_400`, `test_la_referencia_del_push_solo_encuentra_un_cobro_al_celular_sin_push` (ni un QR ni un cobro con otro push) y `test_una_referencia_que_no_coincide_advierte_y_registra_en_el_cobro_de_pey`.
   - **RF**: RF-006, RF-007, RF-054, RF-060, RF-061, RF-074, RF-075, RF-076, RF-079
   - **Dep.**: T008 (usa los ayudantes de `conftest.py`)
   - **Hecho cuando**: las pruebas existen y fallan porque el webhook ignora los eventos nuevos.
-- [ ] T010 [P] Pruebas de la consulta de respaldo y la conciliación por canal en `backend/tests/test_respaldo.py` y `backend/tests/test_conciliacion.py`
+- [X] T010 [P] Pruebas de la consulta de respaldo y la conciliación por canal en `backend/tests/test_respaldo.py` y `backend/tests/test_conciliacion.py`
   - `test_la_consulta_de_respaldo_encuentra_el_push_pagado` y `test_la_consulta_de_respaldo_encuentra_el_enlace_pagado`.
   - `test_la_conciliacion_de_un_cobro_al_celular_usa_pagos_del_cobro`.
   - Las pruebas existentes del QR siguen pasando sin cambios.
@@ -206,43 +207,44 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Implementación de F1
 
-- [ ] T011 Escribir `supabase/migraciones/0007_cobro_a_distancia.sql`
+- [X] T011 Escribir `supabase/migraciones/0007_cobro_a_distancia.sql`
   - Todo lo de `data-model.md` §1 a §7, en este orden: columnas y restricciones de `cobros`, índices, `pagos.metodo`, `contactos_whatsapp`, `drop view` y `create view cobros_con_estado` con `pagado_dos_veces` (como la `0005`, H-5), RLS y `revoke`.
   - Comentarios en español con el porqué (DP-2, DP-11, QA-6).
   - **RF**: RF-005, RF-016, RF-060, RF-061, RF-082
   - **Dep.**: T005
   - **Hecho cuando**: T005 pasa con PostgreSQL desechable y Juan revisó la migración.
-- [ ] T012 Agregar los campos nuevos de `Cobro` y `Pago` y su `publico()` en `backend/app/cobros.py`
+  - **Avance (2026-12-06)**: 48 pruebas de migración y esquema en PostgreSQL 17 desechable. Pendiente la revisión de Juan.
+- [X] T012 Agregar los campos nuevos de `Cobro` y `Pago` y su `publico()` en `backend/app/cobros.py`
   - `Cobro`: `canal`, `celular`, `pn_transaccion_id`, `enlace_id`, `enlace_url`, `avisar_whatsapp`, `whatsapp_aviso`, `whatsapp_confirmacion`, `whatsapp_aviso_id`, `whatsapp_confirmacion_id` (data-model §8). `RepositorioCobros.nuevo` acepta `canal`, `celular` y `avisar_whatsapp`.
   - `Pago.metodo`; `registrar_pago` lo recibe y lo guarda.
   - `publico()` según [crear-cobro-celular.md](contracts/crear-cobro-celular.md) §6; nunca el celular completo ni los ids de Meta.
   - **RF**: RF-009, RF-010, RF-060, RF-061, RF-080, RF-083
   - **Dep.**: T006
   - **Hecho cuando**: T006 pasa y las pruebas existentes del cobro siguen en verde.
-- [ ] T013 Agregar los métodos del corte 1 al almacén en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`, y `Cuenta.plan`
+- [X] T013 Agregar los métodos del corte 1 al almacén en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`, y `Cuenta.plan`
   - Los métodos de T007 en los dos almacenes, con `RepositorioCobros` como única entrada desde las rutas.
   - Los conteos usan `creado_en >= desde` y `canal = 'celular'`.
   - **RF**: RF-005, RF-056, RF-060, RF-068, RF-070, RF-071
   - **Dep.**: T007, T011, T012
   - **Hecho cuando**: T007 pasa en memoria y en PostgreSQL desechable.
-- [ ] T014 Agregar `crear_push`, `crear_enlace`, `consultar_transaccion`, `consultar_enlace` y `pagos_del_cobro` a `backend/app/pey.py`
+- [X] T014 Agregar `crear_push`, `crear_enlace`, `consultar_transaccion`, `consultar_enlace` y `pagos_del_cobro` a `backend/app/pey.py`
   - `crear_push` y `crear_enlace` esperan `ESPERA_CREAR_SEGUNDOS`; las consultas, `ESPERA_CONSULTA_SEGUNDOS`.
   - `pagos_del_cobro(cobro, vistas)` elige por canal ([webhook-pey-007.md](contracts/webhook-pey-007.md) §5) y solo devuelve pagos `PAID`, con `monto_base` y método.
   - **RF**: RF-001, RF-002, RF-007, RF-059, RF-060, RF-074, RF-075, RF-076
   - **Dep.**: T008
   - **Hecho cuando**: T008 pasa.
-- [ ] T015 Procesar `codi.pn.payment_received` y `payment_link.status_updated` en `POST /webhooks/pey` (`backend/app/main.py`) y generalizar `ReintentosDeAvisos` en `backend/app/tareas.py`
+- [X] T015 Procesar `codi.pn.payment_received` y `payment_link.status_updated` en `POST /webhooks/pey` (`backend/app/main.py`) y generalizar `ReintentosDeAvisos` en `backend/app/tareas.py`
   - Búsqueda, registro y respuestas según [webhook-pey-007.md](contracts/webhook-pey-007.md) §3 y §4; todo pago entra por `registrar_pago` con su `metodo`.
   - La cola de reintentos guarda el tipo de evento y el id con que se busca el cobro, para los tres tipos.
   - Registros con `type`, id del cobro, `transactionId` y `requestId`; nunca el celular completo.
   - **RF**: RF-006, RF-007, RF-054, RF-060, RF-061, RF-074, RF-075, RF-076, RF-079
   - **Dep.**: T009, T012, T013, T014
   - **Hecho cuando**: T009 pasa y `backend/tests/test_aviso_pey.py` sigue en verde.
-- [ ] T016 Usar `pagos_del_cobro` en `backend/app/respaldo.py` y `backend/app/tareas.py`
+- [X] T016 Usar `pagos_del_cobro` en `backend/app/respaldo.py` y `backend/app/tareas.py`
   - **RF**: RF-007
   - **Dep.**: T010, T014
   - **Hecho cuando**: T010 pasa y las pruebas del respaldo y la conciliación del QR siguen en verde.
-- [ ] T017 Cierre de F1: pruebas en verde (regla 5, con PostgreSQL desechable), sección F1 en `verification-guide.md` y commit sugerido
+- [X] T017 Cierre de F1: pruebas en verde (regla 5, con PostgreSQL desechable), sección F1 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): migración 0007, modelo y webhook de pey para push y enlace (F1)`.
   - **RF**: —
   - **Dep.**: T011 a T016
@@ -258,7 +260,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Pruebas de F2 (primero, deben fallar antes de implementar)
 
-- [ ] T018 [P] [US1] Pruebas de `POST /api/cobros/celular` en `backend/tests/test_cobro_al_celular.py` (nuevo)
+- [X] T018 [P] [US1] Pruebas de `POST /api/cobros/celular` en `backend/tests/test_cobro_al_celular.py` (nuevo)
   - `test_un_cobro_al_celular_pide_el_push_a_pey_con_la_duracion_elegida` (y 600 s si falta).
   - Validaciones con cero solicitudes a pey y sin guardar nada: `test_un_cobro_al_celular_sin_monto_se_rechaza` (`null`, ausente o 0: "Escribe el monto que vas a cobrar"); `test_un_celular_que_no_tiene_10_digitos_se_rechaza_sin_llamar_a_pey` (`+52 55…`, 9 y 11 dígitos: "Escribe los 10 dígitos del celular, sin +52"; con espacios y guiones se acepta); `test_una_duracion_de_cero_o_fuera_de_rango_se_rechaza`; el concepto y el `dispositivo` usan las reglas y mensajes de las specs 001 y 005.
   - `test_sin_sesion_responde_401` y `test_con_origin_ajeno_responde_403` sin leer el cuerpo.
@@ -273,7 +275,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-001, RF-003 a RF-008, RF-010, RF-054, RF-058, RF-062, RF-064, RF-067, RF-079, RF-081, RF-083
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas existen y fallan porque la ruta no existe.
-- [ ] T019 [P] [US1] Pruebas de los topes diarios en `backend/tests/test_topes.py` (nuevo)
+- [X] T019 [P] [US1] Pruebas de los topes diarios en `backend/tests/test_topes.py` (nuevo)
   - `test_el_sexto_cobro_del_dia_de_una_cuenta_gratuita_se_rechaza` (429 con "Llegaste a 5 cobros al celular hoy…").
   - `test_una_cuenta_premium_pasa_del_quinto` (y sí le aplica el tope por celular).
   - `test_el_cuarto_cobro_del_dia_al_mismo_celular_se_rechaza_aunque_sea_otra_cuenta` ("Ese celular ya recibió 3 cobros hoy…").
@@ -283,7 +285,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-056, RF-068, RF-071, RF-072, CE-011
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas existen y fallan porque no hay topes.
-- [ ] T020 [P] [US1] Pruebas de `POST /api/cobros/{id}/enlace` en `backend/tests/test_enlace_de_respaldo.py` (nuevo)
+- [X] T020 [P] [US1] Pruebas de `POST /api/cobros/{id}/enlace` en `backend/tests/test_enlace_de_respaldo.py` (nuevo)
   - `test_el_enlace_se_crea_sin_propina_por_el_mismo_monto` (200 con `enlace_url`).
   - `test_pedir_el_enlace_dos_veces_devuelve_el_mismo` (una sola llamada a pey) y lo mismo con dos peticiones al mismo tiempo.
   - `test_no_se_crea_enlace_de_un_cobro_vencido` (y cancelado o pagado): 409 "Este cobro ya no está en espera. Crea uno nuevo."
@@ -293,7 +295,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-002, RF-059, RF-062, RF-073
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas existen y fallan porque la ruta no existe.
-- [ ] T021 [P] [US1] Pruebas del tope diario de registros por IP en `backend/tests/test_autenticacion.py`
+- [X] T021 [P] [US1] Pruebas del tope diario de registros por IP en `backend/tests/test_autenticacion.py`
   - `test_la_cuarta_cuenta_del_dia_desde_una_ip_se_rechaza` (429 "Ya se crearon 3 cuentas hoy desde esta conexión. Inténtalo mañana.").
   - `test_un_registro_fallido_no_cuenta_para_el_tope` (422 y 409).
   - `test_el_tope_de_registros_se_reinicia_a_medianoche_de_la_ciudad_de_mexico`.
@@ -301,7 +303,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-069, RF-070, RF-072
   - **Dep.**: T017
   - **Hecho cuando**: las pruebas existen y fallan porque no hay tope diario.
-- [ ] T022 [P] [US1] Pruebas de las páginas de regreso y del `Origin` en `backend/tests/test_web_desde_el_servidor.py` y `backend/tests/test_origen_en_posts.py`
+- [X] T022 [P] [US1] Pruebas de las páginas de regreso y del `Origin` en `backend/tests/test_web_desde_el_servidor.py` y `backend/tests/test_origen_en_posts.py`
   - `test_las_paginas_de_regreso_no_cambian_el_cobro`: `GET /pago-listo.html` y `GET /pago-sin-completar.html` con parámetros de pey responden 200 con el texto de [paginas-de-regreso.md](contracts/paginas-de-regreso.md) §3, sin `<script>`, y el cobro no cambia.
   - Los dos `POST` nuevos rechazan un `Origin` ajeno con 403 antes de leer el cuerpo.
   - **RF**: RF-077, RF-084
@@ -310,13 +312,13 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Implementación de F2
 
-- [ ] T023 [US1] Escribir `backend/app/topes.py`
+- [X] T023 [US1] Escribir `backend/app/topes.py`
   - `TopesDiarios` cuenta por cuenta y por celular desde la medianoche de `America/Mexico_City` (`zoneinfo`) y guarda el cobro dentro de los candados `asyncio.Lock` por celular y después por cuenta (DP-15). Las cuentas `premium` se saltan el tope por cuenta.
   - `LimiteDiarioPorIp(3)` en memoria, por IP y día de la Ciudad de México.
   - **RF**: RF-056, RF-068, RF-069, RF-071, RF-072
   - **Dep.**: T019, T021
   - **Hecho cuando**: las pruebas de lógica de T019 y T021 pasan (las de ruta pasan en T025 y T026).
-- [ ] T024 [US1] Escribir `backend/app/a_distancia.py` con `crear_cobro_al_celular` y `crear_enlace`
+- [X] T024 [US1] Escribir `backend/app/a_distancia.py` con `crear_cobro_al_celular` y `crear_enlace`
   - Orden de [crear-cobro-celular.md](contracts/crear-cobro-celular.md) §4 y comportamiento de [enlace-de-respaldo.md](contracts/enlace-de-respaldo.md) §4.
   - Rechazo seguro (400 y demás 4xx, o sin llave) → descartar; respuesta dudosa (`ErrorPey.estado` 0 por `"sin conexión"`, o 500) → `cancelar_dudoso` (DP-2).
   - Candado por cobro para que el enlace se cree una sola vez.
@@ -324,22 +326,22 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-001 a RF-005, RF-008, RF-054, RF-058, RF-059, RF-062, RF-064, RF-067, RF-073, RF-081
   - **Dep.**: T018, T020, T023
   - **Hecho cuando**: las pruebas de lógica de T018 y T020 pasan.
-- [ ] T025 [US1] Agregar `POST /api/cobros/celular` y `POST /api/cobros/{id}/enlace` a `backend/app/main.py` y sus rutas a `_es_post_de_cobro` en `backend/app/origen.py`
+- [X] T025 [US1] Agregar `POST /api/cobros/celular` y `POST /api/cobros/{id}/enlace` a `backend/app/main.py` y sus rutas a `_es_post_de_cobro` en `backend/app/origen.py`
   - Sesión con `cuenta_autenticada`; límite por minuto de la spec 001; mensajes de los contratos.
   - **RF**: RF-001 a RF-008, RF-062, RF-073, RF-083
   - **Dep.**: T024
   - **Hecho cuando**: T018, T019, T020 y T022 (parte de `Origin`) pasan.
-- [ ] T026 [US1] Aplicar `LimiteDiarioPorIp(3)` en `POST /api/auth/registro` de `backend/app/main.py`
+- [X] T026 [US1] Aplicar `LimiteDiarioPorIp(3)` en `POST /api/auth/registro` de `backend/app/main.py`
   - Después del límite por minuto; solo cuenta los 201.
   - **RF**: RF-069, RF-070, RF-072
   - **Dep.**: T023
   - **Hecho cuando**: T021 pasa y el resto de `backend/tests/test_autenticacion.py` sigue en verde.
-- [ ] T027 [P] [US1] Escribir `web/pago-listo.html` y `web/pago-sin-completar.html`
+- [X] T027 [P] [US1] Escribir `web/pago-listo.html` y `web/pago-sin-completar.html`
   - HTML estático sin JavaScript, con `estilos.css`, legible a 320 px y con zoom al 200 %; textos de [paginas-de-regreso.md](contracts/paginas-de-regreso.md) §3.
   - **RF**: RF-077, RF-084
   - **Dep.**: T022
   - **Hecho cuando**: T022 pasa.
-- [ ] T028 Cierre de F2: pruebas en verde (regla 5), sección F2 en `verification-guide.md` y commit sugerido
+- [X] T028 Cierre de F2: pruebas en verde (regla 5), sección F2 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): cobro al celular con push CoDi, enlace de respaldo y topes diarios (F2)`.
   - **RF**: —
   - **Dep.**: T023 a T027
@@ -355,12 +357,12 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Pruebas de F3 (primero, deben fallar antes de implementar)
 
-- [ ] T029 [P] [US1] Ampliar `web/tests/servidor_simulado.py` con `POST /api/cobros/celular` y `POST /api/cobros/{id}/enlace`
+- [X] T029 [P] [US1] Ampliar `web/tests/servidor_simulado.py` con `POST /api/cobros/celular` y `POST /api/cobros/{id}/enlace`
   - Mismas validaciones, mensajes y objeto ampliado que los contratos; respuestas programables (`responder_celular`, `responder_enlace`) para 502 con y sin `puede_usar_enlace`, 429 de tope y 422.
   - **RF**: — (infraestructura de pruebas de RF-001 a RF-010)
   - **Dep.**: ninguna (usa los contratos)
   - **Hecho cuando**: el simulado responde las dos rutas y las pruebas existentes de la web siguen en verde.
-- [ ] T030 [US1] Pruebas de la web en `web/tests/test_cobro_al_celular.py` (nuevo)
+- [X] T030 [US1] Pruebas de la web en `web/tests/test_cobro_al_celular.py` (nuevo)
   - `test_enviar_al_celular_esta_junto_a_cobrar`.
   - `test_enviar_al_celular_se_desactiva_con_monto_vacio` (y con 0).
   - `test_sin_vencimiento_desactiva_enviar_al_celular` con el texto "Elige una duración".
@@ -381,22 +383,22 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Implementación de F3
 
-- [ ] T031 [P] [US1] Agregar `crear_cobro_al_celular` y `crear_enlace` a `web/js/servidor.js`
+- [X] T031 [P] [US1] Agregar `crear_cobro_al_celular` y `crear_enlace` a `web/js/servidor.js`
   - **RF**: RF-001, RF-002
   - **Dep.**: T030
   - **Hecho cuando**: las pruebas de T030 que solo llaman al servidor pasan.
-- [ ] T032 [US1] Escribir `web/js/a_distancia.js`
+- [X] T032 [US1] Escribir `web/js/a_distancia.js`
   - Botón, campo de celular, vista de espera, enlace con copiar y compartir, ofrecer el enlace solo con `puede_usar_enlace: true`, mensajes de tope y de respuesta dudosa, cancelar y nuevo cobro.
   - Reusa la escucha del cobro de las specs 002 y 004 (`web/js/escucha.js`) para pago, vencido y cancelado.
   - **RF**: RF-009, RF-057, RF-062, RF-067, RF-078, RF-079, RF-081
   - **Dep.**: T031
   - **Hecho cuando**: las pruebas de T030 de la vista de espera pasan.
-- [ ] T033 [US1] Integrar el cobro al celular en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css`
+- [X] T033 [US1] Integrar el cobro al celular en `web/js/vistas.js`, `web/js/app.js` y `web/estilos.css`
   - Botón junto a "Cobrar"; marca "al celular", método de pago y "Pagado dos veces" en cobros anteriores y en la vista pagada.
   - **RF**: RF-057, RF-060, RF-061, RF-080
   - **Dep.**: T032
   - **Hecho cuando**: T030 pasa completo en Chromium y WebKit, y las pruebas existentes de la web siguen en verde.
-- [ ] T034 Cierre de F3: pruebas en verde (regla 5), sección F3 en `verification-guide.md` y commit sugerido
+- [X] T034 Cierre de F3: pruebas en verde (regla 5), sección F3 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): enviar al celular desde la pantalla de cobro (F3)`.
   - **RF**: —
   - **Dep.**: T031 a T033
@@ -410,12 +412,12 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 **Prueba independiente**: CE-001 y CE-002 comprobados con cobros reales de $0.01.
 
-- [ ] T035 Migrar la demo a `0007` (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T035 Migrar la demo a `0007` (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Antes, Hugo exporta una copia de la base de la demo (spec 003, RF-051). Después, `uv run --directory backend --env-file .env.demo python -m app.migraciones aplicar` (`docs/operacion-demo.md`).
   - **RF**: RF-005
   - **Dep.**: T017, T028, T034
   - **Hecho cuando**: `uv run --directory backend --env-file .env.demo python -m app.migraciones estado` no tiene pendientes.
-- [ ] T036 Desplegar la rama de C1 en la demo y revisar su configuración (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T036 Desplegar la rama de C1 en la demo y revisar su configuración (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - `GET /salud` con `llave_pey` y `secreto_aviso_pey` verdaderos; `WEB_ORIGIN` con la dirección HTTPS del túnel primero.
   - **RF**: RF-054
   - **Dep.**: T035
@@ -425,24 +427,26 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-001, RF-006, RF-009, CE-001
   - **Dep.**: T003, T036
   - **Hecho cuando**: la web muestra "Pago recibido" en menos de 3 s y la notificación llega al teléfono del dueño.
+  - **Cierre**: bloqueada por pey (TK-12). pey acepta el push y lo deja en `PENDING`, pero la solicitud de CoDi no llega a BBVA. C1 se cerró sin este pago real por decisión de Hugo (TK-14); se reintenta con otro banco en F7.
 - [ ] T038 Enlace de respaldo real de $0.01, con autorización de Hugo (CE-002) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - [quickstart.md](quickstart.md) §3.2; la página de regreso de pey es `pago-listo.html` y el pago lo marca el aviso, no la página.
   - **RF**: RF-002, RF-006, RF-077, CE-002
   - **Dep.**: T036
   - **Hecho cuando**: la web reacciona igual que en T037.
-- [ ] T039 Revisar en la demo los casos sin dinero de [quickstart.md](quickstart.md) §3.3 (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+  - **Cierre**: bloqueada por pey (TK-12). pey acepta el enlace y lo deja en `PENDING`, pero la solicitud de CoDi no llega a BBVA. C1 se cerró sin este pago real por decisión de Hugo (TK-14); se reintenta con otro banco en F7.
+- [X] T039 Revisar en la demo los casos sin dinero de [quickstart.md](quickstart.md) §3.3 (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Los de tope se comprueban con las pruebas automáticas (CE-011, T019 y T021) para no gastar cobros reales.
   - **RF**: RF-004, RF-010, RF-056, RF-067, RF-068, RF-069, RF-078, RF-079, RF-081, CE-011
   - **Dep.**: T036
   - **Hecho cuando**: cada caso da lo esperado o queda como `TK-n`.
-- [ ] T040 Crear en la demo la cuenta de prueba de los jueces y marcarla Premium (Hugo, QT-1) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T040 Crear en la demo la cuenta de prueba de los jueces y marcarla Premium (Hugo, QT-1) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Hugo registra la cuenta desde la web de la demo (registro de #24) con datos ficticios y después la marca Premium a mano en la base de la demo: `update negocios set plan = 'premium' where lower(correo) = lower('<correo de la cuenta>');` (RF-071).
   - La contraseña no va en el repositorio, en la guía ni en el PR: solo en las instrucciones de prueba para los jueces (#55). La guía dice que la cuenta existe y es Premium, sin el correo ni la contraseña.
   - Sirve aunque C3 no llegue (spec §7, QA-5).
   - **RF**: RF-070, RF-071
   - **Dep.**: T036
   - **Hecho cuando**: `select plan from negocios where lower(correo) = lower('<correo de la cuenta>');` en la demo dice `premium` y Hugo entra con esa cuenta a la web de la demo.
-- [ ] T041 Cierre de C1: sección F4 en `verification-guide.md` (sin celulares completos), commit sugerido y PR de `feature/36-cobro-a-distancia` con `Closes #36`
+- [X] T041 Cierre de C1: sección F4 en `verification-guide.md` (sin celulares completos), commit sugerido y PR de `feature/36-cobro-a-distancia` con `Closes #36`
   - Commit sugerido: `docs(007): cierre del corte 1 con push y enlace reales de $0.01 (F4)`.
   - **RF**: —
   - **Dep.**: T037, T038, T039, T040

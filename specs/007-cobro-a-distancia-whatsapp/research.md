@@ -93,10 +93,11 @@ Cada sección sigue el formato de spec-kit: **Decisión**, **Por qué** y **Alte
 - Tabla `contactos_whatsapp`: teléfono de 10 dígitos y hora del último mensaje del cliente.
 - Al mandar un aviso o una confirmación: si el último mensaje del cliente fue hace menos de 24 horas, se manda texto libre; si no, o si nunca escribió, la plantilla.
 - Tres plantillas de utilidad en `es_MX` (la tercera por QP-6):
-  - `aviso_de_cobro`: «{{1}} te envió un cobro de {{2}} por {{3}}. Acéptalo en la app de tu banco, en CoDi.»
-  - `enlace_de_pago`: «{{1}} te envió un enlace para pagar {{2}} por {{3}}: {{4}}»
+  - `aviso_de_cobro`: «Hola, {{1}} te envió un cobro de {{2}} por {{3}}. Acéptalo en la app de tu banco, en CoDi.»
+  - `enlace_de_pago`: «Hola, {{1}} te envió un enlace para pagar {{2}} por {{3}}: {{4}} ¡Gracias!»
   - `pago_confirmado`: «✅ Recibimos tu pago de {{1}} en {{2}}. ¡Gracias!»
 - El token de acceso es el **permanente** de un usuario del sistema del portafolio comercial de Meta, con `whatsapp_business_messaging`. El token temporal de la pantalla de prueba vence a las 24 horas (QP-7). No hace falta la app WhatsApp Business ni verificar la empresa; si Meta no deja crear el usuario del sistema sin verificar, se renueva el temporal a mano (riesgo en §11 del plan).
+- Meta no acepta una plantilla que empiece o termine con una variable; por eso `aviso_de_cobro` y `enlace_de_pago` llevan texto fijo antes de `{{1}}` y después de `{{4}}` (TK-3). El orden de los parámetros no cambia.
 - Los parámetros de plantilla no aceptan saltos de línea ni más de 4 espacios seguidos. El concepto (40 letras imprimibles, spec 001) y el nombre del negocio (80 letras imprimibles, #167) ya cumplen.
 
 **Por qué**: es la regla de WhatsApp para mensajes que inicia el negocio. Los nombres de plantilla quedan en configuración por si Meta pide cambiarlos.

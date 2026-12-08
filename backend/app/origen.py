@@ -29,14 +29,22 @@ def _host_y_puerto(texto: str) -> tuple[str, int | None] | None:
 
 
 def _es_post_de_cobro(method: str, path: str) -> bool:
-    """POST de crear, cancelar o de los avisos (spec 001, C-11; spec 005, RF-049, DP-15)."""
+    """POST de crear, cancelar, enlace o de los avisos.
+
+    (spec 001, C-11; spec 005, RF-049, DP-15; spec 007, H-9).
+    """
     if method != "POST":
         return False
-    if path in ("/api/cobros", "/api/avisos/suscripcion", "/api/avisos/prueba"):
+    if path in (
+        "/api/cobros",
+        "/api/cobros/celular",
+        "/api/avisos/suscripcion",
+        "/api/avisos/prueba",
+    ):
         return True
     resto = path.removeprefix("/api/cobros/")
     identificador, separador, accion = resto.partition("/")
-    return bool(separador) and bool(identificador) and accion == "cancelar"
+    return bool(separador) and bool(identificador) and accion in ("cancelar", "enlace")
 
 
 class OrigenEnPosts:
