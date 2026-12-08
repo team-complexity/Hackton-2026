@@ -1,6 +1,6 @@
 # Sistema visual
 
-Idea central: **un cielo azul con grano sobre el que flotan hojas blancas.** El color vive en las zonas de contexto (portada, resumen, tarjeta del QR, pago recibido). Los datos y los controles van sobre blanco, en negro.
+Idea central: **un cielo azul con grano sobre el que flotan hojas blancas.** El color y la textura del fondo dicen en qué momento está el cobro; no se agregan figuras decorativas. Los datos y los controles van sobre blanco, en negro.
 
 ## Color
 
@@ -24,8 +24,9 @@ Degradados con nombre, y no se inventan otros:
 |---|---|
 | `--cielo` | Portada en celular y «Pago recibido» |
 | `--abismo` | Resumen de Inicio: noche arriba, claro al llegar a la hoja |
-| `--plastico` | Tarjeta del QR |
-| `--mesa` | Fondo de escritorio en Acceso, Cobrar y QR: franjas diagonales y retícula |
+| `--mesa` | Fondo de escritorio: franjas diagonales y retícula |
+
+Fondos por estado del cobro: Generando y QR, de índigo a cian; vencido y error, de noche a índigo; pago recibido, `--cielo`.
 | `--penumbra` | Sobre `--mesa`, para que el titular se lea |
 
 ## Letra
@@ -37,9 +38,18 @@ Degradados con nombre, y no se inventan otros:
 
 ## Forma
 
-El radio indica jerarquía: tecla 12, mosaico 14, tarjeta 22, hoja 28, pastilla (acciones y filtros).
+Todos los controles comparten forma: radio `--r-control` (14 px), alto `--alto-control` (52 px) o `--alto-compacto` (44 px), sin borde y con relleno.
 
-Sombra solo en lo que flota: la tarjeta del QR y el muelle. Las listas se separan con espacio o una línea, no con cajas.
+| Control | Relleno | Texto |
+|---|---|---|
+| Principal (uno por pantalla) | `--tinta` | blanco |
+| Secundario | `--niebla` | `--tinta` |
+| Peligro (Cancelar) | `--niebla` | `--alerta` |
+| Campo | `--tecla`; al enfocar, blanco con borde `--tinta` | `--tinta` |
+| Tecla | `--tecla`; operaciones en `--niebla` | `--tinta` / `--cobalto` |
+| Selector segmentado | contenedor `--niebla`, opción elegida blanca con `--sombra-segmento` | `--gris` / `--tinta` |
+
+Otros radios: segmento 10, tarjeta 22, hoja 28. Sombra solo en lo que flota: la tarjeta del QR, los paneles de escritorio y el menú Más.
 
 ## Textura y movimiento
 
@@ -54,18 +64,19 @@ Sombra solo en lo que flota: la tarjeta del QR y el muelle. Las listas se separa
 | Pieza | Regla |
 |---|---|
 | Hoja | Blanca, radio superior de 28 px, sobre negro o degradado |
-| Mosaico de acción | Icono en cuadro negro arriba, nombre abajo. Máximo 4 |
+| Cobrar | Selector segmentado de duración, concepto, importe, teclado; abajo Cobrar a lo ancho y debajo Enviar al celular y Monto libre |
+| Tarjeta del QR | Cuadro blanco que solo contiene el QR real del servidor (NN-01). Sin QR no hay tarjeta |
+| Sello de estado | Icono del estado en un círculo blanco sobre el fondo: espera (vencido), alerta (error), palomita (pago recibido) |
+| Mosaico de acción | Icono arriba, nombre abajo. Máximo 4 |
 | Fila de movimiento | Icono, concepto y hora a la izquierda; monto y estado a la derecha |
-| Botón principal | Pastilla negra, 52 px. Uno por pantalla |
-| Muelle | Navegación flotante inferior, solo en celular. Se desplaza de lado y se oculta mientras hay un cobro en curso |
-| Riel | Navegación lateral negra, desde 1024 px |
-| Tarjeta de cobro | Vertical, «Pago Fácil» y la marca arriba, «CoDi» abajo. Solo con un cobro real lleva su QR, negro sobre blanco; si no, la composición de cobro. Vencida: en grises y sin QR |
+| Barra de pestañas | Celular: Inicio, Cobrar, Historial y Más. Más abre un menú con Cuentas, Cupones, Premium y Asistente; Escape o tocar fuera lo cierra. Se oculta mientras hay un cobro en curso |
+| Riel | Navegación lateral negra con todas las secciones, desde 1024 px |
 
 El piloto dibujaba además buscador, periodos (Hoy, Semana, Mes) y tarjetas de cobros en Inicio. No están en la web porque todavía no hay datos que los alimenten (FE-21).
 
-## Composición de cobro
+## Iconos
 
-Ocupa el lugar del QR siempre que no hay uno real (NN-01): marcos de enfoque concéntricos que se desvanecen y, al centro, el rombo de la marca. No tiene módulos, cuadrícula ni esquinas de posición, para que nadie la confunda con un código.
+Dibujos propios en `web/js/iconos.js`; reglas y catálogo en [iconos.md](iconos.md).
 
 ## Marca
 

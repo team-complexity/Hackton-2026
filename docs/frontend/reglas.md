@@ -7,7 +7,7 @@
 - Un QR en pantalla es **siempre** el de un cobro real, el que entrega el servidor (`qr_imagen`).
 - **Está prohibido** cualquier QR ilustrativo, de ejemplo, de relleno, borroso, atenuado o dibujado a mano, y también poner un QR real como ilustración.
 - Aplica a todo: pantallas, vistas previas, portadas, estados vencidos, prototipos, datos de prueba que se vean, capturas, documentación y material de presentación.
-- Cuando no hay un QR real que mostrar, se usa la **composición de cobro** o un icono (ver [sistema visual](sistema-visual.md#composición-de-cobro)).
+- Cuando no hay un QR real que mostrar, no se dibuja un sustituto: la vista muestra el fondo del estado y, si hace falta, un icono propio (ver [sistema visual](sistema-visual.md#piezas)).
 - No admite excepciones por tarea, plazo ni demostración.
 
 *Por qué:* quien ve un QR intenta pagarlo. Uno falso confunde al negocio y a su cliente.
