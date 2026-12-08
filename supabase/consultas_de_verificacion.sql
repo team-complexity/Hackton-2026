@@ -78,6 +78,14 @@ values ('00000000-0000-0000-0004-000000000002', '00000000-0000-0000-0000-0000000
 
 -- Después de F3a, vuelve a correr F2: ahora debe mostrar solo 10:30 y 11:00.
 
+-- F4. Historial de transacciones (vista historial_transacciones).
+--     Debe mostrar los 4 cobros de prueba del negocio …0001, del más nuevo al más viejo,
+--     con su estado (pendiente, pagado, vencido, cancelado), canal 'qr' y solicitud_id vacío.
+select fecha, concepto, monto, estado, canal, uso_cupon, solicitud_id
+from historial_transacciones
+where negocio_id = '00000000-0000-0000-0000-000000000001'
+order by fecha desc;
+
 -- ---------------------------------------------------------------------
 -- G. Limpiar los datos de prueba
 -- ---------------------------------------------------------------------
