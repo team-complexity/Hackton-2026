@@ -53,6 +53,28 @@ class Configuracion(BaseSettings):
     vapid_llave_publica: str = ""
     vapid_contacto: str = ""
 
+    whatsapp_token: SecretStr = SecretStr("")
+    whatsapp_phone_number_id: str = ""
+    whatsapp_verify_token: SecretStr = SecretStr("")
+    whatsapp_app_secret: SecretStr = SecretStr("")
+    whatsapp_api_base_url: str = "https://graph.facebook.com/v23.0"
+    whatsapp_plantilla_aviso: str = "aviso_de_cobro"
+    whatsapp_plantilla_enlace: str = "enlace_de_pago"
+    whatsapp_plantilla_confirmacion: str = "pago_confirmado"
+    whatsapp_idioma: str = "es_MX"
+
+    @property
+    def whatsapp_configurado(self) -> bool:
+        """Indica si están los cuatro valores obligatorios (spec 007, RF-053, RF-055)."""
+        return all(
+            (
+                self.whatsapp_token.get_secret_value(),
+                self.whatsapp_phone_number_id,
+                self.whatsapp_verify_token.get_secret_value(),
+                self.whatsapp_app_secret.get_secret_value(),
+            )
+        )
+
     @property
     def avisos_activos(self) -> bool:
         """Verdadero solo con las tres variables y un contacto mailto: o https:.

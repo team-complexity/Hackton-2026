@@ -53,6 +53,7 @@ def test_sin_database_url_avisa_y_la_salud_dice_sin_configurar(
             "llave_pey": True,
             "secreto_aviso_pey": True,
             "base_de_datos": "sin configurar",
+            "whatsapp_configurado": False,
         }
 
 

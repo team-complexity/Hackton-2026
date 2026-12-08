@@ -182,10 +182,10 @@ class AlmacenQueFalla:
             self.pagos_listos.append(transaccion_id)
         return nuevo
 
-    async def guardar_aviso(self, webhook_id: str, tipo: str, espera: float = 5) -> None:
+    async def guardar_aviso(self, webhook_id: str, tipo: str, espera: float = 5) -> bool:
         """Delega ``guardar_aviso`` (spec 003, RF-003)."""
         await self._antes("guardar_aviso", espera, (webhook_id, tipo))
-        await self._interno.guardar_aviso(webhook_id, tipo, espera=espera)
+        return await self._interno.guardar_aviso(webhook_id, tipo, espera=espera)
 
     async def aviso_visto(self, webhook_id: str, espera: float = 5) -> bool:
         """Delega ``aviso_visto`` (spec 003, RF-003)."""

@@ -74,6 +74,7 @@ def test_salud_dice_que_credenciales_faltan_sin_mostrarlas(configuracion, pey, r
         "llave_pey": True,
         "secreto_aviso_pey": False,
         "base_de_datos": "sin configurar",
+        "whatsapp_configurado": False,
     }
     assert LLAVE_FALSA not in respuesta.text
     assert SECRETO_FALSO not in respuesta.text
@@ -171,6 +172,7 @@ def test_la_salud_dice_si_la_base_responde_sin_mostrar_valores(configuracion, pe
         "llave_pey": True,
         "secreto_aviso_pey": True,
         "base_de_datos": "sin configurar",
+        "whatsapp_configurado": False,
     }
 
     from tests.almacen_de_prueba import AlmacenQueFalla, armar_app
@@ -187,6 +189,7 @@ def test_la_salud_dice_si_la_base_responde_sin_mostrar_valores(configuracion, pe
         assert cuerpo["llave_pey"] is True
         assert cuerpo["secreto_aviso_pey"] is True
         assert cuerpo["base_de_datos"] == esperado
+        assert cuerpo["whatsapp_configurado"] is False
         for fragmento in (LLAVE_FALSA, SECRETO_FALSO, "usuario-falso", "clave-falsa"):
             assert fragmento not in respuesta.text
 

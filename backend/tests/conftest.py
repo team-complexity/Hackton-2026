@@ -308,3 +308,80 @@ def cliente_https(
     with TestClient(app) as cliente_http:
         autenticar_de_prueba(cliente_http)
         yield cliente_http
+
+
+class MetaSimulado:
+    """Registra los mensajes salientes y responde por MockTransport (spec 007, F5)."""
+
+    def __init__(self) -> None:
+        self.solicitudes: list[httpx.Request] = []
+        self.mensajes: list[dict] = []
+        self.respuesta: httpx.Response | None = None
+        self.tiempo_agotado = False
+
+    def __call__(self, solicitud: httpx.Request) -> httpx.Response:
+        assert solicitud.url.host == "meta.prueba"
+        self.solicitudes.append(solicitud)
+        self.mensajes.append(json.loads(solicitud.content))
+        if self.tiempo_agotado:
+            raise httpx.ReadTimeout("Tiempo agotado de prueba")
+        if self.respuesta is not None:
+            return self.respuesta
+        return httpx.Response(200, json={"messages": [{"id": f"wamid.{len(self.mensajes)}"}]})
+
+
+@pytest.fixture
+def meta() -> MetaSimulado:
+    """Entrega un transporte nuevo de Meta para esta prueba (spec 007, F5)."""
+    return MetaSimulado()
+
+
+@pytest.fixture
+def configuracion_meta(configuracion: Configuracion) -> Configuracion:
+    """Inventa los cuatro valores de Meta sin usar el entorno local (spec 007, RF-053)."""
+    from pydantic import SecretStr
+
+    return configuracion.model_copy(
+        update={
+            "whatsapp_token": SecretStr("token-de-meta-inventado"),
+            "whatsapp_app_secret": SecretStr("secreto-de-app-inventado"),
+            "whatsapp_verify_token": SecretStr("verificacion-de-meta-inventada"),
+            "whatsapp_phone_number_id": "numero-id-inventado",
+            "whatsapp_api_base_url": "https://meta.prueba/v23.0",
+            "web_origin": "https://web.prueba",
+        },
+    )
+
+
+@pytest.fixture
+def abrir_con_meta(
+    configuracion_meta: Configuracion,
+    meta: MetaSimulado,
+    pey: PeySimulado,
+    reloj: RelojFalso,
+) -> Callable[..., TestClient]:
+    """Crea una app con los dos transportes simulados (spec 007, F5)."""
+
+    def abrir(config: Configuracion = configuracion_meta) -> TestClient:
+        cliente_pey = ClientePey(
+            BASE_PEY_DE_PRUEBA, LLAVE_FALSA, httpx.AsyncClient(transport=httpx.MockTransport(pey))
+        )
+        return TestClient(
+            crear_app(
+                config,
+                cliente_pey,
+                reloj,
+                AlmacenEnMemoria(reloj=reloj),
+                tareas_en_segundo_plano=False,
+                cliente_whatsapp=httpx.AsyncClient(transport=httpx.MockTransport(meta)),
+            )
+        )
+
+    return abrir
+
+
+@pytest.fixture
+def cliente_meta(abrir_con_meta: Callable[..., TestClient]) -> Iterator[TestClient]:
+    """Cliente de las rutas de WhatsApp con un almacén en memoria (spec 007, F5)."""
+    with abrir_con_meta() as cliente_http:
+        yield cliente_http

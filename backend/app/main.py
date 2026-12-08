@@ -2,10 +2,11 @@
 
 import asyncio
 import hashlib
+import hmac
 import json
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -15,7 +16,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, field_validator
 from standardwebhooks.webhooks import Webhook, WebhookVerificationError
@@ -63,6 +64,14 @@ from app.tareas import (
 )
 from app.topes import LimiteDiarioPorIp
 from app.validacion_cobros import leer_solicitud
+from app.whatsapp import (
+    RUTA_WEBHOOK,
+    ClienteWhatsApp,
+    MensajeroWhatsApp,
+    WebhookWhatsApp,
+    firma_valida,
+    proteger_registros_whatsapp,
+)
 
 registro = logging.getLogger("pago_facil")
 _registro_listo = False
@@ -146,6 +155,7 @@ def configurar_registros() -> None:
     consola.setLevel(logging.INFO)
     consola.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
     registro.addHandler(consola)
+    proteger_registros_whatsapp()
     _registro_listo = True
     registro.info("Registros de pago_facil activos")
 
@@ -237,12 +247,14 @@ def crear_app(
     almacen: Almacen | None = None,
     tareas_en_segundo_plano: bool = True,
     cliente_push: httpx.AsyncClient | None = None,
+    cliente_whatsapp: httpx.AsyncClient | None = None,
 ) -> FastAPI:
     """Crea la API con reloj, almacén y la lista de reintentos (spec 003, RF-020, RF-048).
 
     Si `carpeta_web` tiene valor, entrega esa carpeta en `/` después de las rutas
     del API (spec 003, RF-024, RF-029). El pool solo se abre al arrancar.
     `cliente_push` permite inyectar el transporte de avisos (spec 005, RF-023, TK-7).
+    `cliente_whatsapp` permite probar los envíos sin Meta real (spec 007, RF-019).
     """
     config = config or obtener_configuracion()
     configurar_registros()
@@ -253,8 +265,17 @@ def crear_app(
     )
     almacen_de_la_app = _elegir_almacen(config, reloj_de_la_app, almacen)
     cobros = RepositorioCobros(almacen_de_la_app, reloj_de_la_app, config.gracia_segundos)
-    a_distancia = CobrosADistancia(cobros, cliente_final, reloj_de_la_app, config.origenes_web)
     difusor = Difusor()
+    cliente_meta = ClienteWhatsApp(config, cliente_whatsapp)
+    mensajero_whatsapp = MensajeroWhatsApp(
+        config, cliente_meta, almacen_de_la_app, difusor, reloj_de_la_app
+    )
+    a_distancia = CobrosADistancia(
+        cobros, cliente_final, reloj_de_la_app, config.origenes_web, mensajero_whatsapp
+    )
+    webhook_de_meta = WebhookWhatsApp(
+        cliente_meta, almacen_de_la_app, cobros, mensajero_whatsapp, reloj_de_la_app
+    )
     consulta = ConsultaDeRespaldo(cliente_final, cobros, difusor, reloj_de_la_app)
     reintentos = ReintentosDeAvisos(cobros, consulta)
     latido = LatidoDeConciliacion(cobros, cliente_final, reloj_de_la_app, almacen_de_la_app)
@@ -268,41 +289,38 @@ def crear_app(
         )
         notificador = Notificador(almacen_de_la_app, mensajero, reloj_de_la_app)
         cobros.agregar_oyente(notificador.al_pagar)
+    cobros.agregar_oyente(mensajero_whatsapp.al_pagar)
     cache_salud: list[tuple[float, str] | None] = [None]
 
     @asynccontextmanager
     async def ciclo_de_vida(_app: FastAPI) -> AsyncIterator[None]:
         """Abre el almacén, corre reintentos y latido, y al apagar cancela (spec 003, RF-061)."""
         _app.state.pey = cliente_final
-        tarea: asyncio.Task[None] | None = None
-        try:
+        async with AsyncExitStack() as cierre:
+            cierre.push_async_callback(cliente_meta.cerrar)
+            if mensajero is not None:
+                cierre.push_async_callback(mensajero.cerrar)
+            cierre.push_async_callback(cliente_final.cerrar)
+            cierre.push_async_callback(almacen_de_la_app.cerrar)
+            cierre.push_async_callback(mensajero_whatsapp.esperar_envios)
+            if notificador is not None:
+                cierre.push_async_callback(notificador.apagar)
+
             await almacen_de_la_app.abrir()
             if notificador is not None:
                 await notificador.arrancar()
+            tarea: asyncio.Task[None] | None = None
             if tareas_en_segundo_plano:
                 tarea = asyncio.create_task(correr_tareas(reintentos, reloj_de_la_app, latido))
-            yield
-        finally:
             try:
+                yield
+            finally:
                 if tarea is not None:
                     tarea.cancel()
                     try:
                         await tarea
                     except asyncio.CancelledError:
                         pass
-            finally:
-                try:
-                    if notificador is not None:
-                        await notificador.apagar()
-                finally:
-                    try:
-                        await almacen_de_la_app.cerrar()
-                    finally:
-                        try:
-                            await cliente_final.cerrar()
-                        finally:
-                            if mensajero is not None:
-                                await mensajero.cerrar()
 
     app = FastAPI(title="PAGO FÁCIL", version="0.1.0", lifespan=ciclo_de_vida)
 
@@ -313,6 +331,7 @@ def crear_app(
     app.state.latido = latido
     app.state.mensajero = mensajero
     app.state.notificador = notificador
+    app.state.mensajero_whatsapp = mensajero_whatsapp
     # Por dentro de los dos: ProxyHeaders ajusta la petición y CORS responde el
     # preflight antes de este rechazo, que no llega a las rutas (spec 001, C-11).
     app.add_middleware(TopeDeCuerpo)
@@ -429,12 +448,13 @@ def crear_app(
 
     @app.get("/salud")
     async def salud() -> dict:
-        """Credenciales y si la base responde, sin valores (spec 001, RF-038; spec 003, RF-023)."""
+        """Indicadores del servidor sin valores (spec 001, RF-038; spec 007, RF-055)."""
         return {
             "estado": "ok",
             "llave_pey": bool(config.pey_api_key.get_secret_value()),
             "secreto_aviso_pey": bool(config.pey_webhook_secret.get_secret_value()),
             "base_de_datos": await base_de_datos(),
+            "whatsapp_configurado": config.whatsapp_configurado,
         }
 
     @app.exception_handler(RequestValidationError)
@@ -640,7 +660,7 @@ def crear_app(
     async def crear_cobro_celular(request: Request, response: Response) -> dict | JSONResponse:
         """Crea un cobro al celular (spec 007, RF-001, RF-062, RF-083)."""
         cuenta = await cuenta_autenticada(request, mensaje_vencida=MENSAJE_SIN_SESION)
-        datos = await leer_solicitud_al_celular(request, config.monto_maximo)
+        datos = await leer_solicitud_al_celular(request, config.monto_maximo, cuenta.nombre)
         limitar_cobros(request)
         resultado = await a_distancia.crear_cobro_al_celular(cuenta, datos)
         if isinstance(resultado, JSONResponse):
@@ -653,7 +673,7 @@ def crear_app(
         """Crea o devuelve el enlace de un cobro propio (spec 007, RF-002, RF-073)."""
         cuenta = await cuenta_autenticada(request, mensaje_vencida=MENSAJE_SIN_SESION)
         cobro = await buscar_de_cuenta(cobro_id, cuenta, MENSAJE_CONSULTAR)
-        await a_distancia.crear_enlace(cobro)
+        await a_distancia.crear_enlace(cobro, cuenta.nombre)
         response.headers["Cache-Control"] = "no-store"
         return cobro.publico()
 
@@ -707,6 +727,39 @@ def crear_app(
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    @app.get(RUTA_WEBHOOK)
+    async def verificar_webhook_whatsapp(request: Request) -> Response:
+        """Devuelve el desafío de Meta al verificar el token (spec 007, RF-011, RF-012)."""
+        esperado = config.whatsapp_verify_token.get_secret_value()
+        recibido = request.query_params.get("hub.verify_token", "")
+        desafio = request.query_params.get("hub.challenge")
+        if (
+            esperado
+            and hmac.compare_digest(recibido.encode(), esperado.encode())
+            and request.query_params.get("hub.mode") == "subscribe"
+            and desafio is not None
+        ):
+            return PlainTextResponse(desafio)
+        return Response(status_code=403)
+
+    @app.post(RUTA_WEBHOOK)
+    async def webhook_whatsapp(request: Request) -> Response:
+        """Verifica los bytes originales antes de procesar el aviso (spec 007, RF-013 a RF-018)."""
+        secreto = config.whatsapp_app_secret.get_secret_value()
+        firma = request.headers.get("X-Hub-Signature-256", "")
+        if not secreto or not firma or not firma_valida(await request.body(), firma, secreto):
+            return Response(status_code=401)
+        try:
+            datos = await request.json()
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return Response(status_code=200)
+        try:
+            await webhook_de_meta.procesar(datos)
+        except (ErrorDeAlmacen, ErrorDeDatos) as error:
+            registrar_falla(error)
+            return Response(status_code=503)
+        return Response(status_code=200)
 
     @app.post("/webhooks/pey")
     async def webhook_pey(request: Request) -> dict:

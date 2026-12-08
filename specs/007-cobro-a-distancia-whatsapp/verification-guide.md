@@ -329,3 +329,66 @@ Pendiente para F7 (T057): repetir el push y el enlace con el celular y el banco 
 ```text
 docs(007): cierre del corte 1 con push y enlace bloqueados por pey en BBVA (F4, TK-14)
 ```
+
+## F5 WhatsApp en el servidor
+
+Fecha de implementación: 2026-12-08. Codex en `feature/46-canal-whatsapp` para los issues `#46` y `#48`. T042 a T050 cubren la implementación del servidor.
+
+El webhook verifica la firma de Meta, registra la hora del último mensaje del cliente y contesta con el texto fijo una sola vez por `wamid`, hasta 20 mensajes nuevos por minuto y celular (TK-15). Con aviso por WhatsApp, el servidor aplica DP-16 antes de los topes y envía el mensaje al aceptar pey el push o al crear el enlace de respaldo. La ventana de 24 horas decide si usa texto libre o una plantilla. El primer pago, incluso tardío, dispara la confirmación por WhatsApp en segundo plano y el evento de pago de la web. Un fallo de entrega actualiza `whatsapp.aviso` o `whatsapp.confirmacion` y publica el cambio en el canal.
+
+### Línea base y pruebas primero
+
+T042 dio **2 fallos y 2 omitidas** sin PostgreSQL y **4 fallos** con PostgreSQL. En ambos almacenes faltaban `ultimo_mensaje` y `guardar_estado_whatsapp`. T043 dio **22 fallos** porque faltaban las rutas. Los **13 casos** de T044 quedaron en error de preparación porque faltaba `app.whatsapp`. T045, junto con la comprobación previa del cuerpo de `/salud`, dio **24 fallos y 4 aprobadas**. Faltaban el aviso, la confirmación, el filtro de direcciones, el evento del canal y el indicador de configuración. Los casos que solo ejercían el flujo de C1 ya pasaban.
+
+### Cierre del backend
+
+Las pruebas se ejecutaron en una copia local aislada de los archivos de entorno. `$D` es el directorio del socket privado de PostgreSQL 17 desechable.
+
+```bash
+uv run --directory backend pytest -q
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest -q
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest tests/test_migraciones_postgres.py tests/test_esquema_postgres.py tests/test_almacen.py -q
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+Sin PostgreSQL pasaron **524 pruebas** y se omitieron **80**. Con PostgreSQL pasaron **604**. La corrida de migraciones, esquema y almacén aprobó **113**. Las corridas de pytest emitieron el aviso de deprecación de Starlette sobre `TestClient`. Ruff aprobó lint y formato en **59 archivos**.
+
+### Cierre de la web
+
+```bash
+uv run --directory backend pytest ../web -q
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+En Chromium y WebKit pasaron **629 pruebas** y se omitieron **98**. Pytest emitió un aviso de deprecación por una fixture de clase. Ruff aprobó lint y formato en **26 archivos**.
+
+### Qué mirar a mano, sin secretos
+
+- En `test_whatsapp_webhook.py`, revisa el desafío de verificación, el 401 ante una firma inválida, el reenvío del mismo `wamid` y el 503 ante un fallo de escritura. Comprueba cómo el siguiente reintento recupera el mensaje y cómo un `failed` posterior llega al canal.
+- En `test_whatsapp_mensajes.py`, compara los mensajes de texto con sus plantillas. Revisa el límite exacto de 24 horas, el orden de los parámetros y que el código 190 se registre como error de configuración.
+- En `test_cobro_por_whatsapp.py`, comprueba el 422 por direcciones con aviso, el 201 con el push aceptado y el aviso fallido, y el primer pago tanto por webhook como por consulta. En `GET /salud`, el único dato sobre Meta es el booleano `whatsapp_configurado`.
+
+### T051 Prueba de humo con Meta (pendiente, Hugo)
+
+1. En la rama `feature/46-canal-whatsapp`, arranca el servidor de desarrollo con `backend/.env` en el puerto 8001. La demo pública de `main` sigue en el puerto 443.
+
+   ```bash
+   uv run --directory backend uvicorn app.main:app --env-file .env --workers 1 --port 8001
+   ```
+
+2. En otra terminal, publica el puerto de desarrollo en el Funnel del 8443.
+
+   ```bash
+   tailscale funnel --bg --https=8443 8001
+   ```
+
+3. En el panel de Meta, configura la URL HTTPS del túnel con el puerto `:8443` y la ruta `/webhooks/whatsapp`. Verifica el webhook y escribe «hola» desde un teléfono registrado. Comprueba que llega la respuesta fija al mismo chat.
+4. Revisa en el aviso de Meta si el `wa_id` llega con `52` y diez dígitos o con `521` y diez dígitos. Anota el formato y si llegó la respuesta fija. Si el formato o el cuerpo difieren de R-5 y R-7, registra un TK antes de seguir.
+
+### Commit sugerido
+
+```text
+feat(007): canal de WhatsApp con aviso y confirmación del cobro (F5)
+```

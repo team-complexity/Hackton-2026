@@ -8,6 +8,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from decimal import Decimal
+from types import EllipsisType
 from typing import TypedDict
 
 from app.cobros import Cobro, Pago
@@ -179,6 +180,7 @@ class _Datos:
     cuentas: dict[str, Cuenta] = field(default_factory=dict)
     por_correo: dict[str, str] = field(default_factory=dict)
     sesiones: dict[str, tuple[str, float]] = field(default_factory=dict)
+    contactos_whatsapp: dict[str, float] = field(default_factory=dict)
 
     @classmethod
     def vacios(cls) -> "_Datos":
@@ -240,12 +242,37 @@ class Almacen(ABC):
         """
 
     @abstractmethod
-    async def guardar_aviso(self, webhook_id: str, tipo: str, espera: float = 5) -> None:
-        """Recuerda un aviso que no trajo un pago nuevo (spec 003, RF-003)."""
+    async def guardar_aviso(self, webhook_id: str, tipo: str, espera: float = 5) -> bool:
+        """Devuelve verdadero solo si guardó el aviso (spec 003, RF-003; spec 007, RF-014)."""
 
     @abstractmethod
     async def aviso_visto(self, webhook_id: str, espera: float = 5) -> bool:
         """Dice si ese ``webhook-id`` ya se guardó (spec 003, RF-003)."""
+
+    @abstractmethod
+    async def guardar_contacto(self, celular: str, momento: float, espera: float = 5) -> None:
+        """Conserva la hora más reciente del cliente (spec 007, RF-016)."""
+
+    @abstractmethod
+    async def ultimo_mensaje(self, celular: str, espera: float = 5) -> float | None:
+        """Devuelve la hora del último mensaje (spec 007, RF-016, RF-021)."""
+
+    @abstractmethod
+    async def guardar_estado_whatsapp(
+        self,
+        cobro: Cobro,
+        *,
+        aviso: str | None = None,
+        confirmacion: str | None = None,
+        aviso_id: str | None | EllipsisType = ...,
+        confirmacion_id: str | None | EllipsisType = ...,
+        espera: float = 5,
+    ) -> None:
+        """Actualiza los campos indicados. Un id None lo borra (spec 007, RF-023, RF-025)."""
+
+    @abstractmethod
+    async def cargar_por_whatsapp_id(self, wamid: str, espera: float = 5) -> Cobro | None:
+        """Busca por el id del aviso o de la confirmación (spec 007, RF-023, RF-025)."""
 
     @abstractmethod
     async def cargar_por_id(self, cobro_id: str, espera: float = 5) -> Cobro | None:
@@ -500,15 +527,61 @@ class AlmacenEnMemoria(Almacen):
             self.datos.avisos.setdefault(webhook_id, tipo_aviso)
         return nuevo
 
-    async def guardar_aviso(self, webhook_id: str, tipo: str, espera: float = 5) -> None:
-        """Guarda el aviso si ese ``webhook-id`` no estaba (spec 003, RF-003)."""
+    async def guardar_aviso(self, webhook_id: str, tipo: str, espera: float = 5) -> bool:
+        """Guarda una sola vez y dice si lo insertó (spec 003, RF-003; spec 007, RF-014)."""
         del espera
-        self.datos.avisos.setdefault(webhook_id, tipo)
+        if webhook_id in self.datos.avisos:
+            return False
+        self.datos.avisos[webhook_id] = tipo
+        return True
 
     async def aviso_visto(self, webhook_id: str, espera: float = 5) -> bool:
         """Verdadero si el aviso ya está en los diccionarios (spec 003, RF-003)."""
         del espera
         return webhook_id in self.datos.avisos
+
+    async def guardar_contacto(self, celular: str, momento: float, espera: float = 5) -> None:
+        """Conserva la hora más reciente del cliente (spec 007, RF-016)."""
+        del espera
+        contactos = self.datos.contactos_whatsapp
+        contactos[celular] = max(contactos.get(celular, momento), momento)
+
+    async def ultimo_mensaje(self, celular: str, espera: float = 5) -> float | None:
+        """Devuelve la hora del último mensaje (spec 007, RF-016, RF-021)."""
+        del espera
+        return self.datos.contactos_whatsapp.get(celular)
+
+    async def guardar_estado_whatsapp(
+        self,
+        cobro: Cobro,
+        *,
+        aviso: str | None = None,
+        confirmacion: str | None = None,
+        aviso_id: str | None | EllipsisType = ...,
+        confirmacion_id: str | None | EllipsisType = ...,
+        espera: float = 5,
+    ) -> None:
+        """Actualiza los campos indicados de WhatsApp (spec 007, RF-023, RF-025)."""
+        del espera
+        plano = self.datos.cobros.get(cobro.id)
+        if plano is None:
+            raise ErrorDeDatos("guardar estado de WhatsApp", "ForeignKeyViolation")
+        if aviso is not None:
+            plano["whatsapp_aviso"] = aviso
+        if confirmacion is not None:
+            plano["whatsapp_confirmacion"] = confirmacion
+        if aviso_id is not ...:
+            plano["whatsapp_aviso_id"] = aviso_id
+        if confirmacion_id is not ...:
+            plano["whatsapp_confirmacion_id"] = confirmacion_id
+
+    async def cargar_por_whatsapp_id(self, wamid: str, espera: float = 5) -> Cobro | None:
+        """Busca por el id del aviso o de la confirmación (spec 007, RF-023, RF-025)."""
+        del espera
+        for plano in self.datos.cobros.values():
+            if wamid in (plano["whatsapp_aviso_id"], plano["whatsapp_confirmacion_id"]):
+                return self._armar(plano)
+        return None
 
     async def cargar_por_id(self, cobro_id: str, espera: float = 5) -> Cobro | None:
         """Arma un cobro nuevo con el reloj de este almacén (spec 003, RF-005)."""
