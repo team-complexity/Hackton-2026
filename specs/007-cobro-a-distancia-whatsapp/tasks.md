@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-06 (`E-1` a `E-5`, `QA-1` a `QA-7`; `C-19` aplicado)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-12-06 (`DP-1` a `DP-16`, `QP-1` a `QP-9`)
 - **Fecha**: 2026-12-06
-- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). Pendiente la revisión de Juan de la migración `0007`.
+- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). F4 cerrada el 2026-12-08 sin el pago real de push y enlace (TK-12, TK-14). Pendiente la revisión de Juan de la migración `0007`.
 - **Entrada**: los documentos de `specs/007-cobro-a-distancia-whatsapp/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -427,11 +427,13 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-001, RF-006, RF-009, CE-001
   - **Dep.**: T003, T036
   - **Hecho cuando**: la web muestra "Pago recibido" en menos de 3 s y la notificación llega al teléfono del dueño.
+  - **Cierre**: bloqueada por pey (TK-12). pey acepta el push y lo deja en `PENDING`, pero la solicitud de CoDi no llega a BBVA. C1 se cerró sin este pago real por decisión de Hugo (TK-14); se reintenta con otro banco en F7.
 - [ ] T038 Enlace de respaldo real de $0.01, con autorización de Hugo (CE-002) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - [quickstart.md](quickstart.md) §3.2; la página de regreso de pey es `pago-listo.html` y el pago lo marca el aviso, no la página.
   - **RF**: RF-002, RF-006, RF-077, CE-002
   - **Dep.**: T036
   - **Hecho cuando**: la web reacciona igual que en T037.
+  - **Cierre**: bloqueada por pey (TK-12). pey acepta el enlace y lo deja en `PENDING`, pero la solicitud de CoDi no llega a BBVA. C1 se cerró sin este pago real por decisión de Hugo (TK-14); se reintenta con otro banco en F7.
 - [X] T039 Revisar en la demo los casos sin dinero de [quickstart.md](quickstart.md) §3.3 (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Los de tope se comprueban con las pruebas automáticas (CE-011, T019 y T021) para no gastar cobros reales.
   - **RF**: RF-004, RF-010, RF-056, RF-067, RF-068, RF-069, RF-078, RF-079, RF-081, CE-011
@@ -444,7 +446,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-070, RF-071
   - **Dep.**: T036
   - **Hecho cuando**: `select plan from negocios where lower(correo) = lower('<correo de la cuenta>');` en la demo dice `premium` y Hugo entra con esa cuenta a la web de la demo.
-- [ ] T041 Cierre de C1: sección F4 en `verification-guide.md` (sin celulares completos), commit sugerido y PR de `feature/36-cobro-a-distancia` con `Closes #36`
+- [X] T041 Cierre de C1: sección F4 en `verification-guide.md` (sin celulares completos), commit sugerido y PR de `feature/36-cobro-a-distancia` con `Closes #36`
   - Commit sugerido: `docs(007): cierre del corte 1 con push y enlace reales de $0.01 (F4)`.
   - **RF**: —
   - **Dep.**: T037, T038, T039, T040

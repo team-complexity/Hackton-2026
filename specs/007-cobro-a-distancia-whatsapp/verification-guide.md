@@ -301,3 +301,31 @@ Al entrar con otra cuenta, la web pidió un cobro QR de la cuenta anterior que t
 ### T040 Cuenta de los jueces
 
 Hugo registró en la demo la cuenta «Jueces Pey» con datos ficticios y entró con ella. Claude la marcó Premium en la base de la demo, por su id y su nombre (`update negocios set plan = 'premium' …`). La comprobación dice `('Jueces Pey', 'premium')`. El correo y la contraseña van solo en las instrucciones para los jueces (#55).
+
+### T037 Cuarto y quinto intento, al día siguiente
+
+El 2026-12-08, con el tope por celular ya reiniciado y con autorización de Hugo, la demo se volvió a encender y se crearon dos cobros al celular de $0.01 a su BBVA (`hGw-79IcCzt7` a las 10:59 y `zGSl9CVHk3jN` a las 11:02, hora de la Ciudad de México). pey aceptó los dos push y `GET /transaction/{id}` los deja en `PENDING`. A la app de BBVA no le llegó ninguno, no hubo aviso de pey ni pago, y no hubo cargo.
+
+Son cinco push en dos días con el mismo resultado. Nuestro lado funciona: el push se crea, el cobro queda en espera y la consulta a pey responde. Lo que no ocurre es la entrega de pey al banco (TK-12).
+
+### T041 Cierre de C1
+
+Hugo cerró el corte 1 el 2026-12-08 sin el pago real de push y enlace (TK-14).
+
+| Qué | Estado |
+|---|---|
+| Código de C1 (F1 a F3) | Hecho y revisado. 460 pruebas del backend y 629 de la web en verde |
+| Demo con la `0007` y la rama de C1 (T035, T036) | Hecho |
+| Push y enlace creados con pey real | Hecho: pey aceptó 5 push y 1 enlace; la espera, el canal de eventos, la consulta de respaldo y el tope por celular funcionaron |
+| Pago real por push (T037, CE-001) | Sin comprobar: las solicitudes de CoDi no llegan a BBVA (TK-12) |
+| Pago real por enlace (T038, CE-002) | Sin comprobar: el pago con CoDi tampoco llegó a BBVA |
+| Casos sin dinero (T039) | Hecho, salvo cancelar y vencer al celular (TK-13) |
+| Cuenta Premium de los jueces (T040) | Hecha |
+
+Pendiente para F7 (T057): repetir el push y el enlace con el celular y el banco de otra persona del equipo, con autorización de Hugo, y comprobar ahí lo de TK-13. También conviene preguntar al soporte de pey por qué las solicitudes de CoDi no llegan a BBVA.
+
+### Commit sugerido
+
+```text
+docs(007): cierre del corte 1 con push y enlace bloqueados por pey en BBVA (F4, TK-14)
+```
