@@ -58,6 +58,10 @@ create unique index if not exists solicitudes_una_cita_por_horario
   on solicitudes (negocio_id, fecha_hora)
   where tipo = 'cita' and estado <> 'cancelada';
 
+create unique index if not exists solicitudes_un_cobro_por_solicitud
+  on solicitudes (cobro_id);
+
+
 
 
 
