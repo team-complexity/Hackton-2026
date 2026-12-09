@@ -493,10 +493,18 @@ Las 10 fallas del backend vienen de `main`:
 
 Las dos quedan en un issue aparte.
 
+Cuando el PR #195 ya estaba abierto, su CI falló en `web`: #192 (entregas a domicilio) entró a `main` con 7 mensajes del servidor sin inglés, y `main` ya estaba en rojo por eso. Hugo eligió traducirlos aquí (TK-20). Con los 7 ingleses en `textos_en.js`, `test_todo_mensaje_del_servidor_tiene_ingles` y `test_textos_traducidos.py` pasan y `revisar_diseno.py` da ok.
+
 ### Commit sugerido
 
 El código de F5 ya está en `01c4a94` y `d56fd44`, y la política y el cierre en `29c0ddc`. Después del commit de la unión con `main`:
 
 ```text
 fix(007): F5 en español e inglés y política de privacidad con el diseño nuevo (TK-19)
+```
+
+Y el de las traducciones de entregas:
+
+```text
+fix(007): inglés de los mensajes de entregas para el CI de #195 (TK-20)
 ```

@@ -310,6 +310,16 @@ export const INGLES = {
   "Solo se puede cancelar un cobro que todavía no se paga ni vence":
     "Only a charge that isn't paid or expired can be cancelled",
   "pey está ocupado. Intenta de nuevo en un minuto.": "pey is busy. Try again in a minute.",
+  // Entregas a domicilio (spec 009)
+  "Demasiadas peticiones. Espera un minuto.": "Too many requests. Wait a minute.",
+  "El pago aún no se confirma. Espera la confirmación antes de entregar.":
+    "The payment isn't confirmed yet. Wait for the confirmation before delivering.",
+  "Este pedido fue cancelado.": "This order was cancelled.",
+  "Este pedido no está disponible.": "This order isn't available.",
+  "Este pedido ya fue entregado.": "This order was already delivered.",
+  "Este pedido ya tiene un pago registrado y no puede cancelarse.":
+    "This order already has a recorded payment and can't be cancelled.",
+  "No pudimos procesar el pedido. Intenta de nuevo.": "We couldn't process the order. Try again.",
   // Cupones (spec 008)
   "Este cupón no está disponible.": "This coupon isn't available.",
   "Demasiadas consultas. Espera un minuto.": "Too many requests. Wait a minute.",
