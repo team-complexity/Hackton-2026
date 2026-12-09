@@ -76,7 +76,7 @@ Cada trazo del catálogo lleva un tono. El color de cada tono lo pone `web/estil
 | `espera` | estado | Reloj de arena | Movimientos pendientes, QR vencido |
 | `alerta` | estado | Triángulo con exclamación | Error del cobro |
 | `campana` | estado | Campana | Grupo «Avisos» |
-| `salir` | glifo | Puerta con flecha | «Salir» |
+| `salir` | glifo | Puerta con flecha | «Cerrar sesión» |
 | `atras` | glifo | Flecha a la izquierda | Reservado |
 | `cerrar` | glifo | Equis | Reservado |
 

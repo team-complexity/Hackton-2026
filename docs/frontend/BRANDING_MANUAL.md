@@ -142,5 +142,5 @@ PAGO FÁCIL habla como alguien de confianza que sabe de cobros y no presume.
 | negocio | comercio, merchant, usuario |
 | cliente | comprador, pagador |
 | vence en | expira en, TTL |
-| Salir | Cerrar sesión, Logout |
+| Cerrar sesión | Salir, Logout |
 | Avisos | Notificaciones push |

@@ -48,6 +48,7 @@ Cada vista es una `<section>` dentro de `#vistas`, con su `data-prueba` y un tí
 | Celular | Portada sobre `--cielo` con el titular en mayúsculas; la hoja del formulario sube desde abajo |
 | Escritorio | Fondo `--aurora`: titular a la izquierda, formulario en panel de 440 px a la derecha |
 | Estados | Error de credenciales o de registro en `mensaje-acceso`; contraseña de al menos 12 caracteres |
+| Idioma | El selector «ES» / «EN» queda arriba a la derecha ([IDIOMAS](IDIOMAS.md)) |
 
 ### Inicio · `vista-demo` con `data-demo="inicio"`
 
@@ -156,7 +157,7 @@ Cada vista es una `<section>` dentro de `#vistas`, con su `data-prueba` y un tí
 
 ## 4. Páginas aparte
 
-Páginas HTML sueltas, fuera de la app, sobre `--cielo` con la marca arriba y el mensaje abajo, en la parte oscura.
+Páginas HTML sueltas, fuera de la app, sobre `--cielo` con la marca arriba, el selector de idioma arriba a la derecha y el mensaje abajo, en la parte oscura. Los mensajes de la tabla están en español; en inglés se ven según [IDIOMAS](IDIOMAS.md).
 
 | Archivo | Cuándo se ve | Mensaje |
 |---|---|---|

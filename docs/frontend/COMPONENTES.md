@@ -24,7 +24,7 @@ Todos los controles comparten forma: radio `--r-control`, sin borde, con relleno
 | Principal | `--tinta` | `--sobre-oscuro` | `--carbon` | La acción principal de la pantalla. **Una por pantalla** |
 | Secundario | `--niebla` | `--tinta` | `--linea` | Acciones de apoyo |
 | Peligro | `--niebla` | `--alerta` | `--linea` | Acciones que deshacen: «Cancelar cobro» |
-| Sobre negro | `--carbon` | `--sobre-oscuro` | — | Botones dentro de la barra superior: «Salir» |
+| Sobre negro | `--carbon` | `--sobre-oscuro` | — | Botones dentro de la barra superior: el selector de idioma |
 | De texto | ninguno | `--tinta`, peso 600 | — | Cambiar de modo dentro de un formulario: «Crear una cuenta» |
 | Desactivado | `--tecla` | `--gris` | — | Cualquier variante que todavía no aplica |
 
@@ -94,7 +94,13 @@ Todos los controles comparten forma: radio `--r-control`, sin borde, con relleno
 
 ### Barra superior
 
-Negra, de 56 px en celular y 64 px en escritorio. Contiene la marca y el nombre, la ubicación actual (solo escritorio), el nombre del negocio (se corta con «…») y «Salir» con su icono. Sobre la portada de acceso es transparente.
+Negra, de 56 px en celular y 64 px en escritorio. Contiene la marca y el nombre, la ubicación actual (solo escritorio), el nombre del negocio (se corta con «…») y el selector de idioma. Sobre la portada de acceso es transparente. «Cerrar sesión» no está aquí (FE-30): vive en Más y al pie del riel.
+
+### Selector de idioma
+
+Dos botones, «ES» y «EN», dentro de una pastilla `--carbon` de 44 px de alto. El activo va en `--hoja` con texto `--tinta` y `aria-pressed="true"`; el otro, en `--sobre-oscuro-2`. Cada botón se nombra en su idioma («Español», «English»). Está en la barra superior, también en la portada de acceso, y en las páginas aparte. Ver [IDIOMAS](IDIOMAS.md).
+
+**No:** un solo botón que cambia de texto (no queda claro si muestra el idioma actual o el destino); banderas.
 
 ### Barra de pestañas (celular)
 
@@ -104,13 +110,15 @@ Negra, de 56 px en celular y 64 px en escritorio. Contiene la marca y el nombre,
 
 **Estados:** la pestaña actual va a color y en `--tinta`; las demás, icono en gris al 55 % y texto `--gris`.
 
-**Más:** abre un menú flotante sobre la barra (blanco, radio `--r-hoja`, `--sombra-flotante`) con Cuentas, Cupones, Premium y Asistente en filas de 56 px con su etiqueta «demo» a la derecha. Se cierra al elegir, al tocar fuera o con Escape (que devuelve el foco a «Más»). «Más» se marca como actual cuando la sección abierta vive dentro del menú.
+**Más:** abre un menú flotante sobre la barra (blanco, radio `--r-hoja`, `--sombra-flotante`) con Cuentas, Cupones, Premium y Asistente en filas de 56 px con su etiqueta «demo» a la derecha, y al final, tras una línea, «Cerrar sesión» (FE-30). Se cierra al elegir, al tocar fuera o con Escape (que devuelve el foco a «Más»). «Más» se marca como actual cuando la sección abierta vive dentro del menú.
 
 **Regla:** máximo 4 pestañas; lo demás va en «Más». La barra se oculta mientras hay un cobro en curso (generando, QR, vencido, error, pago recibido y cobro al celular).
 
 **En el código:** `#navegacion-panel` en `web/index.html`; lógica en `abrir_mas` y `conectar_mas` de `web/js/app.js`.
 
 ### Riel (escritorio)
+
+«Cerrar sesión» va al final del riel, separado del resto por todo el espacio libre.
 
 Columna negra de 96 px a la izquierda, fija, con la marca arriba y **todas** las secciones en botones de 76 × 64 px (icono, nombre y «demo»). La actual lleva fondo `--carbon`. «Más» no existe en escritorio.
 

@@ -15,7 +15,8 @@ Términos del sistema de diseño y cómo se llaman en el código.
 | Aurora | Degradado de fondo del escritorio | `--aurora` |
 | Abismo | Degradado del resumen de Inicio | `--abismo` |
 | Barra de pestañas | Navegación inferior del celular | `#navegacion-panel`, `.elemento-navegacion` |
-| Barra superior | Franja negra con marca, negocio y «Salir» | `.barra-superior` |
+| Barra superior | Franja negra con marca, negocio y selector de idioma | `.barra-superior` |
+| Selector de idioma | Botones «ES» y «EN» | `.idiomas`, `montar_selector` |
 | Cabecera de sección | Franja de color con icono y título de una sección | `.cabecera-seccion` |
 | Cielo | Degradado de la portada, del pago recibido y de las páginas aparte | `--cielo` |
 | Cobro activo / detenido | Degradados de fondo con un cobro en curso / vencido o con error | `--cobro-activo`, `--cobro-detenido` |

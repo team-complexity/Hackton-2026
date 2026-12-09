@@ -25,6 +25,7 @@ Cada documento es **dueño** de un tema. Lo que se repite en otro lado solo enla
 | [COMPONENTES](COMPONENTES.md) | Cada pieza de la interfaz: para qué sirve, anatomía, variantes, cuándo sí y cuándo no | Aprobado |
 | [ICONOGRAFIA](ICONOGRAFIA.md) | Iconos propios: retícula, tonos, catálogo y cómo agregar uno | Aprobado |
 | [PANTALLAS](PANTALLAS.md) | Cada vista y flujo: acción principal, dato clave, estados y composición en celular y escritorio | Aprobado |
+| [IDIOMAS](IDIOMAS.md) | Español e inglés: cómo se elige el idioma, qué se traduce y cómo se agrega un texto | Aprobado |
 | [REGLAS](REGLAS.md) | Lo que toda pantalla cumple: `NN-01` y `FE-nn` | Aprobado |
 | [FLUJO_DE_TRABAJO](FLUJO_DE_TRABAJO.md) | Orden de trabajo, puertas, comandos y cómo se cambia el sistema | Aprobado |
 | [SKILLS](SKILLS.md) | Skills de agentes que se usan, cuándo y cuál manda | Aprobado |
@@ -57,6 +58,8 @@ Cuando dos fuentes se contradicen, gana la de arriba:
 | Acceso (iniciar sesión y crear cuenta) | `web/js/autenticacion.js` |
 | Cobro al celular | `web/js/a_distancia.js` |
 | Catálogo de iconos | `web/js/iconos.js` |
+| Idiomas y selector ES/EN | `web/js/i18n.js` |
+| Inglés de cada texto | `web/js/textos_en.js` |
 | Fuente Host Grotesk y su licencia | `web/fuentes/` |
 | Iconos de instalación de la PWA | `web/iconos/` |
 | Pruebas de la web | `web/tests/` |

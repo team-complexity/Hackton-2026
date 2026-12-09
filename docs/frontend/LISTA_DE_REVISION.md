@@ -45,6 +45,8 @@ Resume [REGLAS](REGLAS.md), [DESIGN](DESIGN.md) y [COMPONENTES](COMPONENTES.md).
 - [ ] Español de México, de tú; errores con qué pasó y qué hacer (FE-12).
 - [ ] La misma acción se llama igual en todo el flujo.
 - [ ] Mayúsculas solo en sus tres usos (FE-27).
+- [ ] Cada texto nuevo usa `poner`, `atributo` o `t` y tiene su inglés; probado en inglés sin español a la vista (FE-33).
+- [ ] «Cerrar sesión» sigue lejos de lo que se toca al cobrar (FE-30).
 - [ ] Sin palabras internas ni números de issue (FE-13).
 - [ ] Los datos de ejemplo dicen que son de ejemplo (FE-14).
 

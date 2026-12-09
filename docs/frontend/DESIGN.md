@@ -188,7 +188,7 @@ Nunca se pone una caja dentro de otra caja del mismo color.
 
 ### Celular
 
-- La barra superior negra con la marca, el negocio y «Salir».
+- La barra superior negra con la marca, el negocio y el selector de idioma.
 - El contenido ocupa el ancho. La hoja empieza con radio superior de 28 px.
 - La barra de pestañas se oculta mientras hay un cobro en curso: la pantalla es del cobro.
 
