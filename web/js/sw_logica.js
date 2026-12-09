@@ -126,6 +126,37 @@ function url_al_tocar(mensaje) {
   return `/?${busqueda}`;
 }
 
+const MESES = {
+  ene: "Jan", feb: "Feb", mar: "Mar", abr: "Apr", may: "May", jun: "Jun",
+  jul: "Jul", ago: "Aug", sep: "Sep", oct: "Oct", nov: "Nov", dic: "Dec",
+};
+
+/**
+ * Pasa a inglés el cuerpo que arma el servidor. El concepto que escribió el negocio no se
+ * toca (docs/frontend/IDIOMAS.md).
+ *
+ * @param {string} cuerpo
+ * @returns {string}
+ */
+function cuerpo_en_ingles(cuerpo) {
+  if (cuerpo === "Aviso de prueba: así te avisaremos cuando te paguen") {
+    return "Test alert: this is how we'll let you know when you get paid";
+  }
+  const partes = String(cuerpo).split(" · ");
+  return partes
+    .map((parte, indice) => {
+      const fecha = parte.match(/^(\d{1,2}) (\p{L}{3})$/u);
+      if (fecha && MESES[fecha[2]] && /^\d\d:\d\d$/.test(partes[indice + 1] ?? "")) {
+        return `${MESES[fecha[2]]} ${fecha[1]}`;
+      }
+      return parte
+        .replace(/^Recibiste (\$[\d,]+\.\d\d)$/, "You received $1")
+        .replace(/^Pediste (\$[\d,]+\.\d\d)$/, "You asked for $1");
+    })
+    .join(" · ");
+}
+
+self.cuerpo_en_ingles = cuerpo_en_ingles;
 self.debe_atender = debe_atender;
 self.debe_guardarse = debe_guardarse;
 self.OPCIONES_DE_BUSQUEDA = OPCIONES_DE_BUSQUEDA;

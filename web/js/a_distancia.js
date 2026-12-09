@@ -1,3 +1,4 @@
+import { poner, traducir_pagina } from "./i18n.js";
 import { cobrar_activo } from "./teclado.js";
 
 const buscar = (raiz, nombre) => raiz.querySelector(`[data-prueba="${nombre}"]`);
@@ -22,16 +23,19 @@ export function crear_vista_celular() {
   vista.setAttribute("aria-labelledby", "celular-titulo");
   vista.hidden = true;
   vista.innerHTML = `
-    <h2 id="celular-titulo">Enviar al celular</h2>
+    <div class="hoja">
+    <h2 id="celular-titulo" data-i18n>Enviar al celular</h2>
     <form autocomplete="off">
-      <label for="celular">Celular</label>
+      <label for="celular" data-i18n>Celular</label>
       <input id="celular" data-prueba="celular" type="tel" inputmode="numeric"
         aria-describedby="mensaje-celular">
       <p id="mensaje-celular" role="status" aria-live="polite"></p>
-      <button type="submit" data-prueba="confirmar-celular">Enviar cobro</button>
-      <button type="button" data-prueba="respaldo-celular" hidden>Crear enlace de pago</button>
-      <button type="button" data-prueba="volver-celular">Volver al cobro</button>
-    </form>`;
+      <button type="submit" data-prueba="confirmar-celular" data-i18n>Enviar cobro</button>
+      <button type="button" data-prueba="respaldo-celular" data-i18n hidden>Crear enlace de pago</button>
+      <button type="button" data-prueba="volver-celular" data-i18n>Volver al cobro</button>
+    </form>
+    </div>`;
+  traducir_pagina(vista);
   return vista;
 }
 
@@ -46,7 +50,7 @@ export function conectar_formulario_celular(vista, { solicitar, creado, volver }
 
   function limpiar() {
     formulario.reset();
-    mensaje.textContent = "";
+    poner(mensaje, "");
     respaldo.hidden = true;
   }
 
@@ -58,7 +62,7 @@ export function conectar_formulario_celular(vista, { solicitar, creado, volver }
     confirmar.disabled = true;
     regresar.disabled = true;
     respaldo.hidden = true;
-    mensaje.textContent = con_respaldo ? "Creando enlace…" : "Enviando…";
+    poner(mensaje, con_respaldo ? "Creando enlace…" : "Enviando…");
     const resultado = await solicitar(campo.value, con_respaldo ? "enlace" : undefined);
     campo.readOnly = false;
     confirmar.disabled = false;
@@ -68,7 +72,7 @@ export function conectar_formulario_celular(vista, { solicitar, creado, volver }
       creado(resultado.cobro);
       return;
     }
-    mensaje.textContent = resultado.mensaje ?? "";
+    poner(mensaje, resultado.mensaje ?? "");
     respaldo.hidden = con_respaldo || resultado.puede_usar_enlace !== true;
     (respaldo.hidden ? campo : respaldo).focus();
   }
@@ -80,7 +84,7 @@ export function conectar_formulario_celular(vista, { solicitar, creado, volver }
   respaldo.addEventListener("click", () => void enviar(true));
   campo.addEventListener("input", () => {
     respaldo.hidden = true;
-    mensaje.textContent = "";
+    poner(mensaje, "");
   });
   regresar.addEventListener("click", () => {
     limpiar();
@@ -98,28 +102,32 @@ export function crear_vista_espera_celular() {
   vista.setAttribute("aria-labelledby", "espera-celular-titulo");
   vista.hidden = true;
   vista.innerHTML = `
-    <h2 id="espera-celular-titulo">Cobro en espera</h2>
+    <div class="hoja">
+    <h2 id="espera-celular-titulo" data-i18n>Cobro en espera</h2>
     <p class="monto-celular" data-prueba="espera-celular-monto"></p>
     <p data-prueba="espera-celular-concepto"></p>
-    <p data-prueba="espera-celular-destino" hidden>Celular terminado en <span></span></p>
+    <p data-prueba="espera-celular-destino" hidden><span data-i18n>Celular terminado en</span> <span data-ultimos4></span></p>
     <p class="cuenta-celular" data-prueba="espera-celular-cuenta"></p>
-    <button type="button" data-prueba="pedir-enlace">Crear enlace de pago</button>
+    <button type="button" data-prueba="pedir-enlace" data-i18n>Crear enlace de pago</button>
     <p data-prueba="mensaje-enlace" role="status" aria-live="polite"></p>
     <div data-prueba="enlace-creado" hidden>
-      <label for="enlace-de-pago">Enlace de pago</label>
+      <label for="enlace-de-pago" data-i18n>Enlace de pago</label>
       <input id="enlace-de-pago" data-prueba="enlace-url" type="text" readonly>
       <div class="acciones-celular">
-        <button type="button" data-prueba="copiar-enlace">Copiar enlace</button>
-        <button type="button" data-prueba="compartir-enlace">Compartir enlace</button>
+        <button type="button" data-prueba="copiar-enlace" data-i18n>Copiar enlace</button>
+        <button type="button" data-prueba="compartir-enlace" data-i18n>Compartir enlace</button>
       </div>
       <p data-prueba="mensaje-copiar-enlace" role="status" aria-live="polite"></p>
     </div>
-    <button type="button" data-prueba="cancelar-celular">Cancelar cobro</button>
+    <button type="button" data-prueba="cancelar-celular" data-i18n>Cancelar cobro</button>
     <p data-prueba="mensaje-cancelar-celular" role="alert"></p>
-    <button type="button" data-prueba="nuevo-cobro-celular">Nuevo cobro</button>`;
+    <button type="button" data-prueba="nuevo-cobro-celular" data-i18n>Nuevo cobro</button>
+    </div>`;
+  traducir_pagina(vista);
   return vista;
 }
 
+/** Para lo que escribe el negocio o llega como dato: no se traduce. */
 function fijar_texto(nodo, texto) {
   if (nodo.textContent !== texto) {
     nodo.textContent = texto;
@@ -128,35 +136,35 @@ function fijar_texto(nodo, texto) {
 
 /** Actualiza la espera y sus acciones sin volver a anunciar los mensajes en cada tick. */
 export function pintar_espera_celular(vista, datos) {
-  fijar_texto(buscar(vista, "espera-celular-monto"), datos.monto_formateado);
+  poner(buscar(vista, "espera-celular-monto"), datos.monto_formateado);
   fijar_texto(buscar(vista, "espera-celular-concepto"), datos.concepto);
-  fijar_texto(buscar(vista, "espera-celular-cuenta"), datos.cuenta);
+  poner(buscar(vista, "espera-celular-cuenta"), datos.cuenta ?? "");
   const destino = buscar(vista, "espera-celular-destino");
   const ultimos4 = typeof datos.celular_ultimos4 === "string" &&
     /^[0-9]{4}$/.test(datos.celular_ultimos4) ? datos.celular_ultimos4 : "";
-  fijar_texto(destino.querySelector("span"), ultimos4);
+  fijar_texto(destino.querySelector("[data-ultimos4]"), ultimos4);
   destino.hidden = ultimos4 === "";
 
   const url = datos.enlace_url ?? "";
   const campo = buscar(vista, "enlace-url");
   if (campo.value !== url) {
     campo.value = url;
-    fijar_texto(buscar(vista, "mensaje-copiar-enlace"), "");
+    poner(buscar(vista, "mensaje-copiar-enlace"), "");
   }
   buscar(vista, "enlace-creado").hidden = !url;
   const pedir = buscar(vista, "pedir-enlace");
   pedir.hidden = !datos.pendiente || Boolean(url);
   pedir.disabled = datos.pidiendo_enlace || datos.cancelando;
-  fijar_texto(
+  poner(
     buscar(vista, "mensaje-enlace"),
-    datos.pidiendo_enlace ? "Creando enlace…" : datos.mensaje_enlace,
+    datos.pidiendo_enlace ? "Creando enlace…" : (datos.mensaje_enlace ?? ""),
   );
 
   const cancelar = buscar(vista, "cancelar-celular");
   cancelar.hidden = !datos.pendiente;
   cancelar.disabled = datos.pidiendo_enlace || datos.cancelando;
-  fijar_texto(cancelar, datos.cancelando ? "Cancelando…" : "Cancelar cobro");
-  fijar_texto(buscar(vista, "mensaje-cancelar-celular"), datos.mensaje_cancelar);
+  poner(cancelar, datos.cancelando ? "Cancelando…" : "Cancelar cobro");
+  poner(buscar(vista, "mensaje-cancelar-celular"), datos.mensaje_cancelar ?? "");
 }
 
 /** Enlaza las acciones de un cobro en espera (spec 007, RF-002, RF-079). */
@@ -177,13 +185,13 @@ export function conectar_espera_celular(vista, { pedir_enlace, cancelar, nuevo }
     try {
       await navigator.clipboard.writeText(url);
       if (!vista.hidden && campo.value === url) {
-        mensaje.textContent = "Enlace copiado.";
+        poner(mensaje, "Enlace copiado.");
       }
     } catch {
       if (!vista.hidden && campo.value === url) {
         campo.focus();
         campo.select();
-        mensaje.textContent = "Copia el enlace seleccionado.";
+        poner(mensaje, "Copia el enlace seleccionado.");
       }
     }
   }

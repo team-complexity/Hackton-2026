@@ -1,0 +1,4 @@
+# Solo se comparte app.json; el espacio de trabajo y los plugins son de cada quien.
+*
+!app.json
+!.gitignore

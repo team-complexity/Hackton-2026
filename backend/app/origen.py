@@ -33,6 +33,8 @@ def _es_post_de_cobro(method: str, path: str) -> bool:
 
     (spec 001, C-11; spec 005, RF-049, DP-15; spec 007, H-9).
     """
+    if method == "PUT" and path == "/api/cupones/promocion":
+        return True
     if method != "POST":
         return False
     if path in (

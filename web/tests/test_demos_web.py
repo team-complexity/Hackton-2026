@@ -11,7 +11,11 @@ def _claves_local_storage(pagina: Page) -> list[str]:
 
 
 def _abrir_demo(pagina: Page, herramienta: str) -> None:
-    pagina.locator(f'#navegacion-panel [data-prueba="demo-{herramienta}"]').click()
+    """En el celular algunas secciones viven dentro de Más."""
+    destino = pagina.locator(f'#navegacion-panel [data-prueba="demo-{herramienta}"]')
+    if not destino.is_visible():
+        pagina.locator('#navegacion-panel [data-prueba="panel-mas"]').click()
+    destino.click()
 
 
 def test_historial_filtra_busca_y_muestra_estado_vacio(

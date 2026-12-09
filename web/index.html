@@ -2,15 +2,17 @@
 <html lang="es">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="/js/idioma_inicial.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'"
     >
     <title>PAGO FÁCIL</title>
+    <link rel="stylesheet" href="tokens.css">
     <link rel="stylesheet" href="estilos.css">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#080b12">
+    <meta name="theme-color" content="#000103">
     <link rel="apple-touch-icon" href="/iconos/icono-180.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="modulepreload" href="js/a_distancia.js">
@@ -22,6 +24,9 @@
     <link rel="modulepreload" href="js/cuenta.js">
     <link rel="modulepreload" href="js/descarga.js">
     <link rel="modulepreload" href="js/escucha.js">
+    <link rel="modulepreload" href="js/i18n.js">
+    <link rel="modulepreload" href="js/textos_en.js">
+    <link rel="modulepreload" href="js/iconos.js">
     <link rel="modulepreload" href="js/memoria.js">
     <link rel="modulepreload" href="js/pantalla.js">
     <link rel="modulepreload" href="js/servidor.js">
@@ -31,67 +36,52 @@
   </head>
   <body>
     <div class="aplicacion">
-      <aside class="barra-lateral" aria-label="Panel del negocio">
-        <a class="marca-panel" href="/" aria-label="PAGO FÁCIL, ir a cobrar">
-          <span class="marca-panel-icono" aria-hidden="true">PF</span>
-          <span>PAGO <strong>FÁCIL</strong></span>
-        </a>
-        <div class="negocio-panel">
-          <span class="avatar-negocio" aria-hidden="true">PF</span>
-          <span><strong>Mi negocio</strong><small>Panel de cobros</small></span>
-        </div>
-        <p class="etiqueta-navegacion">TU ESPACIO</p>
-        <nav id="navegacion-panel" class="navegacion-panel" aria-label="Navegación principal">
+      <aside class="barra-lateral" aria-label="Panel del negocio" data-i18n-atributos="aria-label">
+        <a class="marca-panel" href="/" aria-label="PAGO FÁCIL, ir a cobrar" data-i18n-atributos="aria-label"><svg class="marca" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="4" d="M22 4H4v18M42 4h18v18M60 42v18H42M22 60H4V42"/><path fill="currentColor" d="M32 17l15 15-15 15-15-15z"/></svg></a>
+        <nav id="navegacion-panel" class="navegacion-panel" aria-label="Navegación principal" data-i18n-atributos="aria-label">
           <button type="button" class="elemento-navegacion activo" data-prueba="panel-inicio" aria-current="page">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></svg>
-            Inicio <span class="etiqueta-demo">DEMO</span>
+            <svg data-icono="inicio"></svg><span data-i18n>Inicio</span><span class="etiqueta-demo" data-i18n>demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-ir-cobro">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM20 14v6h-6v-2"/></svg>
-            Cobrar
+            <svg data-icono="cobrar"></svg><span data-i18n>Cobrar</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-historial">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7m2-4v5l3 2"/></svg>
-            Historial <span class="etiqueta-demo">DEMO</span>
+            <svg data-icono="historial"></svg><span data-i18n>Historial</span><span class="etiqueta-demo" data-i18n>demo</span>
           </button>
+          <button type="button" class="elemento-navegacion panel-mas" data-prueba="panel-mas" aria-expanded="false" aria-controls="mas-secciones">
+            <svg data-icono="mas"></svg><span data-i18n>Más</span>
+          </button>
+          <div class="mas-secciones" id="mas-secciones">
           <button type="button" class="elemento-navegacion" data-prueba="demo-cuentas">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M5 10v9m5-9v9m4-9v9m5-9v9M3 21h18M2 7l10-5 10 5z"/></svg>
-            Cuentas <span class="etiqueta-demo">DEMO</span>
+            <svg data-icono="cuentas"></svg><span data-i18n>Cuentas</span><span class="etiqueta-demo" data-i18n>demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-cupones">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM9 7v12m5-8h3m-3 4h3"/></svg>
-            Cupones <span class="etiqueta-demo">DEMO</span>
+            <svg data-icono="cupones"></svg><span data-i18n>Cupones</span><span class="etiqueta-demo" data-i18n>demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-premium">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 5 5 4-8 4 8 5-5-2 14H5z"/></svg>
-            Premium <span class="etiqueta-demo">DEMO</span>
+            <svg data-icono="premium"></svg><span data-i18n>Premium</span><span class="etiqueta-demo" data-i18n>demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-chatbot">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5"/></svg>
-            Asistente <span class="etiqueta-demo">DEMO</span>
+            <svg data-icono="asistente"></svg><span data-i18n>Asistente</span><span class="etiqueta-demo" data-i18n>demo</span>
           </button>
+          <button type="button" class="elemento-navegacion salir" id="cerrar-sesion" data-prueba="cerrar-sesion">
+            <svg data-icono="salir"></svg><span data-i18n>Cerrar sesión</span>
+          </button>
+          </div>
         </nav>
-        <p class="nota-panel">Las secciones marcadas como demo son vistas ilustrativas; aún no guardan datos.</p>
       </aside>
       <div class="espacio-trabajo">
         <header class="barra-superior">
-          <div class="marca-icono" aria-hidden="true">PF</div>
-          <div class="marca-texto">
-            <h1 data-prueba="marca">PAGO FÁCIL</h1>
-            <p>Cobros por CoDi</p>
+          <svg class="marca" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="4" d="M22 4H4v18M42 4h18v18M60 42v18H42M22 60H4V42"/><path fill="currentColor" d="M32 17l15 15-15 15-15-15z"/></svg>
+          <h1 data-prueba="marca">PAGO FÁCIL</h1>
+          <div class="miga-pan" aria-label="Ubicación actual" data-i18n-atributos="aria-label">
+            <strong id="breadcrumb" data-i18n>Inicio</strong>
           </div>
-          <div class="miga-pan" aria-label="Ubicación actual">
-            <span>Mi negocio</span><span aria-hidden="true">/</span><strong id="breadcrumb">Inicio</strong>
+          <div class="cuenta-activa" id="cuenta-activa" hidden>
+            <span id="nombre-cuenta" data-prueba="nombre-cuenta"></span>
+            <span id="estado-cuenta" role="status" aria-live="polite"></span>
           </div>
-          <div class="acciones-superiores">
-            <span class="etiqueta-codi"><span aria-hidden="true"></span>Pago directo</span>
-            <div class="cuenta-activa" id="cuenta-activa" hidden>
-              <span class="avatar-cuenta" aria-hidden="true">PF</span>
-              <span id="nombre-cuenta" data-prueba="nombre-cuenta"></span>
-              <button id="cerrar-sesion" data-prueba="cerrar-sesion" type="button">Salir</button>
-              <span id="estado-cuenta" role="status" aria-live="polite"></span>
-            </div>
-          </div>
+          <div class="idiomas"></div>
         </header>
         <main id="vistas">
           <p
@@ -99,24 +89,24 @@
             data-prueba="estado-conexion"
             role="status"
             aria-label="Estado de conexión"
+            data-i18n-atributos="aria-label"
             aria-live="polite"
             aria-atomic="true"
             hidden
           ></p>
         </main>
-        <footer class="pie-panel"><span>Hecho para que tu negocio siga creciendo.</span><span>PAGO FÁCIL · México</span></footer>
       </div>
     </div>
     <template id="plantilla-avisos">
       <details id="avisos" class="avisos">
-        <summary>Avisos</summary>
+        <summary><svg data-icono="campana"></svg><span data-i18n>Avisos</span></summary>
         <p data-prueba="estado-avisos" role="status"></p>
-        <button type="button" data-prueba="activar-avisos" hidden>Activar avisos de pago</button>
-        <button type="button" data-prueba="probar-aviso" hidden>Probar aviso</button>
+        <button type="button" data-prueba="activar-avisos" data-i18n hidden>Activar avisos de pago</button>
+        <button type="button" data-prueba="probar-aviso" data-i18n hidden>Probar aviso</button>
         <p data-prueba="mensaje-avisos" role="status"></p>
         <label class="bocina">
           <input type="checkbox" role="switch" data-prueba="bocina">
-          Anunciar pagos en voz alta
+          <span data-i18n>Anunciar pagos en voz alta</span>
         </label>
       </details>
     </template>

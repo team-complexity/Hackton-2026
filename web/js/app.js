@@ -11,6 +11,8 @@ import {
 } from "./cuenta.js";
 import { anunciar, bocina_encendida, desbloquear_voz, fijar_bocina } from "./bocina.js";
 import { descargar_qr } from "./descarga.js";
+import { enlazar, montar_selector, poner, t, traducir_pagina } from "./i18n.js";
+import { pintar_iconos } from "./iconos.js";
 import { Escuchas } from "./escucha.js";
 import { desbloquear, sonar } from "./sonido.js";
 import { leer } from "./memoria.js";
@@ -162,6 +164,10 @@ const escuchas = new Escuchas({
   },
 });
 
+pintar_iconos();
+traducir_pagina();
+montar_selector(document.querySelector(".idiomas"));
+conectar_mas();
 void iniciar_aplicacion();
 window.addEventListener("sesion-vencida", () => window.location.reload(), { once: true });
 
@@ -1071,6 +1077,12 @@ function al_click_demo(evento) {
     return;
   }
   const prueba = boton.getAttribute("data-prueba") ?? "";
+  if (prueba === "panel-mas") {
+    return;
+  }
+  if (boton.closest("#navegacion-panel")) {
+    abrir_mas(false);
+  }
   if (prueba === "demo-volver" || prueba === "demo-ir-cobro") {
     volver_al_teclado();
     actualizar_panel("cobrar");
@@ -1120,8 +1132,47 @@ function actualizar_panel(vista) {
   }
   const migas = document.getElementById("breadcrumb");
   if (migas) {
-    migas.textContent = etiqueta;
+    poner(migas, etiqueta);
   }
+  const mas = document.querySelector('[data-prueba="panel-mas"]');
+  mas?.classList.toggle(
+    "activo",
+    document.querySelector("#mas-secciones [aria-current]") !== null,
+  );
+}
+
+/**
+ * Abre o cierra Más: en el celular reúne las secciones que no caben en la barra.
+ *
+ * @param {boolean} abierto
+ * @returns {void}
+ */
+function abrir_mas(abierto) {
+  document.querySelector('[data-prueba="panel-mas"]')?.setAttribute("aria-expanded", String(abierto));
+}
+
+/** Enlaza el botón Más, la tecla Escape y el toque fuera del menú. */
+function conectar_mas() {
+  const mas = document.querySelector('[data-prueba="panel-mas"]');
+  if (!(mas instanceof HTMLButtonElement)) {
+    return;
+  }
+  mas.addEventListener("click", () => {
+    abrir_mas(mas.getAttribute("aria-expanded") !== "true");
+  });
+  document.addEventListener("keydown", (evento) => {
+    if (evento.key === "Escape" && mas.getAttribute("aria-expanded") === "true") {
+      // Escape solo cierra Más: no limpia el teclado ni cambia de vista.
+      evento.stopImmediatePropagation();
+      abrir_mas(false);
+      mas.focus();
+    }
+  }, true);
+  document.addEventListener("click", (evento) => {
+    if (evento.target instanceof Element && !evento.target.closest("#navegacion-panel")) {
+      abrir_mas(false);
+    }
+  });
 }
 
 /** Actualiza los filtros sobre los movimientos ficticios ya renderizados. */
@@ -1153,12 +1204,15 @@ function actualizar_historial_demo(filtro) {
   }
   const resultados = document.querySelector('[data-prueba="demo-historial-resultados"]');
   if (resultados instanceof HTMLElement) {
-    resultados.textContent = `Mostrando ${cantidad} ${cantidad === 1 ? "movimiento" : "movimientos"} de ejemplo.`;
+    const frase = cantidad === 1
+      ? "Mostrando {cantidad} movimiento de ejemplo."
+      : "Mostrando {cantidad} movimientos de ejemplo.";
+    poner(resultados, frase, { cantidad });
   }
   const vacio = document.querySelector('[data-prueba="demo-historial-vacio"]');
   if (vacio instanceof HTMLElement) {
     vacio.hidden = cantidad !== 0;
-    vacio.textContent = "Sin resultados de ejemplo para estos filtros.";
+    poner(vacio, "Sin resultados de ejemplo para estos filtros.");
   }
 }
 
@@ -1173,7 +1227,9 @@ function manejar_accion_demo(prueba) {
     const estado = document.querySelector('[data-prueba="demo-cuentas-estado"]');
     const cuenta = prueba === "demo-cuenta-principal" ? "Cuenta principal" : "Cuenta sucursal";
     if (estado instanceof HTMLElement) {
-      estado.textContent = `Demo: ${cuenta} seleccionada; los cobros reales no cambian.`;
+      enlazar(estado, () =>
+        t("Demo: {cuenta} seleccionada; los cobros reales no cambian.", { cuenta: t(cuenta) }),
+      );
     }
     for (const boton of document.querySelectorAll('button[data-prueba^="demo-cuenta-"]')) {
       boton.setAttribute("aria-pressed", boton.getAttribute("data-prueba") === prueba ? "true" : "false");
@@ -1199,15 +1255,17 @@ function manejar_accion_demo(prueba) {
   if (prueba === "demo-cupon-mostrar") {
     const estado = document.querySelector('[data-prueba="demo-cupon-estado"]');
     if (estado instanceof HTMLElement) {
-      estado.textContent =
-        "Enlace ficticio: https://pago-facil.demo/cupon/demo. No está publicado ni asociado a pagos reales.";
+      poner(
+        estado,
+        "Enlace ficticio: https://pago-facil.demo/cupon/demo. No está publicado ni asociado a pagos reales.",
+      );
     }
     return;
   }
   if (prueba === "demo-premium-cta") {
     const estado = document.querySelector('[data-prueba="demo-premium-estado"]');
     if (estado instanceof HTMLElement) {
-      estado.textContent = "Demostración: no se inició compra, cobro ni suscripción.";
+      poner(estado, "Demostración: no se inició compra, cobro ni suscripción.");
     }
     return;
   }
@@ -1220,26 +1278,26 @@ function manejar_accion_demo(prueba) {
     const texto = entrada.value.trim();
     if (!texto) {
       if (validacion instanceof HTMLElement) {
-        validacion.textContent = "Escribe un mensaje para probar la interacción local.";
+        poner(validacion, "Escribe un mensaje para probar la interacción local.");
         validacion.hidden = false;
       }
       return;
     }
     if (validacion instanceof HTMLElement) {
-      validacion.textContent = "";
+      poner(validacion, "");
       validacion.hidden = true;
     }
     const mensaje = document.createElement("p");
     mensaje.className = "demo-chat-mensaje";
-    mensaje.textContent = `Tú: ${texto}`;
+    poner(mensaje, "Tú: {texto}", { texto });
     const respuesta = document.createElement("p");
     respuesta.className = "demo-chat-mensaje demo-chat-respuesta";
-    respuesta.textContent = "Respuesta ilustrativa: no se envió a una IA ni se guardó.";
+    poner(respuesta, "Respuesta ilustrativa: no se envió a una IA ni se guardó.");
     log.append(mensaje, respuesta);
     log.scrollTop = log.scrollHeight;
     entrada.value = "";
     if (estado instanceof HTMLElement) {
-      estado.textContent = "Mensaje mostrado solo en esta pantalla de demostración.";
+      poner(estado, "Mensaje mostrado solo en esta pantalla de demostración.");
     }
   }
 }
@@ -1252,7 +1310,7 @@ function manejar_accion_demo(prueba) {
 function avisar_sin_conexion() {
   const aviso = document.querySelector('[data-prueba="estado-conexion"]');
   if (aviso instanceof HTMLElement) {
-    aviso.textContent = "Sin conexión. La página intentará reconectarse cuando vuelva internet.";
+    poner(aviso, "Sin conexión. La página intentará reconectarse cuando vuelva internet.");
     aviso.hidden = false;
   }
 }
@@ -1265,7 +1323,7 @@ function avisar_sin_conexion() {
 function limpiar_sin_conexion() {
   const aviso = document.querySelector('[data-prueba="estado-conexion"]');
   if (aviso instanceof HTMLElement) {
-    aviso.textContent = "";
+    poner(aviso, "");
     aviso.hidden = true;
   }
   if (estado.vista !== "teclado") {

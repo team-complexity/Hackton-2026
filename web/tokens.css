@@ -1,0 +1,98 @@
+/* Tokens de PAGO FÁCIL (docs/frontend/DESIGN.md). Único lugar con colores literales. */
+@font-face {
+  font-family: "Host Grotesk";
+  src: url("fuentes/HostGrotesk.ttf") format("truetype");
+  font-weight: 300 800;
+  font-display: swap;
+}
+
+:root {
+  --negro: #000103;
+  --noche: #05063a;
+  --cobalto: #0f1470;
+  --indigo: #282e60;
+  --azul: #007fc9;
+  --cian: #1a9dd7;
+  --hielo: #cdfdfd;
+  --hoja: #ffffff;
+  --niebla: #edeef5;
+  --tecla: #f6f7fa;
+  --tinta: #0a0b12;
+  --gris: #5f606d;
+  --linea: #e4e5ec;
+  --recibido: #1d7a10;
+  --alerta: #b4232f;
+  --sobre-oscuro: #ffffff;
+  --sobre-oscuro-2: #c9d3f0;
+  --carbon: #14151f;
+  --velo: rgb(255 255 255 / 12%);
+  --celeste: #a6dcf3;
+  --violeta: #6c3fd1;
+  --lavanda: #8f7cf0;
+  --ambar: #f2a93b;
+  --aviso-fondo: #fff3d6;
+  --aviso-texto: #4a3500;
+
+  /* Nombres por función: los usan las pruebas de contraste y los avisos. */
+  --color-texto: var(--tinta);
+  --color-fondo: var(--hoja);
+  --color-superficie: var(--hoja);
+  --color-muted: var(--gris);
+
+  --r-control: 14px;
+  --r-segmento: 10px;
+  --r-tarjeta: 22px;
+  --r-hoja: 28px;
+
+  --e-1: 4px;
+  --e-2: 8px;
+  --e-3: 12px;
+  --e-4: 16px;
+  --e-5: 24px;
+  --e-6: 32px;
+  --e-7: 48px;
+  --alto-control: 52px;
+  --alto-compacto: 44px;
+  --barra-alto: 64px;
+  --riel-ancho: 96px;
+
+  --t-xs: 0.75rem;
+  --t-s: 0.875rem;
+  --t-m: 1rem;
+  --t-l: 1.25rem;
+  --t-xl: 1.75rem;
+  --t-monto: 3.25rem;
+
+  --sombra-objeto: 0 30px 44px -22px rgb(10 11 40 / 55%);
+  --sombra-flotante: 0 12px 34px -10px rgb(10 11 40 / 30%);
+  --sombra-segmento: 0 1px 3px rgb(10 11 40 / 14%);
+  --suave: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fuente: "Host Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Texturas */
+  --grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Portada: hielo arriba, azul, violeta difuso y negro abajo. */
+  --cielo: var(--grano),
+    radial-gradient(58% 24% at 50% 11%, var(--hoja), transparent 100%),
+    radial-gradient(62% 17% at 92% 66%, rgb(72 34 150 / 80%), transparent 100%),
+    radial-gradient(60% 15% at 6% 74%, rgb(0 74 92 / 75%), transparent 100%),
+    linear-gradient(180deg, #a9f4f4 0%, var(--hielo) 20%, #b4dbea 42%, #5f86bd 56%, var(--cobalto) 68%, var(--noche) 79%, var(--negro) 93%);
+  /* Resumen: noche arriba a la derecha que se aclara hacia la hoja. */
+  --abismo: var(--grano),
+    radial-gradient(75% 58% at 82% 8%, var(--negro), transparent 100%),
+    radial-gradient(70% 40% at 0% 38%, var(--cobalto), transparent 100%),
+    linear-gradient(180deg, var(--noche) 0%, var(--cobalto) 40%, #3a5ea8 68%, #86b6e4 88%, #cfe6fa 100%);
+  /* Aurora: fondo del escritorio. Solo degradados y grano, sin figuras. */
+  --aurora: var(--grano),
+    radial-gradient(55% 60% at 88% 4%, rgb(26 157 215 / 55%), transparent 100%),
+    radial-gradient(50% 55% at 6% 100%, rgb(108 63 209 / 42%), transparent 100%),
+    radial-gradient(40% 40% at 60% 70%, rgb(0 127 201 / 22%), transparent 100%),
+    linear-gradient(160deg, var(--noche) 0%, var(--cobalto) 55%, #102a7a 100%);
+  /* Cobro en curso: el fondo dice el estado. */
+  --cobro-activo: var(--grano), linear-gradient(180deg, var(--indigo), var(--cian));
+  --cobro-detenido: var(--grano), linear-gradient(180deg, var(--noche), var(--indigo));
+  /* Tarjeta destacada: línea y sombra. Sus luces dependen de --acento y viven en estilos.css (--luces). */
+  --linea-destacada: rgb(15 20 112 / 10%);
+  --sombra-destacada: inset 0 1px 0 var(--hoja), 0 18px 40px -26px rgb(15 20 112 / 60%);
+}
