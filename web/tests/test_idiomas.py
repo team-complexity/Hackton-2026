@@ -279,8 +279,13 @@ def _mensajes_del_servidor() -> set[str]:
                     frase = _ESPANOL.search(texto) or re.match(r"[A-ZÁÉÍÓÚ¿¡]", texto)
                     if " " in texto and frase and not _SQL.match(texto):
                         mensajes.add(texto)
-    # No llega a la pantalla: es un registro del arranque.
-    return mensajes - {"Sin DATABASE_URL: los cobros se guardan en memoria"}
+    # No llegan a la pantalla: un registro del arranque y la respuesta fija, que va al chat de
+    # WhatsApp (spec 007, RF-015).
+    return mensajes - {
+        "Sin DATABASE_URL: los cobros se guardan en memoria",
+        "Hola. Este número envía los cobros de los negocios que usan PAGO FÁCIL. Si tienes una duda"
+        " sobre un cobro, escríbele directo al negocio.",
+    }
 
 
 @pytest.mark.only_browser("chromium")

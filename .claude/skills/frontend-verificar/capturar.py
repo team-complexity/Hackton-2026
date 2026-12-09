@@ -85,6 +85,7 @@ _VISTAS: dict[str, tuple[str, Callable[[Page, ServidorSimulado], None]]] = {
         lambda pagina, _s: pagina.locator("h1").wait_for(),
     ),
     "sin-conexion": ("/sin_conexion.html", lambda pagina, _s: pagina.locator("h1").wait_for()),
+    "privacidad": ("/privacidad.html", lambda pagina, _s: pagina.locator("h1").wait_for()),
 }
 
 

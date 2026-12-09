@@ -146,6 +146,29 @@ export const INGLES = {
   "Sin conexión: no se puede cobrar. Revisa tu internet.":
     "You're offline: you can't charge right now. Check your internet.",
 
+  // Política de privacidad (spec 007, C-20, DF-29)
+  "Política de privacidad de PAGO FÁCIL": "PAGO FÁCIL privacy policy",
+  "PAGO FÁCIL nació en el Hackatón México 2026 para ayudar a negocios pequeños a cobrar con CoDi, y sigue en desarrollo.":
+    "PAGO FÁCIL was born at Hackathon Mexico 2026 to help small businesses get paid with CoDi, and it's still in development.",
+  "Qué guardamos": "What we store",
+  "Del negocio: nombre, correo y la contraseña cifrada. De los clientes a quienes el negocio cobra: el celular de 10 dígitos, el monto y el concepto del cobro, y sus pagos. Si un cliente escribe al número de WhatsApp de PAGO FÁCIL: su número y la hora de su último mensaje. No guardamos el texto de los mensajes.":
+    "From the business: name, email and the encrypted password. From the customers the business charges: their 10-digit phone number, the amount and description of the charge, and their payments. If a customer writes to the PAGO FÁCIL WhatsApp number: their number and the time of their last message. We don't store the text of the messages.",
+  "Para qué": "What for",
+  "Para crear el cobro, avisar al cliente por CoDi y por WhatsApp, confirmarle el pago y saber si podemos escribirle sin plantilla dentro de las 24 horas que permite WhatsApp.":
+    "To create the charge, notify the customer through CoDi and WhatsApp, confirm their payment, and know whether we can write to them without a template within the 24 hours WhatsApp allows.",
+  "Con quién se comparten": "Who we share it with",
+  "Con pey, que procesa el cobro CoDi, y con Meta, que envía los mensajes de WhatsApp. Con nadie más. No los vendemos.":
+    "With pey, which processes the CoDi charge, and with Meta, which sends the WhatsApp messages. With no one else. We don't sell it.",
+  "Cuánto tiempo": "How long",
+  "Mientras la cuenta del negocio exista y los necesitemos para sus cobros. Si nos pides que borremos tus datos, los borramos.":
+    "As long as the business account exists and we need the data for its charges. If you ask us to delete your data, we delete it.",
+  "Borrar tus datos": "Delete your data",
+  "Escríbenos a:": "Email us at:",
+  "Cambios": "Changes",
+  "Si esta política cambia, lo diremos en esta página con su nueva fecha.":
+    "If this policy changes, we'll say so on this page with its new date.",
+  "Última actualización: 8 de diciembre de 2026.": "Last updated: December 8, 2026.",
+
   // Pantallas demo
   "Vista demo · Datos ficticios; no modifica cobros ni información real.":
     "Demo view · Made-up data; it doesn't change real charges or information.",
@@ -255,6 +278,10 @@ export const INGLES = {
     "Enter an amount above $0 with up to 2 decimals",
   "El concepto puede tener máximo 40 letras": "The description can be up to 40 characters",
   "El concepto tiene caracteres no válidos": "The description has characters that aren't allowed",
+  "Para avisar por WhatsApp, el concepto no puede llevar direcciones de internet":
+    "To notify by WhatsApp, the description can't include web addresses",
+  "El nombre de tu negocio parece una dirección de internet. Envía sin avisar por WhatsApp":
+    "Your business name looks like a web address. Send without the WhatsApp notice",
   "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento":
     "Choose a duration from 6 minutes to 24 hours, or no expiry",
   "Elige una duración entre 6 minutos y 24 horas": "Choose a duration from 6 minutes to 24 hours",

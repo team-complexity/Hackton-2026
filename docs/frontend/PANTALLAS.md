@@ -159,11 +159,14 @@ Cada vista es una `<section>` dentro de `#vistas`, con su `data-prueba` y un tí
 
 Páginas HTML sueltas, fuera de la app, sobre `--cielo` con la marca arriba y el mensaje abajo, en la parte oscura. `sin_conexion.html` lleva el selector de idioma arriba a la derecha. Las dos páginas a las que regresa pey no llevan scripts (spec 007), así que no tienen selector: muestran el mensaje en español y debajo, en `--sobre-oscuro-2`, su inglés ([IDIOMAS](IDIOMAS.md), DF-28).
 
+`privacidad.html` es de texto largo (`.pagina-texto`): la marca y el título van en una cabecera con `--cielo`, con el título abajo, en la parte oscura, y la política sigue sobre `--negro`, completa en español y después en inglés en `--sobre-oscuro-2`. Tampoco lleva scripts (DF-29).
+
 | Archivo | Cuándo se ve | Mensaje |
 |---|---|---|
 | `pago-listo.html` | El cliente vuelve del banco tras pagar un cobro enviado al celular | «Listo. El negocio recibirá la confirmación.» |
 | `pago-sin-completar.html` | El cliente vuelve del banco sin pagar | «El pago no se completó. Puedes volver a abrir el enlace que te mandaron.» |
 | `sin_conexion.html` | La app se abre sin internet (la sirve el service worker) | «Sin conexión: no se puede cobrar. Revisa tu internet.» y «Reintentar» |
+| `privacidad.html` | Meta la enlaza como política de privacidad y de borrado de datos de la app (spec 007, RF-085) | «Política de privacidad de PAGO FÁCIL», con qué datos se guardan, para qué, con quién se comparten, cuánto tiempo y el correo para borrarlos |
 
 ## 5. Cómo se agrega una vista
 

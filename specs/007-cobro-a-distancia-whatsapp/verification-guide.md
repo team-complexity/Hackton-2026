@@ -466,10 +466,37 @@ PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run -
 
 Queda una advertencia de Starlette sobre `httpx` en el cliente de pruebas; no viene de esta fase.
 
+### Unión con `main` y los dos idiomas (2026-12-09, TK-19)
+
+Antes de abrir el PR de #46, Hugo unió `main` en la rama. Entraron el rediseño en español e inglés (#194), los cupones (#188, migración `0009`) y el asistente (#175, migración `0008`). Git unió sin conflictos, pero el rediseño exige que todo texto tenga su inglés (NN-02) y F5 se escribió antes. Claude adaptó F5 con el flujo de `docs/frontend/FLUJO_DE_TRABAJO.md` §3, y Hugo aprobó el diseño y el texto en inglés:
+
+- `web/js/textos_en.js` tiene el inglés de los dos mensajes 422 del aviso por WhatsApp.
+- La respuesta fija de WhatsApp sale de la revisión de `test_idiomas.py`: va al chat, no a la pantalla.
+- `web/privacidad.html` es una página aparte de texto largo (`.pagina-texto`, DF-29): el título va abajo en una cabecera con `--cielo` y la política sigue sobre negro con grano, completa en español y después en inglés. Sigue sin scripts. En inglés, «Hackatón México 2026» va como «Hackathon Mexico 2026», porque la tabla no admite acentos en inglés.
+- `test_textos_traducidos.py` salta los correos, que son datos (`test_un_correo_es_un_dato_y_no_se_traduce`).
+- `test_paginas_aparte.py` comprueba que el título cae en la parte oscura de la cabecera y que el texto empieza debajo de ella, en 390 × 844, 1440 × 720 y 1440 × 900. Esta prueba y la del correo fallaron antes del cambio.
+- Documentos de frontend: DF-29 en `DECISIONES.md`, la página en `PANTALLAS.md` §4, `IDIOMAS.md` y `GLOSARIO.md`, y la vista `privacidad` en `capturar.py`.
+
+| Puerta (`FLUJO_DE_TRABAJO.md` §4) | Resultado |
+|---|---|
+| `revisar_diseno.py web` | ok |
+| Web | 723 pasan, 119 se omiten |
+| Backend con PostgreSQL 17 | 601 pasan, 10 fallan; ninguna falla viene de esta rama (abajo) |
+| `ruff check` y `ruff format --check`, backend, web y `capturar.py` | Limpios |
+| Capturas de todas las vistas en 320, 390 y 1440 px, en los dos idiomas | Sin errores de consola; `privacidad` revisada a mano |
+| Teclado en `privacidad.html` | El foco pasa por los dos correos en orden, con contorno de 3 px |
+
+Las 10 fallas del backend vienen de `main`:
+
+- 6 en `test_migraciones_postgres.py`: la lista fija de versiones llega hasta la `0007` y la ayuda de la prueba parte el SQL por `;`, que ahora aparece dentro de un texto de `datos_de_prueba.sql`. El CI no las ve porque el paso hace `pytest | tee` sin `pipefail`.
+- 4 en `test_cupones.py`: `_config_prueba()` no pasa `_env_file=None`, así que con un `backend/.env` las pruebas usan la base de desarrollo real (la cuenta de prueba ya existía ahí y el registro devuelve 409). En el CI, sin `.env`, pasan.
+
+Las dos quedan en un issue aparte.
+
 ### Commit sugerido
 
-El código de F5 ya está en `01c4a94` y `d56fd44`. Falta el de la política de privacidad, la prueba con Meta y el cierre:
+El código de F5 ya está en `01c4a94` y `d56fd44`, y la política y el cierre en `29c0ddc`. Después del commit de la unión con `main`:
 
 ```text
-feat(007): política de privacidad, prueba real con Meta y cierre de F5 (C-20, T051, T052, T063, T064)
+fix(007): F5 en español e inglés y política de privacidad con el diseño nuevo (TK-19)
 ```
