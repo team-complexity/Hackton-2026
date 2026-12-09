@@ -26,6 +26,8 @@ _ATRIBUTOS = {"aria-label", "aria-description", "aria-valuetext", "title", "plac
 _LETRA = re.compile(r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü]")
 _ACENTO = re.compile(r"[áéíóúñü¿¡ÁÉÍÓÚÑÜ]")
 _MARCA = re.compile(r"\{(\w+)\}")
+# Un correo es un dato, como un monto: no se traduce (IDIOMAS, DF-29).
+_CORREO = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 
 # Lo único que puede ir escrito a mano, cada cosa con su razón. Agregar aquí pide aprobación.
 _PERMITIDOS: dict[str, tuple[str, re.Pattern[str]]] = {
@@ -172,7 +174,7 @@ class _RevisorHtml(HTMLParser):
                 break
 
     def handle_data(self, datos: str) -> None:
-        if any(aparte for _, _, aparte, _ in self.pila):
+        if any(aparte for _, _, aparte, _ in self.pila) or _CORREO.fullmatch(datos.strip()):
             return
         lengua = next((lengua for *_, lengua in reversed(self.pila) if lengua), "")
         if lengua and datos.strip():
@@ -242,6 +244,16 @@ def test_el_html_no_tiene_texto_sin_traduccion() -> None:
     assert sueltos == []
     # Texto marcado para traducir que no tiene inglés en js/textos_en.js.
     assert sin_ingles == []
+
+
+def test_un_correo_es_un_dato_y_no_se_traduce() -> None:
+    revisor = _revisar_html(
+        '<p lang="es">Escríbenos a: <a href="mailto:a@b.mx">a@b.mx</a></p>'
+        '<p><a href="mailto:a@b.mx">a@b.mx</a></p>'
+    )
+
+    assert revisor.bilingues == [("es", "Escríbenos a:")]
+    assert revisor.sueltos == []
 
 
 def test_el_codigo_no_escribe_textos_a_mano() -> None:

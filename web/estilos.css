@@ -344,6 +344,17 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
 .pagina-regreso h1 { max-width: 22ch; font-size: var(--t-xl); font-weight: 700; line-height: 1.2; }
 .pagina-regreso h1 + .traduccion { max-width: 40ch; margin-top: calc(-1 * var(--e-3)); line-height: 1.5; color: var(--sobre-oscuro-2); }
 .pagina-regreso .boton { align-self: flex-start; }
+/* Texto largo (DF-29): el título en la parte oscura de --cielo y el cuerpo sobre --negro, donde termina el degradado (FE-09). */
+/* El grano sigue debajo de la cabecera para que no se note dónde termina --cielo (FE-22). */
+.pagina-texto { min-height: 100dvh; background-color: var(--negro); background-image: var(--grano); color: var(--sobre-oscuro); }
+.pagina-texto > header { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--e-3); min-height: max(520px, 72dvh); padding: var(--e-7) var(--e-5) var(--e-6); background: var(--cielo); }
+.pagina-texto > header > .marca { position: absolute; top: var(--e-5); left: var(--e-5); width: 32px; height: 32px; color: var(--negro); }
+.pagina-texto h1 { max-width: 22ch; font-size: var(--t-xl); font-weight: 700; line-height: 1.2; }
+.pagina-texto h1 + .traduccion { max-width: 40ch; line-height: 1.5; color: var(--sobre-oscuro-2); }
+.pagina-texto > article { display: flex; flex-direction: column; gap: var(--e-3); box-sizing: content-box; max-width: 65ch; padding: var(--e-5) var(--e-5) var(--e-7); line-height: 1.5; }
+.pagina-texto > article.traduccion { color: var(--sobre-oscuro-2); }
+.pagina-texto h2 { margin-top: var(--e-4); font-size: var(--t-l); font-weight: 700; line-height: 1.3; }
+.pagina-texto a { color: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 
 /* Teléfono */
 @media (max-width: 1023px) {
@@ -474,4 +485,6 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
   /* Con la traducción debajo, un título más ancho ocupa menos líneas y se queda en la parte oscura. */
   .pagina-regreso h1 { max-width: 30ch; }
   .pagina-regreso h1 { font-size: 3rem; }
+  .pagina-texto > header, .pagina-texto > article { padding-inline: clamp(48px, 10vw, 160px); }
+  .pagina-texto h1 { max-width: 30ch; font-size: 3rem; }
 }

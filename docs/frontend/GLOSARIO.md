@@ -1,7 +1,7 @@
 ---
 tipo: referencia
 estado: vivo
-actualizado: 2026-12-08
+actualizado: 2026-12-09
 etiquetas: [frontend, glosario]
 ---
 
@@ -30,6 +30,7 @@ Términos del sistema de diseño y cómo se llaman en el código.
 | Luces | Degradados difusos teñidos por el acento | `--luces` |
 | Más | Pestaña que abre el menú con las demás secciones | `data-prueba="panel-mas"`, `#mas-secciones` |
 | Mosaico | Acceso directo grande de Inicio | `.mosaico` |
+| Página de texto largo | Página aparte con el título sobre `--cielo` y el texto sobre negro, como la política de privacidad | `.pagina-texto` |
 | NN | Regla no negociable | `NN-01`, `NN-02` |
 | FE | Regla de frontend | `FE-nn` |
 | DF | Decisión de frontend registrada | `DF-nn` |

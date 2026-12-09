@@ -792,3 +792,42 @@ async def test_la_cuenta_cargada_lee_gratis_o_premium(
     cargada = await almacen.cuenta_por_correo(cuenta.correo)
     assert cargada is not None
     assert cargada.plan == "premium"
+
+
+@pytest.mark.asyncio
+async def test_un_mensaje_viejo_no_mueve_la_hora_del_contacto(
+    almacen: Almacen, reloj: RelojFalso
+) -> None:
+    """Conserva la hora más reciente por celular (spec 007, RF-016)."""
+    ahora = reloj.ahora()
+    assert await almacen.ultimo_mensaje(CELULAR_FICTICIO) is None
+    await almacen.guardar_contacto(CELULAR_FICTICIO, ahora - 60)
+    await almacen.guardar_contacto(CELULAR_FICTICIO, ahora)
+    await almacen.guardar_contacto(CELULAR_FICTICIO, ahora - 120)
+    assert await almacen.ultimo_mensaje(CELULAR_FICTICIO) == ahora
+    assert await almacen.ultimo_mensaje("5512345678") is None
+
+
+@pytest.mark.asyncio
+async def test_se_actualiza_whatsapp_y_se_busca_por_cualquiera_de_sus_ids(
+    almacen: Almacen, reloj: RelojFalso
+) -> None:
+    """Cada cambio conserva los otros campos y sus identificadores (spec 007, RF-023, RF-025)."""
+    cobro = _nuevo_al_celular(RepositorioCobros(almacen, reloj), reloj.ahora())
+    await almacen.guardar_cobro(cobro)
+    await almacen.guardar_estado_whatsapp(cobro, aviso="enviado", aviso_id="wamid.aviso")
+    await almacen.guardar_estado_whatsapp(
+        cobro, confirmacion="enviado", confirmacion_id="wamid.confirmacion"
+    )
+    await almacen.guardar_estado_whatsapp(cobro, aviso="no_llego")
+    por_aviso = await almacen.cargar_por_whatsapp_id("wamid.aviso")
+    assert por_aviso is not None
+    assert por_aviso.id == cobro.id
+    assert por_aviso.whatsapp_aviso == "no_llego"
+    assert por_aviso.whatsapp_confirmacion == "enviado"
+    assert por_aviso.whatsapp_aviso_id == "wamid.aviso"
+    assert por_aviso.whatsapp_confirmacion_id == "wamid.confirmacion"
+    assert await almacen.cargar_por_whatsapp_id("wamid.confirmacion") == por_aviso
+    assert await almacen.cargar_por_whatsapp_id("wamid.desconocido") is None
+    await almacen.guardar_estado_whatsapp(cobro, aviso="no_llego", aviso_id=None)
+    assert await almacen.cargar_por_whatsapp_id("wamid.aviso") is None

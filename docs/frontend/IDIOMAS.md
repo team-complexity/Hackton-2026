@@ -27,6 +27,7 @@ El selector son dos botones, **ES** y **EN**, en la barra superior y en `sin_con
 | Notificaciones del sistema | El trabajador traduce el cuerpo (`cuerpo_en_ingles` en `js/sw_logica.js`) con la elección guardada o, si no hay, con el idioma del dispositivo |
 | `sin_conexion.html` | Mismo mecanismo y selector; la ve el cliente, así que sigue su dispositivo |
 | Páginas a las que regresa pey (`pago-listo`, `pago-sin-completar`) | La spec 007 no admite scripts en ellas: no hay selector ni detección. El mensaje va en español (`<h1 lang="es">`) y debajo en inglés (`<p class="traduccion" lang="en">`), con el inglés de `textos_en.js`. `test_textos_traducidos.py` comprueba que cada español lleve su inglés al lado (DF-28) |
+| `privacidad.html` | Tampoco lleva scripts: la política va completa en español (`<article lang="es">`) y debajo en inglés (`<article class="traduccion" lang="en">`), con el mismo par en `textos_en.js` y la misma prueba. El correo de contacto es un dato y no se traduce (DF-29) |
 | Avisos de validación del formulario («Rellena este campo») | `validar_en_idioma` los cambia por los de la web; el navegador los daría en su propio idioma |
 
 **No se traduce** lo que escribe el negocio (concepto, nombre) ni los datos (montos, horas), ni el nombre «PAGO FÁCIL» ni «CoDi».

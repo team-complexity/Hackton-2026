@@ -329,3 +329,182 @@ Pendiente para F7 (T057): repetir el push y el enlace con el celular y el banco 
 ```text
 docs(007): cierre del corte 1 con push y enlace bloqueados por pey en BBVA (F4, TK-14)
 ```
+
+## F5 WhatsApp en el servidor
+
+Fecha de implementación: 2026-12-08. Codex en `feature/46-canal-whatsapp` para los issues `#46` y `#48`. T042 a T050 cubren la implementación del servidor.
+
+El webhook verifica la firma de Meta, registra la hora del último mensaje del cliente y contesta con el texto fijo una sola vez por `wamid`, hasta 20 mensajes nuevos por minuto y celular (TK-15). Con aviso por WhatsApp, el servidor aplica DP-16 antes de los topes y envía el mensaje al aceptar pey el push o al crear el enlace de respaldo. La ventana de 24 horas decide si usa texto libre o una plantilla. El primer pago, incluso tardío, dispara la confirmación por WhatsApp en segundo plano y el evento de pago de la web. Un fallo de entrega actualiza `whatsapp.aviso` o `whatsapp.confirmacion` y publica el cambio en el canal.
+
+### Línea base y pruebas primero
+
+T042 dio **2 fallos y 2 omitidas** sin PostgreSQL y **4 fallos** con PostgreSQL. En ambos almacenes faltaban `ultimo_mensaje` y `guardar_estado_whatsapp`. T043 dio **22 fallos** porque faltaban las rutas. Los **13 casos** de T044 quedaron en error de preparación porque faltaba `app.whatsapp`. T045, junto con la comprobación previa del cuerpo de `/salud`, dio **24 fallos y 4 aprobadas**. Faltaban el aviso, la confirmación, el filtro de direcciones, el evento del canal y el indicador de configuración. Los casos que solo ejercían el flujo de C1 ya pasaban.
+
+### Cierre del backend
+
+Las pruebas se ejecutaron en una copia local aislada de los archivos de entorno. `$D` es el directorio del socket privado de PostgreSQL 17 desechable.
+
+```bash
+uv run --directory backend pytest -q
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest -q
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest tests/test_migraciones_postgres.py tests/test_esquema_postgres.py tests/test_almacen.py -q
+uv run --directory backend ruff check .
+uv run --directory backend ruff format --check .
+```
+
+Sin PostgreSQL pasaron **524 pruebas** y se omitieron **80**. Con PostgreSQL pasaron **604**. La corrida de migraciones, esquema y almacén aprobó **113**. Las corridas de pytest emitieron el aviso de deprecación de Starlette sobre `TestClient`. Ruff aprobó lint y formato en **59 archivos**.
+
+### Cierre de la web
+
+```bash
+uv run --directory backend pytest ../web -q
+uv run --directory backend ruff check --config pyproject.toml ../web
+uv run --directory backend ruff format --config pyproject.toml --check ../web
+```
+
+En Chromium y WebKit pasaron **629 pruebas** y se omitieron **98**. Pytest emitió un aviso de deprecación por una fixture de clase. Ruff aprobó lint y formato en **26 archivos**.
+
+### Qué mirar a mano, sin secretos
+
+- En `test_whatsapp_webhook.py`, revisa el desafío de verificación, el 401 ante una firma inválida, el reenvío del mismo `wamid` y el 503 ante un fallo de escritura. Comprueba cómo el siguiente reintento recupera el mensaje y cómo un `failed` posterior llega al canal.
+- En `test_whatsapp_mensajes.py`, compara los mensajes de texto con sus plantillas. Revisa el límite exacto de 24 horas, el orden de los parámetros y que el código 190 se registre como error de configuración.
+- En `test_cobro_por_whatsapp.py`, comprueba el 422 por direcciones con aviso, el 201 con el push aceptado y el aviso fallido, y el primer pago tanto por webhook como por consulta. En `GET /salud`, el único dato sobre Meta es el booleano `whatsapp_configurado`.
+
+### Revisión de Claude
+
+Claude revisó F5 el 2026-12-08 y volvió a correr todo: 524 pruebas del backend, 604 con PostgreSQL 17 desechable (113 en migraciones, esquema y almacén) y 629 de la web. Los resultados coinciden con los de Codex. Las 33 pruebas que pide `tasks.md` existen con su nombre exacto.
+
+Encontró un riesgo de tiempos, que se corrigió después del commit de F5 (TK-16). El aviso por WhatsApp se manda antes de responder el cobro. Con los 10 s de pey y los 5 s por fase de httpx hacia Meta, la respuesta podía pasar de los 15 s que espera la web: el dueño veía un error aunque el push sí había salido. Ahora la llamada a Meta tiene un límite total de 3 s. Dos pruebas nuevas en `backend/tests/test_whatsapp_mensajes.py` lo cubren:
+
+- `test_pey_y_meta_juntos_contestan_antes_de_que_la_web_se_rinda` comprueba que los 10 s de pey más los 3 s de Meta caben en los 15 s de `web/js/servidor.js`;
+- `test_si_meta_no_termina_a_tiempo_el_aviso_queda_no_llego` usa un Meta que nunca contesta y un límite de 0 s, sin esperar tiempo real.
+
+Las dos fallaron antes de la corrección: faltaban `ESPERA_META_SEGUNDOS` y el parámetro `espera_segundos` del cliente.
+
+### T051 Prueba de humo con Meta (Hugo)
+
+1. En la rama `feature/46-canal-whatsapp`, arranca el servidor de desarrollo con `backend/.env` en el puerto 8001. La demo pública de `main` sigue en el puerto 443.
+
+   ```bash
+   uv run --directory backend uvicorn app.main:app --env-file .env --workers 1 --port 8001
+   ```
+
+2. En otra terminal, publica el puerto de desarrollo en el Funnel del 8443.
+
+   ```bash
+   tailscale funnel --bg --https=8443 8001
+   ```
+
+3. En el panel de Meta, configura la URL HTTPS del túnel con el puerto `:8443` y la ruta `/webhooks/whatsapp`. Verifica el webhook y escribe «hola» desde un teléfono registrado. Comprueba que llega la respuesta fija al mismo chat.
+4. Revisa en el aviso de Meta si el `wa_id` llega con `52` y diez dígitos o con `521` y diez dígitos. Anota el formato y si llegó la respuesta fija. Si el formato o el cuerpo difieren de R-5 y R-7, registra un TK antes de seguir.
+
+### T051 Primer intento (2026-12-08)
+
+Hugo y Claude, con el servidor de la rama en el puerto 8001 y el Funnel en el 8443. La demo del 443 estaba apagada.
+
+| Qué | Resultado |
+|---|---|
+| `/salud` por el túnel | `whatsapp_configurado: true`, base de datos de desarrollo con `0007` |
+| Verificación con un token falso / `POST` sin firma | 403 / 401 |
+| Verificación de Meta (panel: Casos de uso → Conectar en WhatsApp → Paso 2 → Configurar Webhooks) | `GET` 200. Meta suscribió la app a `messages` y a los demás campos de WhatsApp (v27.0) |
+| Aviso de prueba de `messages` desde el panel (Webhooks → Whatsapp Business Account → Test) | `POST` 200 con firma válida. El remitente de muestra no es mexicano: el servidor registró «Remitente de WhatsApp con formato inválido» y no contestó (R-7) |
+| «hola» real desde el celular de Hugo (terminado en 8304) | No llegó al servidor |
+
+Por qué no llegó el «hola»: el panel avisa que una app sin publicar solo recibe los avisos de prueba del panel, no los mensajes reales, ni siquiera los de sus administradores. Además, WhatsApp no deja abrir un chat con el número de prueba hasta que Meta le escribe primero al cliente; Hugo lo abrió mandándose `hello_world` desde Paso 1 · Probar.
+
+No se pudo comprobar el formato real del `wa_id` (R-7) ni la respuesta fija en el teléfono. Queda pendiente hasta publicar la app (TK-17, propuesta `C-20`). Al terminar, el Funnel del 8443 y el servidor se apagaron.
+
+### T063 Política de privacidad (C-20)
+
+Hugo aprobó C-20 el 2026-12-08: la app de Meta se publica con una política de privacidad (RF-085). Claude escribió primero `test_la_politica_de_privacidad_es_publica_y_estatica` en `backend/tests/test_web_desde_el_servidor.py`, que falló con 404, y después `web/privacidad.html`: página estática, sin JavaScript, con la misma CSP que `pago-listo.html` y el texto que aprobó Hugo, con su correo como contacto.
+
+Después del cambio pasan 527 pruebas del backend, con lint y formato limpios, y las pruebas de seguridad e instalación de la web (31 pasan y 9 se omiten).
+
+Qué mirar a mano: abre `/privacidad.html` en el teléfono y comprueba que se lee bien a 320 px.
+
+### T064 Publicar la app de Meta (hecho el 2026-12-08)
+
+1. Arranca el servidor de la rama con la carpeta de la web, porque `backend/.env` no la sirve: `CARPETA_WEB=../web uv run --directory backend uvicorn app.main:app --env-file .env --workers 1 --port 8001`. Con el Funnel en el 8443, comprueba que `https://<túnel>:8443/privacidad.html` abre. El 2026-12-08 respondió 200.
+2. En Meta: Configuración de la aplicación → Información básica → URL de la política de privacidad. Guarda los cambios.
+3. En Publicar, publica la app.
+4. Cuando `#46` se una a `main`, cambia la URL a la de la demo, sin `:8443`. Mientras la URL no responda, Meta puede marcar la app (riesgo de TK-17).
+
+El 2026-12-08, con el permiso de Hugo, Claude guardó en Meta la URL de la política (también como URL de eliminación de datos), con la categoría Empresa y páginas, y publicó la app. Mientras Meta revisaba la URL, el servidor registró varias peticiones `GET /privacidad.html` desde direcciones de Meta (`2a03:2880:…`), todas 200 o 206.
+
+### T051 Segundo intento (2026-12-08)
+
+Con la app publicada, el primer «hola» tampoco llegó. La cuenta de WhatsApp Business solo tenía suscrita una app interna de Meta: verificar el webhook no suscribe la cuenta a PAGO FÁCIL. Claude la suscribió con `POST /{cuenta}/subscribed_apps` en el Explorador de la API Graph (TK-18) y Hugo volvió a escribir.
+
+| Qué | Resultado |
+|---|---|
+| `GET /{cuenta}/subscribed_apps` antes / después | Solo la app interna de Meta / PAGO FÁCIL y la app de Meta |
+| «hola» real desde el celular de Hugo (terminado en 8304) | 4 `POST /webhooks/whatsapp` desde Meta, todos 200 |
+| Base de desarrollo | `contactos_whatsapp` con el celular terminado en 8304, normalizado a diez dígitos; un aviso `whatsapp.mensaje` (el «hola») |
+| Respuesta fija | Hugo la recibió en el chat; los otros 3 avisos son los estados de esa respuesta |
+| Formato del `wa_id` (R-7) | El servidor no lo registra completo; la expresión de R-7 acepta `52` y `521` con diez dígitos y lo normalizó sin error, así que no hace falta TK |
+
+Para F7 y para la demo: antes de probar con otro número o con la URL de la demo, comprueba que `subscribed_apps` incluye a PAGO FÁCIL y, con el número de prueba, que Meta le escribió primero al cliente (`hello_world`).
+
+### T052 Cierre de F5 (2026-12-08)
+
+Todo en verde con el código de la rama y la política de privacidad:
+
+| Qué | Resultado |
+|---|---|
+| Backend con PostgreSQL 17 desechable | 607 pasan |
+| Web (Chromium Pixel 7 y WebKit iPhone 13) | 629 pasan, 98 se omiten |
+| `ruff check` y `ruff format --check`, backend y pruebas de la web | Limpios |
+
+El PostgreSQL desechable tiene que ser 15 o más nuevo, porque la `0007` crea una vista con `security_invoker`. El `initdb` del PATH es el 14 de Homebrew; usa el 17 y deja `LC_ALL=C` también al arrancarlo:
+
+```bash
+B=/opt/homebrew/opt/postgresql@17/bin
+LC_ALL=C $B/initdb -D $D/datos -U prueba --auth=trust --locale=C -E UTF8
+LC_ALL=C $B/pg_ctl -D $D/datos -o "-k $D -p 55437 -c listen_addresses=''" -l $D/log start
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest -q
+```
+
+Queda una advertencia de Starlette sobre `httpx` en el cliente de pruebas; no viene de esta fase.
+
+### Unión con `main` y los dos idiomas (2026-12-09, TK-19)
+
+Antes de abrir el PR de #46, Hugo unió `main` en la rama. Entraron el rediseño en español e inglés (#194), los cupones (#188, migración `0009`) y el asistente (#175, migración `0008`). Git unió sin conflictos, pero el rediseño exige que todo texto tenga su inglés (NN-02) y F5 se escribió antes. Claude adaptó F5 con el flujo de `docs/frontend/FLUJO_DE_TRABAJO.md` §3, y Hugo aprobó el diseño y el texto en inglés:
+
+- `web/js/textos_en.js` tiene el inglés de los dos mensajes 422 del aviso por WhatsApp.
+- La respuesta fija de WhatsApp sale de la revisión de `test_idiomas.py`: va al chat, no a la pantalla.
+- `web/privacidad.html` es una página aparte de texto largo (`.pagina-texto`, DF-29): el título va abajo en una cabecera con `--cielo` y la política sigue sobre negro con grano, completa en español y después en inglés. Sigue sin scripts. En inglés, «Hackatón México 2026» va como «Hackathon Mexico 2026», porque la tabla no admite acentos en inglés.
+- `test_textos_traducidos.py` salta los correos, que son datos (`test_un_correo_es_un_dato_y_no_se_traduce`).
+- `test_paginas_aparte.py` comprueba que el título cae en la parte oscura de la cabecera y que el texto empieza debajo de ella, en 390 × 844, 1440 × 720 y 1440 × 900. Esta prueba y la del correo fallaron antes del cambio.
+- Documentos de frontend: DF-29 en `DECISIONES.md`, la página en `PANTALLAS.md` §4, `IDIOMAS.md` y `GLOSARIO.md`, y la vista `privacidad` en `capturar.py`.
+
+| Puerta (`FLUJO_DE_TRABAJO.md` §4) | Resultado |
+|---|---|
+| `revisar_diseno.py web` | ok |
+| Web | 723 pasan, 119 se omiten |
+| Backend con PostgreSQL 17 | 601 pasan, 10 fallan; ninguna falla viene de esta rama (abajo) |
+| `ruff check` y `ruff format --check`, backend, web y `capturar.py` | Limpios |
+| Capturas de todas las vistas en 320, 390 y 1440 px, en los dos idiomas | Sin errores de consola; `privacidad` revisada a mano |
+| Teclado en `privacidad.html` | El foco pasa por los dos correos en orden, con contorno de 3 px |
+
+Las 10 fallas del backend vienen de `main`:
+
+- 6 en `test_migraciones_postgres.py`: la lista fija de versiones llega hasta la `0007` y la ayuda de la prueba parte el SQL por `;`, que ahora aparece dentro de un texto de `datos_de_prueba.sql`. El CI no las ve porque el paso hace `pytest | tee` sin `pipefail`.
+- 4 en `test_cupones.py`: `_config_prueba()` no pasa `_env_file=None`, así que con un `backend/.env` las pruebas usan la base de desarrollo real (la cuenta de prueba ya existía ahí y el registro devuelve 409). En el CI, sin `.env`, pasan.
+
+Las dos quedan en un issue aparte.
+
+Cuando el PR #195 ya estaba abierto, su CI falló en `web`: #192 (entregas a domicilio) entró a `main` con 7 mensajes del servidor sin inglés, y `main` ya estaba en rojo por eso. Hugo eligió traducirlos aquí (TK-20). Con los 7 ingleses en `textos_en.js`, `test_todo_mensaje_del_servidor_tiene_ingles` y `test_textos_traducidos.py` pasan y `revisar_diseno.py` da ok.
+
+### Commit sugerido
+
+El código de F5 ya está en `01c4a94` y `d56fd44`, y la política y el cierre en `29c0ddc`. Después del commit de la unión con `main`:
+
+```text
+fix(007): F5 en español e inglés y política de privacidad con el diseño nuevo (TK-19)
+```
+
+Y el de las traducciones de entregas:
+
+```text
+fix(007): inglés de los mensajes de entregas para el CI de #195 (TK-20)
+```

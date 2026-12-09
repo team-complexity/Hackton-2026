@@ -1,4 +1,4 @@
-"""Creación de cobros al celular y sus enlaces de respaldo (spec 007, F2)."""
+"""Creación de cobros al celular, sus enlaces y sus avisos (spec 007, F2 y F5)."""
 
 import asyncio
 import hashlib
@@ -24,6 +24,7 @@ from app.validacion_cobros import (
     validar_duracion,
     validar_monto,
 )
+from app.whatsapp import MensajeroWhatsApp
 
 _MONTO = "Escribe el monto que vas a cobrar"
 _CELULAR = "Escribe los 10 dígitos del celular, sin +52"
@@ -32,6 +33,7 @@ _GUARDAR = "No se pudo guardar el cobro. Intenta de nuevo en un momento."
 _MANTENIMIENTO = "pey está en mantenimiento. Intenta de nuevo en unos minutos."
 _LLAVE_AUSENTE = "El servidor no tiene configurada la llave de pey"
 _LLAVE_RECHAZADA = "pey rechazó la llave del servidor"
+_DIRECCION = re.compile(r"https?://|www\.|\b[a-z0-9-]+\.[a-z]{2,}\b", re.IGNORECASE)
 registro = logging.getLogger("pago_facil")
 
 
@@ -45,10 +47,13 @@ class SolicitudCelular:
     duracion: int
     dispositivo_hash: str | None
     con_enlace: bool
+    avisar_whatsapp: bool
 
 
-async def leer_solicitud_al_celular(request: Request, maximo: Decimal) -> SolicitudCelular:
-    """Lee el cobro de monto fijo y duración finita (spec 007, RF-003, RF-004, RF-067, RF-081)."""
+async def leer_solicitud_al_celular(
+    request: Request, maximo: Decimal, nombre_negocio: str
+) -> SolicitudCelular:
+    """Valida monto, duración y textos que se enviarán (spec 007, RF-003, RF-019, DP-16)."""
     try:
         cuerpo = await leer_json_cobro(request, _MONTO)
     except UnicodeDecodeError:
@@ -81,10 +86,22 @@ async def leer_solicitud_al_celular(request: Request, maximo: Decimal) -> Solici
         None if dispositivo is None else hashlib.sha256(dispositivo.encode()).hexdigest()
     )
     respaldo = cuerpo.get("respaldo")
-    if respaldo not in (None, "enlace"):
+    avisar_whatsapp = cuerpo.get("avisar_whatsapp", False)
+    if respaldo not in (None, "enlace") or not isinstance(avisar_whatsapp, bool):
         raise HTTPException(422, "Los datos del cobro no son válidos.")
+    if avisar_whatsapp:
+        if _DIRECCION.search(concepto):
+            raise HTTPException(
+                422, "Para avisar por WhatsApp, el concepto no puede llevar direcciones de internet"
+            )
+        if _DIRECCION.search(nombre_negocio):
+            raise HTTPException(
+                422,
+                "El nombre de tu negocio parece una dirección de internet. "
+                "Envía sin avisar por WhatsApp",
+            )
     return SolicitudCelular(
-        monto, concepto, celular, duracion, dispositivo_hash, respaldo == "enlace"
+        monto, concepto, celular, duracion, dispositivo_hash, respaldo == "enlace", avisar_whatsapp
     )
 
 
@@ -108,11 +125,13 @@ class CobrosADistancia:
         pey: ClientePey,
         reloj: Reloj,
         origenes_web: Sequence[str],
+        mensajero: MensajeroWhatsApp,
     ) -> None:
         self._cobros = cobros
         self._pey = pey
         self._reloj = reloj
         self._origenes_web = origenes_web
+        self._mensajero = mensajero
         self._topes = TopesDiarios(cobros, reloj)
         self._candados_enlace: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
@@ -131,6 +150,7 @@ class CobrosADistancia:
                 negocio_id=cuenta.id,
                 canal="celular",
                 celular=datos.celular,
+                avisar_whatsapp=datos.avisar_whatsapp,
             )
 
         cobro = await self._topes.guardar(cuenta, datos.celular, preparar)
@@ -151,9 +171,10 @@ class CobrosADistancia:
         except (ErrorDeAlmacen, ErrorDeDatos) as error:
             registrar_falla(error, cobro.id)
             raise HTTPException(503, _GUARDAR) from None
+        await self._mensajero.avisar(cobro, cuenta.nombre, con_enlace=datos.con_enlace)
         return cobro
 
-    async def crear_enlace(self, cobro: Cobro) -> Cobro:
+    async def crear_enlace(self, cobro: Cobro, nombre_negocio: str) -> Cobro:
         """Devuelve el único enlace de un cobro en espera (spec 007, RF-002, RF-059, RF-073)."""
         if cobro.canal != "celular":
             raise HTTPException(409, "Este cobro es con QR; no lleva enlace")
@@ -166,6 +187,7 @@ class CobrosADistancia:
                 except (ErrorDeAlmacen, ErrorDeDatos) as error:
                     registrar_falla(error, cobro.id)
                     raise HTTPException(503, _GUARDAR) from None
+                await self._mensajero.avisar(cobro, nombre_negocio, con_enlace=True)
         return cobro
 
     async def _pedir_enlace(self, cobro: Cobro) -> None:

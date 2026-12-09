@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import EllipsisType
 from typing import TypeVar
 
 import psycopg
@@ -91,6 +92,7 @@ _SQL_AVISO = """
 insert into avisos_webhook (webhook_id, tipo, recibido_en)
 values (%s, %s, %s)
 on conflict (webhook_id) do nothing
+returning webhook_id
 """
 
 _SQL_AVISO_VISTO = "select 1 from avisos_webhook where webhook_id = %s"
@@ -107,6 +109,28 @@ _SQL_POR_ID = _SQL_LEER_COBRO + "where id = %s"
 _SQL_POR_QR = _SQL_LEER_COBRO + "where codi_qr_id = %s"
 _SQL_POR_PUSH = _SQL_LEER_COBRO + "where pn_transaccion_id = %s"
 _SQL_POR_ENLACE = _SQL_LEER_COBRO + "where enlace_id = %s"
+_SQL_POR_WHATSAPP = (
+    _SQL_LEER_COBRO + "where whatsapp_aviso_id = %s or whatsapp_confirmacion_id = %s"
+)
+
+_SQL_GUARDAR_CONTACTO = """
+insert into contactos_whatsapp (celular, ultimo_mensaje_en)
+values (%s, %s)
+on conflict (celular) do update
+set ultimo_mensaje_en = greatest(contactos_whatsapp.ultimo_mensaje_en, excluded.ultimo_mensaje_en)
+"""
+
+_SQL_ULTIMO_MENSAJE = "select ultimo_mensaje_en from contactos_whatsapp where celular = %s"
+
+_SQL_ESTADO_WHATSAPP = """
+update cobros
+set whatsapp_aviso = coalesce(%s, whatsapp_aviso),
+    whatsapp_confirmacion = coalesce(%s, whatsapp_confirmacion),
+    whatsapp_aviso_id = case when %s then %s else whatsapp_aviso_id end,
+    whatsapp_confirmacion_id = case when %s then %s else whatsapp_confirmacion_id end
+where id = %s
+returning id
+"""
 _SQL_VENTANA = (
     _SQL_LEER_COBRO
     + """
@@ -370,17 +394,18 @@ class AlmacenPostgres(Almacen):
 
         return await self._correr("registrar pago", espera, trabajo)
 
-    async def guardar_aviso(self, webhook_id: str, tipo: str, espera: float = 5) -> None:
-        """Guarda el aviso ignorado, con ``tipo`` vacío si no vino (spec 003, RF-003, DP-34)."""
+    async def guardar_aviso(self, webhook_id: str, tipo: str, espera: float = 5) -> bool:
+        """Guarda una sola vez y dice si lo insertó (spec 003, RF-003; spec 007, RF-014)."""
 
-        async def trabajo() -> None:
+        async def trabajo() -> bool:
             async with self._conexion(espera) as conexion:
-                await conexion.execute(
+                cursor = await conexion.execute(
                     _SQL_AVISO,
                     (webhook_id, tipo, _instante(self._reloj.ahora())),
                 )
+                return await cursor.fetchone() is not None
 
-        await self._correr("guardar aviso", espera, trabajo)
+        return await self._correr("guardar aviso", espera, trabajo)
 
     async def aviso_visto(self, webhook_id: str, espera: float = 5) -> bool:
         """Verdadero si ese ``webhook-id`` ya está guardado (spec 003, RF-003)."""
@@ -392,31 +417,87 @@ class AlmacenPostgres(Almacen):
 
         return await self._correr("cargar cobro", espera, trabajo)
 
+    async def guardar_contacto(self, celular: str, momento: float, espera: float = 5) -> None:
+        """Conserva la hora más reciente del cliente (spec 007, RF-016)."""
+
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                await conexion.execute(_SQL_GUARDAR_CONTACTO, (celular, _instante(momento)))
+
+        await self._correr("guardar contacto de WhatsApp", espera, trabajo)
+
+    async def ultimo_mensaje(self, celular: str, espera: float = 5) -> float | None:
+        """Devuelve la hora del último mensaje (spec 007, RF-016, RF-021)."""
+
+        async def trabajo() -> float | None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(_SQL_ULTIMO_MENSAJE, (celular,))
+                fila = await cursor.fetchone()
+                return _fecha(fila["ultimo_mensaje_en"]).timestamp() if fila is not None else None
+
+        return await self._correr("cargar contacto de WhatsApp", espera, trabajo)
+
+    async def guardar_estado_whatsapp(
+        self,
+        cobro: Cobro,
+        *,
+        aviso: str | None = None,
+        confirmacion: str | None = None,
+        aviso_id: str | None | EllipsisType = ...,
+        confirmacion_id: str | None | EllipsisType = ...,
+        espera: float = 5,
+    ) -> None:
+        """Actualiza los campos indicados de WhatsApp (spec 007, RF-023, RF-025)."""
+        operacion = "guardar estado de WhatsApp"
+
+        async def trabajo() -> None:
+            async with self._conexion(espera) as conexion:
+                cursor = await conexion.execute(
+                    _SQL_ESTADO_WHATSAPP,
+                    (
+                        aviso,
+                        confirmacion,
+                        aviso_id is not ...,
+                        None if aviso_id is ... else aviso_id,
+                        confirmacion_id is not ...,
+                        None if confirmacion_id is ... else confirmacion_id,
+                        cobro.id,
+                    ),
+                )
+                if await cursor.fetchone() is None:
+                    raise ErrorDeDatos(operacion, "ForeignKeyViolation")
+
+        await self._correr(operacion, espera, trabajo)
+
+    async def cargar_por_whatsapp_id(self, wamid: str, espera: float = 5) -> Cobro | None:
+        """Arma el cobro por el id del aviso o la confirmación (spec 007, RF-023, RF-025)."""
+        return await self._cargar_un_cobro(_SQL_POR_WHATSAPP, (wamid, wamid), espera)
+
     async def cargar_por_id(self, cobro_id: str, espera: float = 5) -> Cobro | None:
         """Arma el cobro y sus pagos ordenados por número (spec 003, RF-005, RF-008)."""
-        return await self._cargar_un_cobro(_SQL_POR_ID, cobro_id, espera)
+        return await self._cargar_un_cobro(_SQL_POR_ID, (cobro_id,), espera)
 
     async def cargar_por_codi_qr(self, codi_qr_id: str, espera: float = 5) -> Cobro | None:
         """Arma el cobro a partir del id de pey (spec 003, RF-005)."""
-        return await self._cargar_un_cobro(_SQL_POR_QR, codi_qr_id, espera)
+        return await self._cargar_un_cobro(_SQL_POR_QR, (codi_qr_id,), espera)
 
     async def cargar_por_pn_transaccion(
         self, transaccion_id: str, espera: float = 5
     ) -> Cobro | None:
         """Arma el cobro por el id del push (spec 007, RF-006)."""
-        return await self._cargar_un_cobro(_SQL_POR_PUSH, transaccion_id, espera)
+        return await self._cargar_un_cobro(_SQL_POR_PUSH, (transaccion_id,), espera)
 
     async def cargar_por_enlace(self, enlace_id: str, espera: float = 5) -> Cobro | None:
         """Arma el cobro por el id del enlace (spec 007, RF-006)."""
-        return await self._cargar_un_cobro(_SQL_POR_ENLACE, enlace_id, espera)
+        return await self._cargar_un_cobro(_SQL_POR_ENLACE, (enlace_id,), espera)
 
     async def _cargar_un_cobro(
-        self, consulta: str, identificador: str, espera: float
+        self, consulta: str, identificadores: tuple[str, ...], espera: float
     ) -> Cobro | None:
 
         async def trabajo() -> Cobro | None:
             async with self._conexion(espera) as conexion:
-                cursor = await conexion.execute(consulta, (identificador,))
+                cursor = await conexion.execute(consulta, identificadores)
                 fila = await cursor.fetchone()
                 if fila is None:
                     return None

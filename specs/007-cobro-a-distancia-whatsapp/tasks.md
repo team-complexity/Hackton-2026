@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-06 (`E-1` a `E-5`, `QA-1` a `QA-7`; `C-19` aplicado)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-12-06 (`DP-1` a `DP-16`, `QP-1` a `QP-9`)
 - **Fecha**: 2026-12-06
-- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). F4 cerrada el 2026-12-08 sin el pago real de push y enlace (TK-12, TK-14). Pendiente la revisión de Juan de la migración `0007`.
+- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). F4 cerrada el 2026-12-08 sin el pago real de push y enlace (TK-12, TK-14). Pendiente la revisión de Juan de la migración `0007`. F5 terminada el 2026-12-08 (Codex T042 a T050; Claude TK-16 y C-20 con T063; Hugo y Claude T064 y T051, TK-17 y TK-18). El 2026-12-09, al unir `main`, F5 pasó a español e inglés (TK-19).
 - **Entrada**: los documentos de `specs/007-cobro-a-distancia-whatsapp/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -23,7 +23,7 @@
 1. **Las fases van en el orden del grafo de dependencias.** Cada fase la hace una sola persona o agente: Grok por defecto, o Claude, Codex o Gemini si Hugo lo decide. Claude revisa cada fase. Al empezar se anota en **Estado** (`"F1 en curso (Grok)"`) y al cerrar también (`"F1 terminada (Grok, AAAA-MM-DD)"`).
 2. **Pruebas primero (principio V).** Se escriben las pruebas, se ven fallar por la razón esperada y después se implementa.
 3. **Solo se hace la tarea pedida.** Nada de funciones sorpresa, retoques cosméticos ni refactorizaciones fuera de la tarea. El corte 3 (asistente, #47, #169) queda fuera.
-4. **Si el código obliga a cambiar algo**, se anota en el *Registro de implementación* del plan (`plan.md §14`) como `TK-n`. Si toca una spec aprobada, se presenta como cambio `C-n` (**el siguiente libre es `C-20`**), que Hugo aprueba por separado.
+4. **Si el código obliga a cambiar algo**, se anota en el *Registro de implementación* del plan (`plan.md §14`) como `TK-n`. Si toca una spec aprobada, se presenta como cambio `C-n` (**el siguiente libre es `C-21`**), que Hugo aprueba por separado.
 5. **Una fase cierra con tres cosas:**
    - todo en verde:
      - backend: `uv run --directory backend pytest -q`, `uv run --directory backend ruff check .` y `uv run --directory backend ruff format --check .`;
@@ -462,13 +462,13 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Pruebas de F5 (primero, deben fallar antes de implementar)
 
-- [ ] T042 [P] [US2] Pruebas del almacén para el corte 2 en `backend/tests/test_almacen.py` (parametrizadas en memoria y Postgres)
+- [X] T042 [P] [US2] Pruebas del almacén para el corte 2 en `backend/tests/test_almacen.py` (parametrizadas en memoria y Postgres)
   - `guardar_contacto(celular, momento)` con `greatest`: un mensaje viejo reenviado no mueve la hora hacia atrás; `ultimo_mensaje(celular)`.
   - `guardar_estado_whatsapp(cobro, aviso=…, confirmacion=…, aviso_id=…, confirmacion_id=…)` y `cargar_por_whatsapp_id(wamid)` (aviso o confirmación).
   - **RF**: RF-016, RF-023, RF-025
   - **Dep.**: T041, con `#36` ya unido en `main`: la rama `feature/46-canal-whatsapp` sale de ahí (QT-4)
   - **Hecho cuando**: las pruebas existen y fallan porque faltan los métodos.
-- [ ] T043 [P] [US2] Pruebas del webhook de WhatsApp en `backend/tests/test_whatsapp_webhook.py` (nuevo)
+- [X] T043 [P] [US2] Pruebas del webhook de WhatsApp en `backend/tests/test_whatsapp_webhook.py` (nuevo)
   - `test_meta_verifica_el_webhook_con_el_token_correcto` (200 `text/plain` con el `hub.challenge`) y `test_un_token_incorrecto_se_rechaza` (403; también sin token configurado).
   - `test_un_aviso_de_whatsapp_sin_firma_se_rechaza_sin_leerlo` (401, también con firma mal formada; el cuerpo no se parsea).
   - `test_un_mensaje_recibe_la_respuesta_fija` (texto de [webhook-whatsapp.md](contracts/webhook-whatsapp.md) §4.2) y también con audio, foto o ubicación.
@@ -482,7 +482,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-011 a RF-018, RF-023
   - **Dep.**: T042
   - **Hecho cuando**: las pruebas existen y fallan porque las rutas no existen.
-- [ ] T044 [P] [US3] Pruebas del cliente y el mensajero de WhatsApp en `backend/tests/test_whatsapp_mensajes.py` (nuevo), con Meta simulado por `httpx.MockTransport`
+- [X] T044 [P] [US3] Pruebas del cliente y el mensajero de WhatsApp en `backend/tests/test_whatsapp_mensajes.py` (nuevo), con Meta simulado por `httpx.MockTransport`
   - `test_dentro_de_24_horas_el_aviso_es_texto_libre` y `test_fuera_de_24_horas_el_aviso_usa_la_plantilla` (también si nunca escribió).
   - `test_el_mensaje_dice_el_negocio` con monto `$1.50` y concepto; `to` es `52` + 10 dígitos.
   - `test_fuera_de_24_horas_el_enlace_usa_la_plantilla_enlace_de_pago`.
@@ -492,7 +492,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-020 a RF-023, RF-025, RF-053
   - **Dep.**: T042
   - **Hecho cuando**: las pruebas existen y fallan porque falta `backend/app/whatsapp.py`.
-- [ ] T045 [P] [US3] Pruebas del cobro por WhatsApp, el filtro y la salud en `backend/tests/test_cobro_por_whatsapp.py` (nuevo)
+- [X] T045 [P] [US3] Pruebas del cobro por WhatsApp, el filtro y la salud en `backend/tests/test_cobro_por_whatsapp.py` (nuevo)
   - `test_con_la_casilla_marcada_salen_push_y_aviso` y `test_con_la_casilla_desmarcada_solo_sale_el_push`.
   - `test_sin_push_no_sale_aviso_hasta_crear_el_enlace` (400 y respuesta dudosa).
   - `test_el_enlace_de_un_cobro_con_whatsapp_se_manda_por_whatsapp` (también con `respaldo = "enlace"`).
@@ -508,45 +508,56 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 ### Implementación de F5
 
-- [ ] T046 [US2] Agregar la configuración de WhatsApp a `backend/app/config.py` y `backend/.env.example`
+- [X] T046 [US2] Agregar la configuración de WhatsApp a `backend/app/config.py` y `backend/.env.example`
   - `whatsapp_token`, `whatsapp_app_secret` y `whatsapp_verify_token` como `SecretStr`; `whatsapp_phone_number_id`; `whatsapp_api_base_url` (`https://graph.facebook.com/v23.0`); `whatsapp_plantilla_aviso`, `whatsapp_plantilla_enlace` y `whatsapp_plantilla_confirmacion`; `whatsapp_idioma` (`es_MX`); propiedad `whatsapp_configurado`.
   - En `backend/.env.example` solo se agregan las variables nuevas que no son secretas, vacías o con su valor por defecto.
   - **RF**: RF-053, RF-055
   - **Dep.**: T044
   - **Hecho cuando**: las pruebas de configuración de T044 y T045 pasan.
-- [ ] T047 [US2] Agregar los métodos del corte 2 al almacén en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`
+- [X] T047 [US2] Agregar los métodos del corte 2 al almacén en `backend/app/almacen.py` y `backend/app/almacen_postgres.py`
   - **RF**: RF-016, RF-023, RF-025
   - **Dep.**: T042
   - **Hecho cuando**: T042 pasa en memoria y en PostgreSQL desechable.
-- [ ] T048 [US3] Escribir `ClienteWhatsApp`, la firma y la normalización en `backend/app/whatsapp.py`
+- [X] T048 [US3] Escribir `ClienteWhatsApp`, la firma y la normalización en `backend/app/whatsapp.py`
   - `ClienteWhatsApp.mandar_texto` y `mandar_plantilla` según [webhook-whatsapp.md](contracts/webhook-whatsapp.md) §5; `ErrorWhatsApp` con el código de Meta y sin el token.
   - `firma_valida(cuerpo, encabezado, secreto)` con `hmac.compare_digest`; `normalizar_wa_id` (R-7).
   - **RF**: RF-013, RF-020, RF-053
   - **Dep.**: T046
   - **Hecho cuando**: las pruebas de cliente de T044 pasan.
-- [ ] T049 [US2] Agregar `GET` y `POST /webhooks/whatsapp` a `backend/app/main.py` y `whatsapp_configurado` a `/salud`
+- [X] T049 [US2] Agregar `GET` y `POST /webhooks/whatsapp` a `backend/app/main.py` y `whatsapp_configurado` a `/salud`
   - Comportamiento de [webhook-whatsapp.md](contracts/webhook-whatsapp.md) §4 y §6; deduplicación en `avisos_webhook` con tipo `whatsapp.mensaje` (DP-9); límite de 20 por minuto por teléfono en memoria.
   - **RF**: RF-011 a RF-018, RF-055
   - **Dep.**: T047, T048
   - **Hecho cuando**: T043 pasa.
-- [ ] T050 [US3] Escribir `MensajeroWhatsApp` en `backend/app/whatsapp.py` y conectarlo en `backend/app/a_distancia.py`, `backend/app/main.py` y `backend/app/canal.py`
+- [X] T050 [US3] Escribir `MensajeroWhatsApp` en `backend/app/whatsapp.py` y conectarlo en `backend/app/a_distancia.py`, `backend/app/main.py` y `backend/app/canal.py`
   - Texto libre o plantilla según la ventana; estados `enviado` y `no_llego` con su `wamid`; evento `whatsapp` del canal.
   - Oyente de `registrar_pago` que confirma solo en el primer pago (`cobros.agregar_oyente`, junto al notificador, DP-8).
   - En `a_distancia.py`: aviso después de un push aceptado; enlace por WhatsApp al crear el enlace; filtro de direcciones de DP-16 antes de los topes.
   - **RF**: RF-019 a RF-027, RF-063, RF-065, RF-066
   - **Dep.**: T048, T049
   - **Hecho cuando**: T044 y T045 pasan.
-- [ ] T051 [US2] Prueba de humo real con Meta por el Funnel (Hugo) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T063 [US2] Escribir `web/privacidad.html` con su prueba primero en `backend/tests/test_web_desde_el_servidor.py` (C-20)
+  - Página estática, sin JavaScript y con la misma CSP que `pago-listo.html`. Texto aprobado por Hugo el 2026-12-08: qué datos se guardan, para qué, con quién se comparten (pey y Meta), cuánto tiempo, el correo para borrarlos y la fecha.
+  - `test_la_politica_de_privacidad_es_publica_y_estatica`: `GET /privacidad.html` responde 200 en HTML, sin `<script`, con el correo de contacto, y no pide sesión.
+  - **RF**: RF-085
+  - **Dep.**: T049 (TK-17)
+  - **Hecho cuando**: la prueba pasa y la regla 5 sigue en verde.
+- [X] T064 [US2] Publicar la app de Meta con la URL de la política (Hugo) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+  - En Meta: Configuración de la aplicación → Información básica → URL de la política de privacidad; después, Publicar. La URL tiene que estar en línea cuando Meta la revise.
+  - **RF**: RF-085, RF-011 a RF-018 (prerrequisito)
+  - **Dep.**: T063
+  - **Hecho cuando**: el panel muestra la app publicada y la guía de F5 lo dice.
+- [X] T051 [US2] Prueba de humo real con Meta por el Funnel (Hugo) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - El servidor de la rama corre como servidor de desarrollo (`backend/.env`, puerto 8001, `docs/operacion-demo.md`) y sale por el **puerto 8443** del mismo Funnel: `tailscale funnel --bg --https=8443 8001`. La demo pública del puerto 443 sigue sirviendo `main` (QT-3).
   - En el panel de Meta, la URL del webhook es la del túnel con `:8443` y la ruta `/webhooks/whatsapp`. Se verifica el webhook, se escribe "hola" desde un teléfono registrado y se comprueba el formato del `wa_id` (R-5, R-7). Si el formato o el cuerpo difieren, se anota como `TK-n` antes de seguir.
   - Esta prueba de humo se movió de F0 a F5 (`plan.md §14`, TK-1).
   - **RF**: RF-011, RF-015, CE-003 (prerrequisito)
-  - **Dep.**: T001, T049
+  - **Dep.**: T001, T049, T064 (TK-17)
   - **Hecho cuando**: llega la respuesta fija al teléfono y la guía de F5 dice el resultado, sin celulares completos.
-- [ ] T052 Cierre de F5: pruebas en verde (regla 5, con PostgreSQL desechable), sección F5 en `verification-guide.md` y commit sugerido
+- [X] T052 Cierre de F5: pruebas en verde (regla 5, con PostgreSQL desechable), sección F5 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): canal de WhatsApp con aviso y confirmación del cobro (F5)`.
   - **RF**: —
-  - **Dep.**: T046 a T051
+  - **Dep.**: T046 a T051, T063 y T064
   - **Hecho cuando**: la regla 5 se cumple completa.
 
 ---
@@ -723,6 +734,7 @@ F3 (con contratos, en paralelo con F2) ──┴──▶ F4 ──▶ F5 ──
 | RF-082 | T005, T011 |
 | RF-083 | T006, T012, T018, T025, T060 |
 | RF-084 | T022, T027 |
+| RF-085 | T063, T064 |
 | CE-001, CE-002 | T037, T038 |
 | CE-003 | T056 |
 | CE-004 | T057 |

@@ -115,3 +115,29 @@ def test_las_paginas_de_regreso_no_cambian_el_cobro(reloj: RelojFalso) -> None:
             assert cobro.id not in respuesta.text
             assert almacen.datos.cobros[cobro.id] == antes
     assert pey.solicitudes == []
+
+
+def test_la_politica_de_privacidad_es_publica_y_estatica(reloj: RelojFalso) -> None:
+    """Meta pide una política pública para publicar la app (spec 007, RF-085, C-20)."""
+    web = Path(__file__).resolve().parents[2] / "web"
+    config = Configuracion(_env_file=None, carpeta_web=str(web))
+    http = httpx.AsyncClient(transport=httpx.MockTransport(PeySimulado()))
+    cliente_pey = ClientePey(BASE_PEY_DE_PRUEBA, "", http)
+    app = crear_app(
+        config,
+        cliente_pey,
+        reloj,
+        almacen=AlmacenEnMemoria(reloj=reloj),
+        tareas_en_segundo_plano=False,
+    )
+    with TestClient(app) as cliente:
+        respuesta = cliente.get("/privacidad.html")
+    assert respuesta.status_code == 200
+    assert respuesta.headers["content-type"].startswith("text/html")
+    texto = respuesta.text
+    assert "Política de privacidad de PAGO FÁCIL" in texto
+    assert "hugopocia23@gmail.com" in texto
+    for parte in ("Qué guardamos", "Para qué", "Con quién se comparten", "Cuánto tiempo"):
+        assert parte in texto
+    assert "<script" not in texto.lower()
+    assert "script-src 'self'" in texto
