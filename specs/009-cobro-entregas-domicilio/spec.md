@@ -2,7 +2,7 @@
 
 - **ID**: `009-cobro-entregas-domicilio`
 - **Fecha**: `2026-12-09`
-- **Estado**: `Aprobada`. Redactada y aprobada por su dueño, Leonel Mendiola, el 2026-12-09 tras resolver las 3 decisiones clave (`E-1` a `E-3`). Sin marcas `[NECESITA ACLARACIÓN]` abiertas; lista para `/qa-spec 009` o `/speckit-plan`.
+- **Estado**: `Aprobada`. Redactada y aprobada por su dueño, Leonel Mendiola, el 2026-12-09 tras resolver las 3 decisiones clave (`E-1` a `E-3`) y la revisión QA en una sola pasada (`QA-1` a `QA-5`), todas aplicadas junto con su errata. Se entrega en dos cortes (§1.2) y el corte 2 no condiciona al corte 1. Sin marcas `[NECESITA ACLARACIÓN]` abiertas; lista para `/speckit-plan`.
 - **Rama**: `feature/137-spec-009-cobro-entregas-domicilio`
 - **Issues**: #137 (escribir la spec 009), #130 (N-15: el pedido y su estado de entrega), #131 (N-16: vista del repartidor). Función F-10 del [flujo de construcción](../../docs/flujo-de-construccion.md). Se apoya en las cuentas de negocio (#24), los avisos de pago en la web (spec 005) y el cobro a distancia (#36, spec 007).
 - **Entrada**: "Escribir la spec 009: Cobro en entregas a domicilio (#137). Cubre N-15 (#130) y N-16 (#131). Para pizzerías, fondas o cualquier negocio con reparto, sin integrarse a plataformas de entrega. El negocio crea un pedido a domicilio; el cliente paga a distancia (enlace o push CoDi) o al recibir en la puerta mediante el QR en el celular del repartidor. Cuando el pago se confirma, el celular del repartidor suena con «Pagado: entrega el pedido» y después el repartidor marca «Entregado». Pagado no es entregado (principio VIII). Versión mínima: un enlace del pedido para el repartidor, sin cuenta propia."
@@ -41,6 +41,17 @@ Los términos *negocio*, *dueño*, *cliente*, *cobro*, *pago*, *cobro a distanci
 | Enlace del repartidor | Dirección privada y única de un pedido específico que permite al repartidor ver qué entregar, mostrar el QR en la puerta, enterarse al instante de que llegó el pago y marcar la entrega. |
 | Estado de pago | Situación del dinero del cobro asociado al pedido (*pendiente*, *pagado*, *vencido* o *cancelado*). Solo cambia por confirmación real del servidor. |
 | Estado de entrega | Situación física del pedido (*pendiente de entrega*, *entregado* o *cancelado*). Es independiente del estado de pago. |
+
+### 1.2 Cortes de entrega
+
+La spec se construye y cierra en dos cortes (`QA-5`). El corte 1 se puede demostrar solo y no depende del corte 2.
+
+| Corte | Qué entrega | Historias | Requisitos clave |
+|---|---|---|---|
+| **C1. MVP de entregas (cobro en puerta)** | Crear pedido con cobro QR en puerta, enlace único del repartidor, sonido y aviso «Pagado: entrega el pedido» (con toque inicial para desbloquear audio), botón «Entregado», cancelación y ocultamiento de datos al cerrar | 1, 2, 3, 4 (parcial) | RF-001–RF-003, RF-005–RF-007, RF-009–RF-021, RF-023–RF-028 |
+| **C2. Extensiones (opcional si da tiempo)** | Modalidad de cobro a distancia en pedidos, renovación de QR vencido por el dueño y vinculación con solicitudes de WhatsApp | 4 (renovación), extensión de 1 y 2 | RF-004, RF-008, RF-012b, RF-022b |
+
+Si el corte 2 no llega antes del cierre de desarrollo (10 de diciembre), la spec se cierra con el corte 1 demostrable con un cobro real de $0.01, y el corte 2 queda anotado como limitación aceptada (principio IX).
 
 ---
 
@@ -120,37 +131,40 @@ Los términos *negocio*, *dueño*, *cliente*, *cobro*, *pago*, *cobro a distanci
 - **RF-001** (Dirigido por evento): CUANDO un dueño con sesión iniciada solicita crear un pedido a domicilio con monto válido, concepto, nombre del cliente y dirección de entrega, EL SISTEMA creará el pedido en estado de entrega *pendiente de entrega*, generará su cobro CoDi asociado y devolverá un enlace único para el repartidor.
 - **RF-002** (Ubicuo): EL SISTEMA mantendrá el estado de entrega de cada pedido separado de su estado de pago en todo momento.
 - **RF-003** (Ubicuo): EL SISTEMA asociará cada pedido exclusivamente a la cuenta del negocio que lo creó e impedirá que otra cuenta consulte, liste o cancele ese pedido.
-- **RF-004** (Dirigido por evento): CUANDO un dueño elige la modalidad de cobro del pedido a domicilio, EL SISTEMA permitirá generarlo para cobro en puerta (QR) o para cobro previo a distancia (enlace de pago o push CoDi de la spec 007).
-- **RF-005** (No deseado): SI al crear un pedido falta el monto, el nombre del cliente o la dirección, o el monto incumple los límites vigentes de cobro, ENTONCES EL SISTEMA rechazará la solicitud con un mensaje claro para el dueño sin crear el pedido ni el cobro.
+- **RF-004** (Dirigido por evento · *Corte 2*): CUANDO un dueño elige la modalidad de cobro del pedido a domicilio, EL SISTEMA permitirá generarlo para cobro en puerta (QR) o para cobro previo a distancia (enlace de pago o push CoDi de la spec 007).
+- **RF-005** (No deseado): SI al crear un pedido falta el monto, el nombre del cliente o la dirección, si el monto incumple los límites vigentes de cobro, o si algún campo excede su límite (nombre: 1 a 80 caracteres; dirección: 1 a 300 caracteres; referencia opcional: máximo 200 caracteres; teléfono opcional: exactamente 10 dígitos numéricos; concepto: mismo límite que cobros), ENTONCES EL SISTEMA rechazará la solicitud con un mensaje claro para el dueño sin crear el pedido ni el cobro.
 - **RF-006** (Ubicuo): EL SISTEMA guardará únicamente los datos necesarios para la entrega (nombre del cliente, dirección, referencia opcional, teléfono opcional y resumen del pedido) y nunca pedirá ni almacenará datos bancarios del cliente ni notas médicas/síntomas.
 - **RF-007** (Dirigido por evento): CUANDO un dueño solicita ver los pedidos a domicilio de su negocio, EL SISTEMA mostrará cada pedido con su monto, resumen, estado de pago, estado de entrega, hora de creación y hora de entrega (si ya fue entregado).
-- **RF-008** (Opcional): DONDE exista una solicitud de pedido a domicilio originada por el asistente de WhatsApp (spec 007), EL SISTEMA permitirá vincularla a un pedido a domicilio sin duplicar el cobro.
+- **RF-008** (Opcional · *Corte 2*): DONDE exista una solicitud de pedido a domicilio originada por el asistente de WhatsApp (spec 007), EL SISTEMA permitirá vincularla a un pedido a domicilio sin duplicar el cobro.
 
 **Enlace y vista del repartidor**
 
 - **RF-009** (Ubicuo): EL SISTEMA generará cada enlace del repartidor con un identificador difícil de adivinar para que no sea posible enumerar otros pedidos.
 - **RF-010** (Ubicuo): EL SISTEMA permitirá abrir la vista del repartidor mediante su enlace único sin requerir inicio de sesión ni cuenta propia del repartidor.
 - **RF-011** (Dirigido por evento): CUANDO el repartidor abre un enlace válido, EL SISTEMA mostrará el nombre del negocio, el monto del pedido, el resumen de lo pedido, el nombre del cliente, la dirección de entrega, el estado de pago y el estado de entrega, funcionando correctamente desde 320 px de ancho.
-- **RF-012** (Estado): MIENTRAS el pedido esté *pendiente de pago* y *pendiente de entrega*, EL SISTEMA mostrará el código QR de CoDi en tamaño grande junto con la indicación de que el cliente debe pagar desde la app de su banco en la opción CoDi (y no con la cámara normal).
-- **RF-013** (No deseado): SI alguien abre un enlace del repartidor inválido, inexistente o expirado, ENTONCES EL SISTEMA mostrará un mensaje comprensible indicando que el pedido no está disponible sin revelar información del negocio ni del cliente.
-- **RF-014** (Estado): MIENTRAS el pedido siga disponible en el enlace del repartidor, EL SISTEMA impedirá que el repartidor modifique el monto, cree pedidos nuevos o acceda a otros cobros, cuentas o configuraciones del negocio.
+- **RF-012** (Estado): MIENTRAS el pedido sea de cobro en puerta (QR) y esté *pendiente de pago* y *pendiente de entrega*, EL SISTEMA mostrará el código QR de CoDi en tamaño grande junto con la indicación de que el cliente debe pagar desde la app de su banco en la opción CoDi (y no con la cámara normal).
+- **RF-013** (Estado · *Corte 2*): MIENTRAS el pedido sea de cobro a distancia y siga *pendiente de pago* y *pendiente de entrega*, EL SISTEMA mostrará en la vista del repartidor el estado «Esperando pago a distancia» junto con el monto y concepto (sin QR) y reaccionará igual al confirmarse el pago.
+- **RF-014** (No deseado): SI alguien abre un enlace del repartidor inválido, inexistente o expirado, ENTONCES EL SISTEMA mostrará un mensaje comprensible indicando que el pedido no está disponible sin revelar información del negocio ni del cliente.
+- **RF-015** (Estado): MIENTRAS el pedido siga disponible en el enlace del repartidor, EL SISTEMA impedirá que el repartidor modifique el monto, cree pedidos nuevos o acceda a otros cobros, cuentas o configuraciones del negocio.
 
 **Confirmación de pago y aviso al repartidor**
 
-- **RF-015** (Ubicuo): EL SISTEMA cambiará el estado de pago de un pedido a *pagado* únicamente cuando el servidor confirme el pago real (por aviso firmado o consulta directa al proveedor de cobros), nunca por una acción desde la pantalla del repartidor o del cliente.
-- **RF-016** (Dirigido por evento): CUANDO el cobro asociado al pedido pase por única vez de *pendiente* a *pagado*, EL SISTEMA actualizará la vista del repartidor, reproducirá un sonido claro de confirmación y mostrará el mensaje destacado «Pagado: entrega el pedido».
-- **RF-017** (Ubicuo): EL SISTEMA garantizará que el aviso de «Pagado: entrega el pedido» se dispare una sola vez por cada pago confirmado, aunque el proveedor de cobros reenvíe el aviso o la vista del repartidor se reconecte.
-- **RF-018** (Estado): MIENTRAS el pedido ya figure como *pagado*, EL SISTEMA ocultará el QR de cobro en la vista del repartidor para evitar cobros duplicados.
+- **RF-016** (Ubicuo): EL SISTEMA cambiará el estado de pago de un pedido a *pagado* únicamente cuando el servidor confirme el pago real (por aviso firmado o consulta directa al proveedor de cobros), nunca por una acción desde la pantalla del repartidor o del cliente.
+- **RF-017** (Dirigido por evento): CUANDO el cobro asociado al pedido pase por única vez de *pendiente* a *pagado*, EL SISTEMA actualizará la vista del repartidor, reproducirá un sonido claro de confirmación (con la página abierta y audio activado tras el toque inicial del repartidor) y mostrará el mensaje destacado «Pagado: entrega el pedido».
+- **RF-018** (Estado): MIENTRAS el repartidor tenga la vista del pedido abierta en espera de pago, EL SISTEMA ofrecerá un botón o toque inicial claro para activar el sonido en navegadores móviles que bloquean audio automático, y mantendrá la pantalla encendida si el navegador lo permite.
+- **RF-019** (Ubicuo): EL SISTEMA garantizará que el aviso de «Pagado: entrega el pedido» se dispare una sola vez por cada pago confirmado, aunque el proveedor de cobros reenvíe el aviso o la vista del repartidor se reconecte.
+- **RF-020** (Estado): MIENTRAS el pedido ya figure como *pagado*, EL SISTEMA ocultará el QR de cobro en la vista del repartidor para evitar cobros duplicados.
 
-**Confirmación de entrega y cancelación**
+**Confirmación de entrega, cancelación y resiliencia**
 
-- **RF-019** (Dirigido por evento): CUANDO el repartidor pulsa «Entregado» en un pedido cuyo estado de pago es *pagado* y cuyo estado de entrega es *pendiente de entrega*, EL SISTEMA cambiará el estado de entrega a *entregado*, registrará la hora de entrega y reflejará ese cambio en la vista del dueño.
-- **RF-019b** (Estado): MIENTRAS el estado de pago de un pedido no sea *pagado*, EL SISTEMA mantendrá deshabilitado el botón «Entregado» en la vista del repartidor e indicará que primero debe confirmarse el pago.
-- **RF-020** (No deseado): SI el repartidor intenta marcar como «Entregado» un pedido que ya está *entregado* o *cancelado*, ENTONCES EL SISTEMA conservará el estado vigente sin duplicar la acción y mostrará el estado actual con claridad.
-- **RF-021** (Dirigido por evento): CUANDO el dueño cancela un pedido que sigue *pendiente de entrega* y *pendiente de pago*, EL SISTEMA cancelará el pedido y su cobro asociado, y mostrará el estado *cancelado* en la vista del repartidor.
-- **RF-022** (No deseado): SI el cobro de un pedido vence antes de que el cliente pague, ENTONCES EL SISTEMA ocultará el QR vencido en la vista del repartidor e indicará claramente que pida al negocio renovar el cobro.
-- **RF-022b** (Dirigido por evento): CUANDO el dueño renueva el cobro vencido de un pedido *pendiente de entrega* desde su cuenta, EL SISTEMA generará un nuevo cobro CoDi por el mismo monto y actualizará automáticamente el QR en el mismo enlace del repartidor.
-- **RF-023** (Estado): MIENTRAS el pedido esté *entregado* o *cancelado*, EL SISTEMA ocultará de inmediato el nombre, la dirección y el teléfono del cliente en el enlace del repartidor, mostrando únicamente el comprobante del estado final, el monto y la hora.
+- **RF-021** (Dirigido por evento): CUANDO el repartidor pulsa «Entregado» en un pedido cuyo estado de pago es *pagado* y cuyo estado de entrega es *pendiente de entrega*, EL SISTEMA cambiará el estado de entrega a *entregado*, registrará la hora de entrega y reflejará ese cambio en la vista del dueño.
+- **RF-022** (Estado): MIENTRAS el estado de pago de un pedido no sea *pagado*, EL SISTEMA mantendrá deshabilitado el botón «Entregado» en la vista del repartidor e indicará que primero debe confirmarse el pago.
+- **RF-023** (No deseado): SI el repartidor intenta marcar como «Entregado» un pedido que ya está *entregado* o *cancelado*, ENTONCES EL SISTEMA conservará el estado vigente sin duplicar la acción y mostrará el estado actual con claridad.
+- **RF-024** (Dirigido por evento): CUANDO el dueño cancela un pedido que sigue *pendiente de entrega* y *pendiente de pago*, EL SISTEMA cancelará el pedido y su cobro asociado, y mostrará el estado *cancelado* en la vista del repartidor.
+- **RF-025** (No deseado): SI el cobro de un pedido vence antes de que el cliente pague, ENTONCES EL SISTEMA ocultará el QR vencido en la vista del repartidor e indicará claramente que pida al negocio renovar el cobro.
+- **RF-026** (Dirigido por evento · *Corte 2*): CUANDO el dueño renueva el cobro vencido de un pedido *pendiente de entrega* desde su cuenta, EL SISTEMA generará un nuevo cobro CoDi por el mismo monto y actualizará automáticamente el QR en el mismo enlace del repartidor.
+- **RF-027** (Estado): MIENTRAS el pedido esté *entregado* o *cancelado*, EL SISTEMA ocultará de inmediato el nombre, la dirección y el teléfono del cliente en el enlace del repartidor, mostrando únicamente el comprobante del estado final, el monto y la hora.
+- **RF-028** (Ubicuo): EL SISTEMA aplicará límites de peticiones por dirección IP en las consultas y acciones del enlace del repartidor, y mostrará estados claros de carga, error, lista vacía y reconexión en las vistas del dueño y del repartidor.
 
 ### 3.2 Entidades clave
 
@@ -170,7 +184,8 @@ Por la constitución (principio VIII), toda spec con cobros define explícitamen
 | **Fallas de pey o del aviso (webhook)** | Si falla la creación del cobro al dar de alta el pedido, no se crea un pedido roto y se muestra un mensaje claro al dueño para reintentar. Si el aviso en tiempo real se retrasa o falla, el sistema confirma el pago mediante consulta de respaldo del servidor; si el celular del repartidor pierde conexión, muestra estado de reconexión y sincroniza el estado real al recuperar señal. | RF-005, RF-015, RF-017 |
 | **Devoluciones** | PAGO FÁCIL no procesa devoluciones automáticas: si un pedido ya pagado no se entrega o se cancela después de pagado, el pago permanece registrado y cualquier devolución se acuerda directamente entre el negocio y el cliente fuera de la aplicación. | RF-002, RF-021 |
 | **Pago duplicado o reenvío de aviso** | El segundo aviso del mismo pago no vuelve a sonar ni altera el estado de entrega. Si el cliente realiza un segundo pago distinto, se registra sin perder dinero y se avisa al negocio. | RF-017, RF-018 |
-| **Enlace compartido por error o reabierto después de entregar** | El repartidor nunca ve otros pedidos ni la cuenta del negocio; al recargar un pedido ya entregado solo ve su confirmación de entrega sin botón activo ni QR. | RF-009, RF-014, RF-020, RF-023 |
+| **Reinicio del servidor** | Si el servidor se reinicia mientras hay pedidos en reparto, los pedidos, su enlace y sus estados de pago y entrega persisten en base de datos; al reconectarse, tanto el dueño como el repartidor ven el estado real sin perder el pedido. | RF-001, RF-002, RF-028 |
+| **Enlace compartido por error o reabierto después de entregar** | El repartidor nunca ve otros pedidos ni la cuenta del negocio; al recargar un pedido ya entregado o cancelado se ocultan los datos personales del cliente y solo ve el comprobante de estado sin botón activo ni QR. | RF-009, RF-015, RF-023, RF-027 |
 
 ---
 
@@ -179,6 +194,7 @@ Por la constitución (principio VIII), toda spec con cobros define explícitamen
 | Fuera de alcance | Dónde se resuelve |
 |---|---|
 | Cuentas, registro o inicio de sesión propios para repartidores | Post-hackathon (en esta versión el repartidor entra solo por enlace único) |
+| Notificaciones push en segundo plano (con pantalla bloqueada o web cerrada) para el repartidor | Post-hackathon (`QA-1`: en la versión mínima el repartidor recibe el sonido y aviso con la pantalla abierta tras su toque inicial) |
 | Rastreo GPS en vivo del repartidor o mapa de ruta | Post-hackathon |
 | Integración con plataformas externas de reparto (Uber Eats, DiDi Food, Rappi) | Fuera del alcance del producto |
 | Asignación automática de repartidores o gestión de flotillas | Post-hackathon |
@@ -213,9 +229,9 @@ Por la constitución (principio VIII), toda spec con cobros define explícitamen
 
 | # | Duda | Decisión | Requisitos |
 |---|---|---|---|
-| E-1 | ¿Cuándo se habilita el botón «Entregado» en la vista del repartidor? | **Opción A:** solo cuando el pedido ya está confirmado como *pagado* por CoDi. | RF-019, RF-019b |
-| E-2 | ¿Quién puede renovar un QR vencido antes de entregarse el pedido? | **Opción A:** solo el dueño desde la cuenta del negocio; el mismo enlace del repartidor se actualiza con el nuevo QR. | RF-022, RF-022b |
-| E-3 | ¿Qué muestra el enlace del repartidor al marcarse como *entregado* o *cancelado*? | **Opción A:** oculta de inmediato nombre, dirección y teléfono del cliente, dejando solo el comprobante de estado final, monto y hora. | RF-023 |
+| E-1 | ¿Cuándo se habilita el botón «Entregado» en la vista del repartidor? | **Opción A:** solo cuando el pedido ya está confirmado como *pagado* por CoDi. | RF-021, RF-022 |
+| E-2 | ¿Quién puede renovar un QR vencido antes de entregarse el pedido? | **Opción A:** solo el dueño desde la cuenta del negocio; el mismo enlace del repartidor se actualiza con el nuevo QR. | RF-025, RF-026 |
+| E-3 | ¿Qué muestra el enlace del repartidor al marcarse como *entregado* o *cancelado*? | **Opción A:** oculta de inmediato nombre, dirección y teléfono del cliente, dejando solo el comprobante de estado final, monto y hora. | RF-027 |
 
 ### 8.2 Cambios a otras specs
 
@@ -229,15 +245,28 @@ Por la constitución (principio VIII), toda spec con cobros define explícitamen
 |---|---|---|---|
 | — | — | — | — |
 
-### 8.4 Revisión QA *(pendiente)*
+### 8.4 Revisión QA (2026-12-09)
 
 | # | Tipo | Hallazgo | Requisitos | Recomendación | Decisión |
 |---|---|---|---|---|---|
-| — | — | *(Pendiente de `/qa-spec 009`)* | — | — | — |
+| QA-1 | Hueco | `RF-016` y `CE-001` exigen sonido al pagar en el celular del repartidor, pero iOS/Android bloquean audio sin interacción previa del usuario y no está definido si el enlace del repartidor soporta notificaciones push en segundo plano (el issue #131 cita dependencia de N-08). | RF-017, RF-018, §5 | En la versión mínima, activar el sonido con un toque inicial del repartidor manteniendo la página abierta (y pantalla encendida si el navegador lo permite), dejando notificaciones push en segundo plano para repartidores fuera de alcance de la versión mínima. | Aceptada y aplicada (Leonel, 2026-12-09) |
+| QA-2 | Ambigüedad | `RF-004` permite crear pedidos con cobro a distancia (canal celular de spec 007), pero `RF-012` dice que mientras esté pendiente de pago se muestra el QR; en `backend/app/cobros.py` los cobros a distancia no tienen imagen QR. | RF-004, RF-012, RF-013 | Precisar en `RF-012` que el QR solo se muestra en pedidos con cobro en puerta; si el pedido es a distancia y sigue pendiente, la vista del repartidor muestra «Esperando pago a distancia» (sin QR) y reacciona igual al confirmarse el pago. | Aceptada y aplicada (Leonel, 2026-12-09) |
+| QA-3 | Hueco | `RF-005` y `RF-006` no acotan longitudes/formatos de entrada (en `supabase/migraciones/0008_asistente_e_historial.sql:40-44` `cliente_nombre` es 1–80, `direccion_entrega` 1–300 y `cliente_telefono` 10 dígitos) ni hay límite por IP para el enlace público sin sesión (`RF-010`). | RF-005, RF-028 | Fijar límites alineados con `0008` (nombre 1–80, dirección 1–300, referencia máx. 200, teléfono 10 dígitos opcional) y añadir un RF de límite de peticiones por IP en el enlace del repartidor. | Aceptada y aplicada (Leonel, 2026-12-09) |
+| QA-4 | Caso límite | §4 cubre los 4 casos del Principio VIII pero omite persistencia ante reinicio del servidor y estados explícitos de carga, error, vacío y reconexión (Principio VII). | RF-028, §4 | Agregar el caso de reinicio del servidor a §4 y añadir un RF de estados visibles (carga, error, vacío y sin conexión/reconexión) en las vistas del dueño y del repartidor. | Aceptada y aplicada (Leonel, 2026-12-09) |
+| QA-5 | Construibilidad | El cierre de desarrollo es el 10 dic y entrega el 12 dic (`docs/plan-hackathon.md:25-26`); la spec mezcla MVP de entregas con renovación de QR (`RF-026`), modalidad a distancia (`RF-004`) y vínculo con WhatsApp (`RF-008`). | §1.2, RF-004, RF-008, RF-026 | Dividir la spec en **Corte 1 (MVP):** pedido con QR en puerta + enlace repartidor + aviso «Pagado: entrega el pedido» + «Entregado» + privacidad; y **Corte 2 (opcional):** cobro a distancia, renovación de QR vencido y vínculo con WhatsApp. | Aceptada y aplicada (Leonel, 2026-12-09) |
 
-**Bloques de la pasada:** *(pendiente)*
+**Bloques de la pasada:**
+1. **Coherencia interna:** revisados glosario, historias, RF-001–RF-023, §4, §5 y CE-001–CE-006; último `C-n` en `specs/` es `C-20` (siguiente libre: `C-21`; esta spec no requiere `C-n` por ahora). Detectada contradicción potencial entre `RF-004` y `RF-012` (`QA-2`).
+2. **Otras specs, plan y reglas:** contrastado con specs 001/002/004/005/007, issues `#130`, `#131`, `#137`, `#169`, `docs/plan-hackathon.md` y reglas del hackathon (cobro real $0.01, sin secretos en cliente). Detectada dependencia implícita con `N-08` (`QA-1`) y tensión con fechas del 10–12 dic (`QA-5`).
+3. **Código (solo lectura):** verificados `supabase/migraciones/0008_asistente_e_historial.sql` (tabla `solicitudes` y longitudes) y `backend/app/cobros.py` (canal `"celular"` sin `qr_imagen`). Nota: `backend/.venv` no está instalado aún en esta máquina para correr `pytest` localmente; el CI en `main` está en verde.
+4. **API de pey:** verificada compatibilidad con `POST /codi/qr`, `POST /codi/push`, enlaces de pago, webhooks firmados y ausencia de endpoint de devoluciones (cubierto en §4). No se crearon cobros reales.
+5. **Fuentes y dependencias externas:** CoDi real en banco propio, pey en producción y Tailscale Funnel con HTTPS (requerido para sonido/wake lock/notificaciones en móviles).
+6. **Ambigüedades y casos límite:** revisados los 4 casos del Principio VIII + reinicio de servidor, 320 px, estados de pantalla y audio bloqueado por navegador (`QA-1`, `QA-4`).
+7. **Seguridad y rendimiento:** verificados aislamiento por cuenta (`RF-003`), enlace no enumerable (`RF-009`), ocultamiento de PII al cerrar (`RF-023`) y tiempos < 3 s (`CE-002`, `CE-003`). Faltaban longitudes de entrada y límite por IP en enlace público (`QA-3`).
+8. **Construibilidad y reparto:** revisado reparto Hugo/Juan (`#130`) y Leonel (`#131`) frente al cierre de desarrollo del 10 dic (`QA-5`).
 
-**Erratas:** *(ninguna)*
+**Erratas:**
+- Renumerar `RF-019b` y `RF-022b` de forma secuencial cuando se apliquen las decisiones de esta QA.
 
 ### 8.5 Pendientes
 
