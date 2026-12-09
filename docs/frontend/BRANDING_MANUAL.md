@@ -68,7 +68,7 @@ La marca toma el color del texto (`currentColor`). Va siempre en un solo color.
 
 ### Iconos de instalación
 
-En `web/iconos/`: 180, 192 y 512 px (marca blanca sobre `--negro`), 512 px enmascarable con margen de seguridad, e insignia de 96 px (blanca sobre transparente) para las notificaciones. Si cambia la marca, se regeneran todos.
+En `web/iconos/`: 180, 192 y 512 px (marca blanca sobre el degradado de marca: hielo, cobalto y negro), 512 px enmascarable con margen de seguridad, e insignia de 96 px (blanca sobre transparente) para las notificaciones. Si cambia la marca, se regeneran todos.
 
 ## 4. Color de marca
 
