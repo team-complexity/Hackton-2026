@@ -10,6 +10,7 @@ Primero aplica `antislop` con `antislop-ui`, `antislop-human`, `antislop-layoutm
 Después mira las capturas y corrige cada «sí»:
 
 - **¿Se ve un QR que no es de un cobro real?** Es NO NEGOCIABLE (NN-01): no se entrega así.
+- **¿Con la web en inglés queda algún texto en español?** Es NO NEGOCIABLE (NN-02): se traduce antes de entregar.
 - ¿Hay franjas, retículas, cuadrículas o figuras de fondo? Los fondos son solo degradados con grano (FE-22).
 - ¿Aparece un degradado, color o sombra que no está en `docs/frontend/DESIGN.md`?
 - ¿Algún control tiene otra forma: borde, contorno, otro radio u otra altura (FE-23)?

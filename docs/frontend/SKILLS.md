@@ -14,7 +14,7 @@ Las skills guían a los agentes de IA en cada paso del [flujo de trabajo](FLUJO_
 | Skill | Cuándo | Qué hace |
 |---|---|---|
 | `frontend-construir` | Al crear o cambiar una pantalla, un estilo o un texto de `web/` | Lee los documentos que mandan, define acción principal, dato clave y estados, diseña en 390 y 1440 px con piezas del catálogo |
-| `frontend-antislop` | Antes de entregar, después de las skills `antislop` | Revisa las capturas contra las reglas propias: NN-01, fondos, controles, tarjeta destacada, textos |
+| `frontend-antislop` | Antes de entregar, después de las skills `antislop` | Revisa las capturas contra las reglas propias: NN-01, NN-02, fondos, controles, tarjeta destacada, textos |
 | `frontend-verificar` | Antes de cada commit que toque `web/` o el diseño | Corre las puertas: revisor de diseño, pruebas, lint, formato, capturas y teclado |
 
 ## De terceros (copiadas sin cambios)

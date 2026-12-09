@@ -7,6 +7,8 @@ description: Usar al crear o cambiar cualquier pantalla, estilo, texto o icono d
 
 **NO NEGOCIABLE (NN-01):** solo se muestra un QR si es el de un cobro real. Nada de QR de ejemplo, de relleno o decorativo. Sin QR real no hay tarjeta del QR: la vista muestra el fondo de su estado y, si hace falta, un sello con un icono propio.
 
+**NO NEGOCIABLE (NN-02):** ningún texto escrito a mano. Todo texto para la persona lleva `data-i18n` en HTML o pasa por `poner`, `atributo` o `t` en JavaScript, y tiene su inglés en `web/js/textos_en.js` en el mismo cambio (`docs/frontend/IDIOMAS.md`).
+
 1. Lee `.specify/memory/constitution.md` y `docs/frontend/REGLAS.md`. De `docs/frontend/DESIGN.md`, `COMPONENTES.md` y `PANTALLAS.md`, lo que toque la tarea.
 2. Escribe en tres líneas: quién usa la pantalla, su única acción principal y el dato más importante. Si es una pantalla nueva, llena `docs/frontend/plantillas/pantalla.md`.
 3. Enumera sus estados (carga, vacío, error, sin conexión, sin sesión) con `web/ESTADOS.md`.

@@ -1,7 +1,7 @@
 ---
 tipo: indice
 estado: aprobado
-actualizado: 2026-12-08
+actualizado: 2026-12-09
 etiquetas: [frontend, mapa]
 ---
 
@@ -26,7 +26,7 @@ Cada documento es **dueño** de un tema. Lo que se repite en otro lado solo enla
 | [ICONOGRAFIA](ICONOGRAFIA.md) | Iconos propios: retícula, tonos, catálogo y cómo agregar uno | Aprobado |
 | [PANTALLAS](PANTALLAS.md) | Cada vista y flujo: acción principal, dato clave, estados y composición en celular y escritorio | Aprobado |
 | [IDIOMAS](IDIOMAS.md) | Español e inglés: cómo se elige el idioma, qué se traduce y cómo se agrega un texto | Aprobado |
-| [REGLAS](REGLAS.md) | Lo que toda pantalla cumple: `NN-01` y `FE-nn` | Aprobado |
+| [REGLAS](REGLAS.md) | Lo que toda pantalla cumple: `NN-01`, `NN-02` y `FE-nn` | Aprobado |
 | [FLUJO_DE_TRABAJO](FLUJO_DE_TRABAJO.md) | Orden de trabajo, puertas, comandos y cómo se cambia el sistema | Aprobado |
 | [SKILLS](SKILLS.md) | Skills de agentes que se usan, cuándo y cuál manda | Aprobado |
 | [LISTA_DE_REVISION](LISTA_DE_REVISION.md) | Lo que se marca antes de entregar una pantalla | Aprobado |
@@ -42,7 +42,7 @@ Cuando dos fuentes se contradicen, gana la de arriba:
 
 1. [Constitución](../../.specify/memory/constitution.md) del proyecto.
 2. Las specs aprobadas en `specs/`.
-3. [REGLAS](REGLAS.md), empezando por `NN-01`.
+3. [REGLAS](REGLAS.md), empezando por `NN-01` y `NN-02`.
 4. [DESIGN](DESIGN.md) y [BRANDING_MANUAL](BRANDING_MANUAL.md).
 5. [COMPONENTES](COMPONENTES.md), [ICONOGRAFIA](ICONOGRAFIA.md) y [PANTALLAS](PANTALLAS.md).
 6. Las skills de [SKILLS](SKILLS.md).

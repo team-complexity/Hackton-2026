@@ -30,7 +30,7 @@ Términos del sistema de diseño y cómo se llaman en el código.
 | Luces | Degradados difusos teñidos por el acento | `--luces` |
 | Más | Pestaña que abre el menú con las demás secciones | `data-prueba="panel-mas"`, `#mas-secciones` |
 | Mosaico | Acceso directo grande de Inicio | `.mosaico` |
-| NN | Regla no negociable | `NN-01` |
+| NN | Regla no negociable | `NN-01`, `NN-02` |
 | FE | Regla de frontend | `FE-nn` |
 | DF | Decisión de frontend registrada | `DF-nn` |
 | Riel | Navegación lateral del escritorio | `.barra-lateral` (desde 1024 px) |

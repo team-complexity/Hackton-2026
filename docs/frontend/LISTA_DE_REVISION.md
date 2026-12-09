@@ -1,7 +1,7 @@
 ---
 tipo: checklist
 estado: aprobado
-actualizado: 2026-12-08
+actualizado: 2026-12-09
 etiquetas: [frontend, revisión, calidad]
 ---
 
@@ -11,6 +11,7 @@ Resume [REGLAS](REGLAS.md), [DESIGN](DESIGN.md) y [COMPONENTES](COMPONENTES.md).
 
 ## No negociable
 - [ ] Ningún QR a la vista que no sea el de un cobro real, tampoco en capturas ni en datos de prueba (NN-01).
+- [ ] Ningún texto escrito a mano: todo texto nuevo lleva `data-i18n` o pasa por `poner`, `atributo` o `t`, y tiene su inglés. `test_textos_traducidos.py` en verde (NN-02).
 
 ## Fondos y color
 - [ ] Los fondos son degradados con nombre y con grano; no hay franjas, retículas ni figuras (FE-22).
@@ -45,7 +46,7 @@ Resume [REGLAS](REGLAS.md), [DESIGN](DESIGN.md) y [COMPONENTES](COMPONENTES.md).
 - [ ] Español de México, de tú; errores con qué pasó y qué hacer (FE-12).
 - [ ] La misma acción se llama igual en todo el flujo.
 - [ ] Mayúsculas solo en sus tres usos (FE-27).
-- [ ] Cada texto nuevo usa `poner`, `atributo` o `t` y tiene su inglés; probado en inglés sin español a la vista (FE-33).
+- [ ] Probado en inglés sin español a la vista (FE-33).
 - [ ] «Cerrar sesión» sigue lejos de lo que se toca al cobrar (FE-30).
 - [ ] Sin palabras internas ni números de issue (FE-13).
 - [ ] Los datos de ejemplo dicen que son de ejemplo (FE-14).

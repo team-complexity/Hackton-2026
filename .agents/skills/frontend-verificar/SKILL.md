@@ -7,6 +7,8 @@ description: Usar antes de cada commit que toque web/ o el diseño de PAGO FÁCI
 
 **NO NEGOCIABLE (NN-01):** ningún QR que no sea de un cobro real, tampoco en capturas ni en datos simulados. El servidor simulado de las pruebas entrega como QR una imagen de 1 × 1 que no es un QR. El script detecta los casos obvios; las capturas se miran igual.
 
+**NO NEGOCIABLE (NN-02):** ningún texto sin traducción. `web/tests/test_textos_traducidos.py` lo revisa en el paso 2; si falla, se traduce el texto, no se agrega una excepción sin decisión registrada.
+
 Corre las puertas de `docs/frontend/FLUJO_DE_TRABAJO.md` §4:
 
 1. `python3 .claude/skills/frontend-verificar/revisar_diseno.py web` (contraste de tokens, colores fuera de `tokens.css`, recursos externos, indicios de QR falsos).
