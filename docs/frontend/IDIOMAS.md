@@ -26,8 +26,13 @@ El selector son dos botones, **ES** y **EN**, en la barra superior y en las pág
 | Voz de «Recibiste…» | Se dice en el idioma de la pantalla, con una voz de ese idioma. Si el dispositivo no tiene voz de ese idioma, solo suena el sonido |
 | Notificaciones del sistema | El trabajador traduce el cuerpo (`cuerpo_en_ingles` en `js/sw_logica.js`) con la elección guardada o, si no hay, con el idioma del dispositivo |
 | Páginas aparte (`pago-listo`, `pago-sin-completar`, `sin_conexion`) | Mismo mecanismo; las ve el cliente, así que siguen su dispositivo |
+| Avisos de validación del formulario («Rellena este campo») | `validar_en_idioma` los cambia por los de la web; el navegador los daría en su propio idioma |
 
 **No se traduce** lo que escribe el negocio (concepto, nombre) ni los datos (montos, horas), ni el nombre «PAGO FÁCIL» ni «CoDi».
+
+## Al abrir la página
+
+`js/idioma_inicial.js` es un script clásico en `<head>` de cada página: fija `lang` antes de pintar y, si el idioma es inglés, oculta la página (`.traduciendo`) hasta que `traducir_pagina` la traduce. Si el módulo no llega, la muestra a los 3 s: la página nunca se queda en blanco. Con español no oculta nada.
 
 ## Cómo se agrega o se cambia un texto
 
@@ -36,6 +41,7 @@ El **texto en español es la clave**. Cambiar el español sin cambiar su clave e
 | Dónde | Qué se hace |
 |---|---|
 | HTML escrito a mano | Se añade `data-i18n` al elemento (o `data-i18n-atributos="aria-label placeholder"`). Si el elemento tiene otros hijos, el texto va en su propio `<span data-i18n>` |
+| Formulario nuevo con `required`, `type="email"` o `minlength` | `validar_en_idioma(formulario)` |
 | JavaScript | `poner(nodo, "Texto")` en lugar de `nodo.textContent = …`; `atributo(nodo, "aria-label", "Texto")` para atributos; `t("Texto {dato}", { dato })` cuando solo se necesita la cadena |
 | Texto con partes que cambian | `{nombre}` dentro de la clave y los valores como segundo argumento. Las partes que ya son otro texto se traducen con `t` y se arma con `enlazar(nodo, () => …)` |
 | Mensaje nuevo del servidor | Se agrega su inglés a `textos_en.js`. Si lleva un dato, va en `PATRONES` |
@@ -49,7 +55,8 @@ Todo nodo que se escribió con `poner` o `enlazar` **siempre se actualiza con el
 | `web/js/i18n.js` | Idioma, `t`, `poner`, `atributo`, `enlazar`, `fijar_idioma` y el selector |
 | `web/js/textos_en.js` | El inglés de cada texto y los patrones |
 | `web/js/pagina_aparte.js` | Activa idioma y selector en las páginas aparte |
-| `web/tests/test_idiomas.py` | Detección, selector, que en inglés no quede español, bocina, notificación y mensajes del servidor |
+| `web/js/idioma_inicial.js` | Fija el idioma antes de pintar |
+| `web/tests/test_idiomas.py` | Detección, selector, que en inglés no quede español, bocina, notificación, mensajes del servidor, avisos del formulario y carga sin destello |
 
 ## Qué falta decidir
 

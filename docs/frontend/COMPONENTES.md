@@ -72,7 +72,7 @@ Todos los controles comparten forma: radio `--r-control`, sin borde, con relleno
 
 **Anatomía:** contenedor `--niebla` con 4 px de relleno; cada opción mide 40 px con radio `--r-segmento`. La elegida es blanca, con texto `--tinta` peso 600 y `--sombra-segmento`; las demás, texto `--gris`.
 
-**Distribución:** duración en celular, 5 opciones en una fila y «Sin vencimiento» a lo ancho; en celular bajo, una fila que se desliza; en escritorio, 3 × 2.
+**Distribución:** duración en celular, 5 opciones en una fila y «Sin vencimiento» a lo ancho; igual en celular bajo, donde se gana el alto en el importe y los espacios (en una fila que se deslizaba, «Sin vencimiento» quedaba fuera de la vista); en escritorio, 3 × 2.
 
 **Accesibilidad:** la duración es `role="radiogroup"` con opciones `role="radio"` y `aria-checked`. Los filtros usan `aria-pressed`.
 

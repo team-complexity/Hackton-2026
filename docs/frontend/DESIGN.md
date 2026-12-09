@@ -183,7 +183,7 @@ Nunca se pone una caja dentro de otra caja del mismo color.
 | Ancho | Nombre | Qué cambia |
 |---|---|---|
 | 320 a 1023 px | Celular | Una columna, barra de pestañas abajo, hojas que suben desde abajo |
-| 320 a 1023 px y alto ≤ 700 px | Celular bajo | Se ocultan el título y el rótulo de Cobrar; la duración se desliza en una fila; teclas de 44 px |
+| 320 a 1023 px y alto ≤ 700 px | Celular bajo | Se ocultan el título y el rótulo de Cobrar; la duración sigue en dos filas y se achican el importe y los espacios; teclas de 44 px. Las seis duraciones y «Monto libre» se ven sin desplazar (prueba `test_pantallas_bajas.py`) |
 | Desde 1024 px | Escritorio | Riel a la izquierda, fondo `--aurora`, paneles centrados y pantallas recompuestas |
 
 ### Celular
