@@ -40,7 +40,7 @@ Python con FastAPI, web PWA (HTML, CSS y JS), Supabase y el API de pey (CoDi).
 | Carpeta | Contenido |
 |---|---|
 | [`backend/`](backend/) | API en Python (FastAPI): cobros, webhooks de pey, aviso en tiempo real, cupones |
-| [`web/`](web/) | Web del negocio como PWA (HTML, CSS, JS): instalable en Android, iPhone y computadora |
+| [`web/`](web/) | Web del negocio como PWA (HTML, CSS, JS): instalable en Android, iPhone y computadora. Cómo se diseña y se construye: [docs/frontend/](docs/frontend/README.md) |
 | [`docs/`](docs/) | Plan del hackathon, decisiones y guías |
 
 ## Cómo correrlo en local
@@ -61,7 +61,8 @@ Abre `backend/.env` y rellena estos valores:
 |---|---|---|
 | `PEY_API_KEY` | La llave del API de pey | Sí, para crear cobros |
 | `PEY_WEBHOOK_SECRET` | El secreto con el que pey firma sus avisos (webhooks) | Sí, para recibir los avisos de pago |
-| `WEB_ORIGIN` | La dirección de la web, para CORS | Ya trae `http://localhost:5173` |
+| `WEB_ORIGIN` | La dirección de la web, para CORS | En local, `http://localhost:8000` |
+| `CARPETA_WEB` | La carpeta de la web, para que el backend la sirva | En local, `../web` |
 
 - La llave y el secreto salen de https://portal.mipey.mx → Desarrollador. Si no tienes acceso, pídeselos a Hugo por mensaje privado o por el gestor de contraseñas, nunca en el grupo ([cómo compartir un secreto](docs/flujo-git-y-secretos.md#3-cómo-compartir-un-secreto-con-el-equipo)).
 - Las demás variables tienen un valor por defecto y no hace falta tocarlas. Están explicadas en [backend/README.md](backend/README.md#variables-de-entorno).
@@ -86,20 +87,16 @@ Para comprobar que tomó tu `.env`, abre http://localhost:8000/salud. Debe respo
 
 ### 3. Abre la web
 
-Pon `servidor: "http://localhost:8000"` en `web/config.js` (no subas ese cambio) y sirve la carpeta `web/`:
+Con `CARPETA_WEB=../web` y `WEB_ORIGIN=http://localhost:8000` en `backend/.env`, el backend del paso 2 también sirve la web, en su mismo origen. Abre http://localhost:8000 y crea una cuenta. `web/config.js` se queda con `servidor: ""`.
 
-```bash
-uv run --directory backend python -m http.server 5173 --directory ../web
-```
-
-Abre http://localhost:5173. Más detalles en [web/README.md](web/README.md#correr-en-local).
+La web no se sirve en otro puerto: su política de seguridad (`connect-src 'self'`) solo la deja hablar con su propio origen. Más detalles en [web/README.md](web/README.md#correr-en-local).
 
 ## Organización del trabajo
 
 - **Roles, calendario e issues:** [flujo-de-trabajo.md](flujo-de-trabajo.md) (también en [PDF](flujo-de-trabajo.pdf))
 - **Reglas comunes del equipo y de sus agentes de IA:** [CONSTITUCION.md](CONSTITUCION.md)
 - **Plan general:** [docs/plan-hackathon.md](docs/plan-hackathon.md)
-- **Diseño y frontend de la web:** [docs/frontend/](docs/frontend/README.md): sistema de diseño, manual de marca, componentes, pantallas, reglas y flujo de trabajo. Léelo antes de tocar `web/`.
+- **Diseño y frontend de la web:** [docs/frontend/](docs/frontend/README.md): sistema de diseño, manual de marca, componentes, pantallas, reglas y flujo de trabajo. Léelo antes de tocar `web/`. Para hacer o cambiar una pantalla, a mano o con un agente de IA, sigue [su flujo paso a paso](docs/frontend/FLUJO_DE_TRABAJO.md#3-pantalla-nueva-paso-a-paso): dice qué skill usar en cada paso (`.claude/skills/` y `.agents/skills/`).
 - **Épicas** por área (Frontend, UX/UI, Backend, Base de datos, Integraciones, Seguridad, DevOps, Producto y entrega, App Android, App iOS, QA y revisión). Cada una agrupa sus issues como sub-issues.
 - **Milestones** por fecha: S1 Cobro en vivo (22 nov) → S2 Cuenta, historial y apps v1 (29 nov) → S3 Apps completas, Premium y pilotos (6 dic) → S4 Cierre (10 dic) → Ajustes y entrega (12 dic).
 - **Etiquetas:** `area: …`, `tipo: …`, `prioridad: …` y `opcional`.

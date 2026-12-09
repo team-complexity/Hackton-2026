@@ -1,6 +1,6 @@
 ---
 name: frontend-verificar
-description: Usar antes de cada commit que toque web/ o el diseño de PAGO FÁCIL.
+description: Usar antes de cada commit que toque web/ o el diseño de PAGO FÁCIL. Corre las puertas de docs/frontend/FLUJO_DE_TRABAJO.md §4.
 ---
 
 # Verificar
@@ -9,13 +9,15 @@ description: Usar antes de cada commit que toque web/ o el diseño de PAGO FÁCI
 
 **NO NEGOCIABLE (NN-02):** ningún texto sin traducción. `web/tests/test_textos_traducidos.py` lo revisa en el paso 2; si falla, se traduce el texto, no se agrega una excepción sin decisión registrada.
 
-Corre las puertas de `docs/frontend/FLUJO_DE_TRABAJO.md` §4:
+La primera vez en una computadora: `uv sync --directory backend` y `uv run --directory backend playwright install chromium webkit` (`FLUJO_DE_TRABAJO.md` §1).
+
+Corre las puertas de `docs/frontend/FLUJO_DE_TRABAJO.md` §4, desde la raíz del repositorio:
 
 1. `python3 .claude/skills/frontend-verificar/revisar_diseno.py web` (contraste de tokens, colores fuera de `tokens.css`, recursos externos, indicios de QR falsos).
-2. `uv run --directory backend pytest ../web -q`
+2. `uv run --directory backend pytest ../web -q` (unos 6 minutos; incluye textos traducidos y este flujo). Mientras trabajas, corre solo tu archivo: `uv run --directory backend pytest ../web/tests/<archivo>.py`.
 3. `uv run --directory backend ruff check --config pyproject.toml ../web`
 4. `uv run --directory backend ruff format --check --config pyproject.toml ../web`
-5. Capturas en 320, 390 y 1440 px de cada vista tocada. Revisa desplazamiento horizontal, textos cortados, composición de escritorio, consola sin errores y movimiento reducido. Las capturas no se suben al repositorio.
-6. Recorre el flujo con teclado.
+5. `uv run --directory backend python ../.claude/skills/frontend-verificar/capturar.py` (cada vista en 320, 390 y 1440 px, en español y en inglés; falla si la consola tiene errores). Mira las capturas que tocan tu cambio: desplazamiento horizontal, textos cortados, composición de escritorio y NN-01. Con `--movimiento-reducido` revisa sin animaciones. Las capturas quedan fuera del repositorio y no se suben.
+6. Recorre el flujo con teclado: foco visible y orden lógico.
 
-Informa cada paso con su resultado. Un paso que no se pudo correr se declara como no corrido.
+Informa cada paso con su resultado. Un paso que no se pudo correr se declara como no corrido y se anota en «Qué quedó pendiente» del pull request.

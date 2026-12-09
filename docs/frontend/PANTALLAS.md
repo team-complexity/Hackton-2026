@@ -1,7 +1,7 @@
 ---
 tipo: pantallas
 estado: aprobado
-actualizado: 2026-12-08
+actualizado: 2026-12-09
 etiquetas: [frontend, pantallas, flujos]
 ---
 
@@ -164,3 +164,23 @@ Páginas HTML sueltas, fuera de la app, sobre `--cielo` con la marca arriba, el 
 | `pago-listo.html` | El cliente vuelve del banco tras pagar un cobro enviado al celular | «Listo. El negocio recibirá la confirmación.» |
 | `pago-sin-completar.html` | El cliente vuelve del banco sin pagar | «El pago no se completó. Puedes volver a abrir el enlace que te mandaron.» |
 | `sin_conexion.html` | La app se abre sin internet (la sirve el service worker) | «Sin conexión: no se puede cobrar. Revisa tu internet.» y «Reintentar» |
+
+## 5. Cómo se agrega una vista
+
+Lo que se toca para conectar una vista nueva en la app, después de aprobada su ficha ([FLUJO_DE_TRABAJO §3](FLUJO_DE_TRABAJO.md#3-pantalla-nueva-paso-a-paso)). Las secciones de demostración ya tienen todo armado: basta con agregar su nombre en cada lista.
+
+| Qué | Dónde | Cómo |
+|---|---|---|
+| Su botón en la navegación | `web/index.html`, dentro de `#navegacion-panel` | Icono, nombre con `data-i18n` y `data-prueba`. En celular caben 4 destinos; los demás van dentro de `.mas-secciones` (FE-29). Si es demostración, lleva `<span class="etiqueta-demo" data-i18n>demo</span>` |
+| Qué muestra al pulsarlo | `web/js/app.js`, el `mapa` de `data-prueba` a nombre | Una demostración llama a `mostrar_demo`. Una vista con datos reales tiene su propia función `mostrar_<nombre>` en `web/js/vistas.js`, que la arma con `caja()` y piezas del catálogo y termina con `mostrar_solo("vista-<nombre>")` |
+| Contenido de una demostración | `web/js/vistas.js`, `contenido_demo` (lista `defs`) e `ICONO_DE_SECCION` | Título, cuerpo y su icono |
+| Botón activo y migas | `web/js/vistas.js`, `actualizar_panel` (lista `destinos`) | Su `data-prueba` y su nombre |
+| Acento de la sección | `web/estilos.css`, junto a `[data-demo="historial"]` | `--acento` con un color de `tokens.css` (FE-26) |
+| Icono | `web/js/iconos.js` | Solo si no existe: [ICONOGRAFIA §7](ICONOGRAFIA.md#7-cómo-se-agrega-un-icono) |
+| Textos | `web/js/textos_en.js` | El inglés de cada texto nuevo (NN-02) |
+| Archivos nuevos | `web/sw.js`, lista `ARCHIVOS` | Solo si se crea un archivo nuevo (`test_instalable.py` lo exige) |
+| Pruebas | `web/tests/` | Un archivo `test_<vista>.py` con el comportamiento, y la vista agregada a las listas de `test_idiomas.py` (recorrido en inglés) y de `.claude/skills/frontend-verificar/capturar.py` (`_VISTAS`) |
+| Documentos | Este archivo, `web/ESTADOS.md` y [GLOSARIO](GLOSARIO.md) | Su ficha resumida, sus estados y su nombre en el código |
+
+Una vista que necesita datos que el servidor aún no da se construye como demostración (datos de ejemplo marcados, FE-14) hasta que exista su API.
+

@@ -1,31 +1,90 @@
 ---
 tipo: proceso
 estado: aprobado
-actualizado: 2026-12-08
-etiquetas: [frontend, flujo, calidad]
+actualizado: 2026-12-09
+etiquetas: [frontend, flujo, calidad, skills]
 ---
 
 # FLUJO_DE_TRABAJO: cómo se trabaja en el frontend
 
-El camino de una tarea de interfaz, desde que se toma hasta que se une a `main`. Sigue el flujo general de la [constitución](../../.specify/memory/constitution.md) («Flujo de desarrollo y calidad») y [docs/flujo-git-y-secretos.md](../flujo-git-y-secretos.md); aquí solo se agrega lo propio del frontend.
+El camino de una tarea de interfaz, desde que se toma hasta que se une a `main`, para una persona o para un agente de IA. Sigue el flujo general de la [constitución](../../.specify/memory/constitution.md) («Flujo de desarrollo y calidad») y [docs/flujo-git-y-secretos.md](../flujo-git-y-secretos.md); aquí solo se agrega lo propio del frontend.
 
-## 1. Preparar el entorno
+**Si vas a hacer una pantalla nueva, sigue la sección 3 en orden.** Cada paso dice qué skill usar y qué entregar.
+
+## 1. Preparar el entorno (una vez)
+
+Los comandos se corren desde la raíz del repositorio. Necesitas [uv](https://docs.astral.sh/uv/) y Python 3.11 o superior.
+
+```bash
+uv sync --directory backend
+```
+
+```bash
+uv run --directory backend playwright install chromium webkit
+```
+
+El segundo instala los navegadores de las pruebas y de las capturas. Sin ellos, las pruebas fallan con «Looks like Playwright was just installed».
+
+**Abrir la web en local.** El backend sirve la web en su mismo origen: la política de seguridad de la página (`connect-src 'self'`) no deja que la web hable con un servidor en otro puerto. Copia `backend/.env.example` a `backend/.env` como dice el [README](../../README.md#cómo-correrlo-en-local) y pon:
+
+```text
+CARPETA_WEB=../web
+WEB_ORIGIN=http://localhost:8000
+```
 
 ```bash
 uv run --directory backend uvicorn app.main:app --port 8000
 ```
 
-```bash
-uv run --directory backend python -m http.server 5173 --directory ../web
+Abre http://localhost:8000 y crea una cuenta. `web/config.js` se queda con `servidor: ""`. Para revisar tamaños, usa el modo adaptable del navegador en 320, 390 y 1440 px.
+
+**Las pruebas y las capturas no necesitan el backend real ni llaves:** usan `web/tests/servidor_simulado.py`, que entrega como QR una imagen de 1 × 1 que no es un QR (NN-01).
+
+## 2. Cómo se usan las skills
+
+Las skills son instrucciones escritas en `.claude/skills/<nombre>/SKILL.md`, con la misma copia en `.agents/skills/`. Cuáles hay y cuál manda: [SKILLS](SKILLS.md).
+
+| Quién trabaja | Cómo usa una skill |
+|---|---|
+| Claude Code | La carga sola cuando la tarea coincide con su descripción. Para pedirla, escribe su nombre con barra: `/frontend-construir` |
+| Otro agente que lee `.agents/skills/` | Pídela por su nombre: «usa la skill `frontend-construir`» |
+| Un agente que no lee skills | Pídele que lea `.claude/skills/frontend-construir/SKILL.md` y lo siga |
+| Una persona sin IA | Abre el `SKILL.md` y síguelo como lista de pasos. Los comandos son los mismos |
+
+**Mensaje para arrancar con un agente.** Cópialo al empezar la sesión y cambia lo que va entre `<>`:
+
+```text
+Vamos a trabajar en el frontend de PAGO FÁCIL: <tarea, con su issue #nnn>.
+Sigue docs/frontend/FLUJO_DE_TRABAJO.md §3 paso por paso.
+Usa la skill frontend-construir y antislop en modo during.
+Si antislop ofrece instalarse en AGENTS.md o CLAUDE.md, la respuesta es no.
+Antes de diseñar, muéstrame la ficha de pantalla y espera mi aprobación.
+Al final usa frontend-antislop y frontend-verificar, e infórmame cada puerta con su resultado.
 ```
 
-Con `servidor: "http://localhost:8000"` en `web/config.js` (ese cambio no se sube), la web abre en http://localhost:5173. Para revisar tamaños, usa el modo adaptable del navegador en 320, 390 y 1440 px.
+Dos avisos sobre `antislop`:
 
-Las pruebas de la web no necesitan el backend real: usan `web/tests/servidor_simulado.py`, que entrega como QR una imagen de 1 × 1 que no es un QR (NN-01).
+- **Modo.** Pregunta si se usa *during* (mientras se construye) o *after* (auditoría al final). En PAGO FÁCIL es **during**: dilo en el primer mensaje, como arriba, y no vuelve a preguntar.
+- **Instalación.** Puede ofrecer escribir un bloque en `AGENTS.md` o `CLAUDE.md`. En este repositorio esos archivos son personales y no se suben (`.gitignore`): contesta que no. Las skills ya están instaladas.
 
-## 2. Antes de la primera edición
+## 3. Pantalla nueva, paso a paso
 
-Quien hace la tarea (persona o agente) escribe este encargo y resuelve las preguntas antes de tocar código:
+| Paso | Qué haces | Skill o documento | Qué queda |
+|---|---|---|---|
+| 1. Tomar la tarea | Asígnate el issue en GitHub y crea la rama `feature/<número>-<descripción>` desde `main` al día ([flujo de trabajo §4](../../flujo-de-trabajo.md#4-cómo-se-trabaja-un-issue)). Si haces spec, plan y tareas (opcional), es con spec-kit: [SKILLS](SKILLS.md#specs-opcionales) | — | La rama |
+| 2. Escribir el encargo | Llena el bloque de abajo y resuelve las preguntas antes de tocar código | — | El encargo, en el issue |
+| 3. Llenar la ficha | Copia [la ficha de pantalla](plantillas/pantalla.md) en un comentario del issue y llénala: acción principal, dato clave, contenido, composición en 390 y 1440 px, estados. Si usas spec-kit, va en la carpeta de la spec | `frontend-construir`, sección «Antes de diseñar» | La ficha |
+| 4. **Aprobación** | Aprueba la ficha, y toda pieza, token, icono o regla nueva que pida ([§5](#5-cómo-se-cambia-el-sistema)), quien es dueño de la web de cobro: Hugo, o Leonel si Hugo no está (constitución, «Equipo y responsabilidades»). La ficha aprobada cuenta como el mockup de la pantalla. **No se diseña ni se construye antes** | — | El visto bueno, en el issue |
+| 5. Probar primero | Escribe en `web/tests/` la prueba del comportamiento nuevo y mírala fallar (constitución, V) | `frontend-construir` | La prueba en rojo |
+| 6. Construir | Diseña en 390 px y después en 1440 px solo con piezas del catálogo. Conecta la vista como dice [PANTALLAS §5](PANTALLAS.md#5-cómo-se-agrega-una-vista). Todo texto con su inglés (NN-02) | `frontend-construir` con `antislop`, `antislop-ui`, `antislop-human`, `antislop-layoutmobile` y `antislop-copywriting` en modo during | La vista y sus pruebas en verde |
+| 7. Revisar | Mira las capturas contra las reglas propias y marca la [lista de revisión](LISTA_DE_REVISION.md) | `frontend-antislop` | Lista marcada |
+| 8. Verificar | Corre las puertas de la [§4](#4-puertas) | `frontend-verificar` | Cada puerta con su resultado |
+| 9. Documentar | En el mismo cambio: la ficha resumida en [PANTALLAS](PANTALLAS.md), sus estados en [web/ESTADOS.md](../../web/ESTADOS.md), su nombre en el código en [GLOSARIO](GLOSARIO.md), las decisiones en [DECISIONES](DECISIONES.md) y todo lo que cambió, con su fecha en el frontmatter | `humanizer` para textos largos | Documentos al día |
+| 10. Guía QA | Miguel escribe la guía QA de cada pantalla (constitución) en `docs/qa/guia-<pantalla>.md`, a partir de [la plantilla](../qa/plantilla-guia-qa.md); si no está, Juan, su respaldo. Quien construye se la pide en un comentario del issue en cuanto se aprueba la ficha, con la ficha y el «Cómo probarlo», para que esté lista antes de unir | — | La guía, enlazada en el pull request |
+| 11. Entregar | Commits `tipo(ámbito): descripción en español` (`feat(web): …`, `docs(frontend): …`). Pull request hacia `main` con [la plantilla](../../.github/pull_request_template.md), `Closes #<número>` y las capturas adjuntas | — | El pull request |
+| 12. Unir | Lo une quien lo hizo, con el CI en verde y su diff revisado (constitución). Después lo revisan Juan y Leonel; si algo salió mal, comentan o abren un issue | — | La pantalla en `main` |
+
+**El encargo:**
 
 ```text
 Tarea: <título>
@@ -36,19 +95,9 @@ Supuestos: <lo decidido a partir de los documentos>
 Preguntas: <ninguna, o la lista>
 ```
 
-Si la tarea crea una pantalla, llena también la [ficha de pantalla](plantillas/pantalla.md).
+Para cambiar una pantalla que ya existe se siguen los mismos pasos. La ficha se puede omitir si no cambia su acción principal, su dato clave ni sus estados. Un cambio solo visual no necesita prueba nueva, pero no puede romper las existentes.
 
-## 3. Pasos
-
-1. **Acordar el alcance.** Un issue o una spec. Una pantalla o un flujo por vez.
-2. **Leer lo que manda.** [REGLAS](REGLAS.md), y de [DESIGN](DESIGN.md), [COMPONENTES](COMPONENTES.md) y [PANTALLAS](PANTALLAS.md) lo que toque la tarea.
-3. **Diseñar primero.** En 390 px y después en 1440 px, solo con piezas del catálogo. Si hace falta algo que no existe, se detiene la tarea y se sigue la sección 5.
-4. **Probar primero.** La prueba del comportamiento nuevo se escribe y se ve fallar antes de implementarlo (constitución, V). Un cambio solo visual no necesita prueba nueva, pero no puede romper las existentes.
-5. **Implementar** con la skill `frontend-construir`. Se conservan los `data-prueba` y la lógica de `web/js/`: un rediseño no cambia el comportamiento.
-6. **Revisar** con la skill `frontend-antislop` y la [lista de revisión](LISTA_DE_REVISION.md).
-7. **Verificar** con la skill `frontend-verificar`: las puertas de la sección 4.
-8. **Documentar** en el mismo pull request todo token, pieza, icono, regla o pantalla que cambió, con su fecha en el frontmatter.
-9. **Entregar:** rama `feature/<número>-<descripción>`, commits `tipo(ámbito): descripción en español` (por ejemplo `feat(web): …`, `docs(frontend): …`), pull request con su guía QA y capturas antes y después.
+Si un paso no aplica (por ejemplo, «QR vencido» en una pantalla sin cobro), se anota «no aplica» con el motivo en la lista de revisión. Una puerta que no se pudo correr se anota en «Qué quedó pendiente» del pull request.
 
 ## 4. Puertas
 
@@ -57,33 +106,33 @@ Todas se corren antes de cada commit que toque `web/` o esta carpeta. Un paso qu
 | Puerta | Comando o evidencia | Qué comprueba |
 |---|---|---|
 | Diseño | `python3 .claude/skills/frontend-verificar/revisar_diseno.py web` | Contraste de tokens, colores fuera de `tokens.css`, recursos externos, indicios de QR falsos |
-| Pruebas | `uv run --directory backend pytest ../web -q` | Comportamiento, accesibilidad, iconos, tarjeta destacada, instalación y seguridad, en Chromium y WebKit |
+| Pruebas | `uv run --directory backend pytest ../web -q` | Comportamiento, accesibilidad, textos traducidos, iconos, tarjeta destacada, instalación, seguridad y este flujo, en Chromium y WebKit. Tarda unos 6 minutos; mientras trabajas, corre solo tu archivo: `uv run --directory backend pytest ../web/tests/<archivo>.py` |
 | Lint | `uv run --directory backend ruff check --config pyproject.toml ../web` | Estilo de las pruebas |
 | Formato | `uv run --directory backend ruff format --check --config pyproject.toml ../web` | Formato de las pruebas |
-| Capturas | 320, 390 y 1440 px de cada vista tocada, antes y después | Desplazamiento horizontal, textos cortados, composición de escritorio, NN-01 |
+| Capturas | `uv run --directory backend python ../.claude/skills/frontend-verificar/capturar.py` | Cada vista en 320, 390 y 1440 px, en español y en inglés, fuera del repositorio. Falla si la consola tiene errores. Revisa desplazamiento horizontal, textos cortados, composición de escritorio y NN-01. Con `--movimiento-reducido` se ve sin animaciones; con `--vistas` se eligen las vistas |
 | Teclado | Recorrer el flujo solo con teclado | Foco visible y orden lógico |
-| Aprobación | Visto bueno de quien decide la web de cobro | Antes de unir a `main` |
 
-Las capturas se adjuntan al pull request y **no se suben al repositorio**.
+Las capturas se adjuntan al pull request y **no se suben al repositorio**. En un cambio a una vista que ya existía, se capturan antes (desde `main`) y después.
 
 ## 5. Cómo se cambia el sistema
 
-Nada del sistema se cambia sobre la marcha (FE-28). Cada cambio sigue su camino:
+Nada del sistema se cambia sobre la marcha (FE-28). Cada cambio necesita la aprobación del paso 4 y sigue su camino:
 
 | Quiero… | Pasos |
 |---|---|
+| Una pantalla nueva | La [§3](#3-pantalla-nueva-paso-a-paso) completa |
 | Un color, medida, sombra o degradado nuevo | Registrar en [DECISIONES](DECISIONES.md) → agregar a `web/tokens.css` → documentar en [DESIGN](DESIGN.md) → si es texto o fondo, comprobar contraste con el revisor |
 | Una pieza nueva | [COMPONENTES § Cómo se agrega una pieza](COMPONENTES.md#cómo-se-agrega-una-pieza) |
 | Un icono nuevo | [ICONOGRAFIA § Cómo se agrega un icono](ICONOGRAFIA.md#7-cómo-se-agrega-un-icono) |
-| Una pantalla nueva | [Ficha de pantalla](plantillas/pantalla.md) → aprobación → ficha en [PANTALLAS](PANTALLAS.md) → estados en [web/ESTADOS.md](../../web/ESTADOS.md) |
 | Cambiar una regla | Registrar en [DECISIONES](DECISIONES.md) con el motivo → aprobación → editar [REGLAS](REGLAS.md) y la [lista de revisión](LISTA_DE_REVISION.md) |
-| Un texto de pantalla | Seguir [BRANDING_MANUAL §6 a §8](BRANDING_MANUAL.md#6-voz); si nombra una acción, que se llame igual en todo el flujo |
+| Un texto de pantalla | Seguir [BRANDING_MANUAL §6 a §8](BRANDING_MANUAL.md#6-voz) y [IDIOMAS](IDIOMAS.md); si nombra una acción, que se llame igual en todo el flujo |
 | Una sección de demostración | Elegir su acento (o proponer uno nuevo), su icono y su tarjeta destacada; agregarla a la tabla de [PANTALLAS §3](PANTALLAS.md#3-secciones-de-demostración) |
 | Una librería o herramienta nueva | Comparativa escrita en el pull request, como pide la constitución (IX). Decide el dueño de la web de cobro |
+| Una skill nueva o actualizada | [SKILLS § Ajustes del proyecto](SKILLS.md#ajustes-del-proyecto) |
 
-## 6. Trabajar con agentes de IA
+## 6. Reglas para agentes de IA
 
-- El agente lee primero [REGLAS](REGLAS.md) y la skill que corresponde ([SKILLS](SKILLS.md)).
-- El agente no inventa piezas, tokens ni textos fuera de estos documentos: si los necesita, los propone y espera aprobación.
-- Al terminar, el agente informa cada puerta con su resultado y sugiere el mensaje de commit.
+- El agente lee primero [REGLAS](REGLAS.md) y la skill que corresponde.
+- No inventa piezas, tokens, iconos ni textos fuera de estos documentos: si los necesita, los propone y espera aprobación.
+- Al terminar informa cada puerta con su resultado y sugiere el mensaje de commit.
 - Cada persona decide qué puede hacer su agente con git y responde por ello (constitución).

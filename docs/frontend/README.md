@@ -9,8 +9,10 @@ etiquetas: [frontend, mapa]
 
 Esta carpeta es la **fuente única** de cómo se diseña y se construye la web de cobro (`web/`). Cualquier persona o agente que toque una pantalla, un estilo, un texto o un icono trabaja con estos documentos. Si algo no está escrito aquí, no se decide sobre la marcha: se propone y se registra en [DECISIONES](DECISIONES.md) antes de construirlo.
 
-> [!important] Regla de lectura
-> No hace falta leer todo en cada tarea. Empieza por la fila de la tabla que responde tu pregunta y sigue sus enlaces.
+> [!important] Empieza aquí
+> ¿Vas a hacer o cambiar una pantalla, a mano o con un agente de IA? Sigue [FLUJO_DE_TRABAJO §3](FLUJO_DE_TRABAJO.md#3-pantalla-nueva-paso-a-paso): cada paso dice qué skill usar, cómo pedirla y qué entregar.
+>
+> No hace falta leer todo en cada tarea. Para lo demás, empieza por la fila de la tabla que responde tu pregunta y sigue sus enlaces.
 
 La carpeta se abre como bóveda de Obsidian (`docs/frontend/.obsidian/`). También se lee bien en GitHub: los enlaces son relativos y en formato Markdown.
 
@@ -27,7 +29,7 @@ Cada documento es **dueño** de un tema. Lo que se repite en otro lado solo enla
 | [PANTALLAS](PANTALLAS.md) | Cada vista y flujo: acción principal, dato clave, estados y composición en celular y escritorio | Aprobado |
 | [IDIOMAS](IDIOMAS.md) | Español e inglés: cómo se elige el idioma, qué se traduce y cómo se agrega un texto | Aprobado |
 | [REGLAS](REGLAS.md) | Lo que toda pantalla cumple: `NN-01`, `NN-02` y `FE-nn` | Aprobado |
-| [FLUJO_DE_TRABAJO](FLUJO_DE_TRABAJO.md) | Orden de trabajo, puertas, comandos y cómo se cambia el sistema | Aprobado |
+| [FLUJO_DE_TRABAJO](FLUJO_DE_TRABAJO.md) | Entorno, cómo se usan las skills, pantalla nueva paso a paso, puertas y cómo se cambia el sistema | Aprobado |
 | [SKILLS](SKILLS.md) | Skills de agentes que se usan, cuándo y cuál manda | Aprobado |
 | [LISTA_DE_REVISION](LISTA_DE_REVISION.md) | Lo que se marca antes de entregar una pantalla | Aprobado |
 | [DECISIONES](DECISIONES.md) | Registro de decisiones de diseño `DF-nn` con su motivo | Vivo |
@@ -64,6 +66,7 @@ Cuando dos fuentes se contradicen, gana la de arriba:
 | Iconos de instalación de la PWA | `web/iconos/` |
 | Pruebas de la web | `web/tests/` |
 | Revisor de diseño | `.claude/skills/frontend-verificar/revisar_diseno.py` |
+| Capturas en 320, 390 y 1440 px, español e inglés | `.claude/skills/frontend-verificar/capturar.py` |
 
 ## Mantener esta bóveda
 

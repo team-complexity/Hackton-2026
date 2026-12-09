@@ -1,7 +1,7 @@
 ---
 tipo: decisiones
 estado: vivo
-actualizado: 2026-12-08
+actualizado: 2026-12-09
 etiquetas: [frontend, decisiones]
 ---
 
@@ -46,3 +46,4 @@ Cada decisión del frontend que fija una regla, un token, una pieza o un patrón
 | DF-24 | La voz del pago y las notificaciones siguen el idioma de la pantalla | Una pantalla en inglés que anuncia en español confunde; sin voz del idioma, solo suena el sonido como antes (spec 005, RF-043) | [IDIOMAS](IDIOMAS.md), FE-34 | Vigente; cambia lo que dice la spec 005 sobre la voz, hay que registrarlo como `C-n` |
 | DF-25 | En celulares de 700 px de alto o menos, la duración vuelve a dos filas; el alto se gana en el importe y los espacios | En una fila que se deslizaba, «Sin vencimiento» y parte de «24 h» quedaban fuera de la vista sin señal de que hubiera más | [COMPONENTES](COMPONENTES.md#selector-segmentado), FE-06 | Vigente |
 | DF-26 | Escribir un texto sin traducción en `web/` es no negociable (NN-02) y lo vigila una prueba estática, con una lista cerrada de excepciones | Las pruebas de pantalla solo ven las vistas que recorren; un texto en un estado raro se quedaba en español sin que nada fallara. Al estrenar la prueba aparecieron las etiquetas «demo» y «Premium» del menú y la frase de la bocina escritas a mano | [REGLAS](REGLAS.md#nn-02-ningún-texto-escrito-a-mano-todo-tiene-su-traducción), [IDIOMAS](IDIOMAS.md) | Vigente |
+| DF-27 | El flujo de una pantalla nueva es una sola tabla de 12 pasos con su skill, la web se abre en local desde el backend y las capturas salen de un script | Una revisión hecha como si fuera alguien nuevo encontró: el orden de las skills no coincidía entre documentos, nadie decía cómo invocarlas ni qué contestar a `antislop`, la aprobación antes de unir contradecía a la constitución, la web en otro puerto choca con `connect-src 'self'` y no había forma escrita de sacar capturas | [FLUJO_DE_TRABAJO](FLUJO_DE_TRABAJO.md), [SKILLS](SKILLS.md), [PANTALLAS §5](PANTALLAS.md#5-cómo-se-agrega-una-vista) | Vigente |

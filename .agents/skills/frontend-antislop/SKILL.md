@@ -5,7 +5,9 @@ description: Usar para revisar diseño y textos de PAGO FÁCIL antes de entregar
 
 # Revisión propia de PAGO FÁCIL
 
-Primero aplica `antislop` con `antislop-ui`, `antislop-human`, `antislop-layoutmobile` y `antislop-copywriting`. En lo que choquen, manda `docs/frontend/` (ver `docs/frontend/SKILLS.md`).
+Va en el paso 7 de `docs/frontend/FLUJO_DE_TRABAJO.md` §3, después de construir con `frontend-construir` y `antislop` en modo during (con `antislop-ui`, `antislop-human`, `antislop-layoutmobile` y `antislop-copywriting`). En lo que choquen, manda `docs/frontend/` (ver `docs/frontend/SKILLS.md`).
+
+Saca las capturas con `uv run --directory backend python ../.claude/skills/frontend-verificar/capturar.py` (fuera del repositorio).
 
 Después mira las capturas y corrige cada «sí»:
 
@@ -25,4 +27,4 @@ Después mira las capturas y corrige cada «sí»:
 - ¿Hay números de issue, «demo (#118)» o palabras de programador?
 - ¿Algún control no hace nada o algún dato de ejemplo no está marcado?
 
-Termina con `docs/frontend/LISTA_DE_REVISION.md`.
+Termina con `docs/frontend/LISTA_DE_REVISION.md`. Lo que no aplica a la pantalla se marca «no aplica» con su motivo.

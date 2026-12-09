@@ -9,6 +9,8 @@ etiquetas: [frontend, revisión, calidad]
 
 Resume [REGLAS](REGLAS.md), [DESIGN](DESIGN.md) y [COMPONENTES](COMPONENTES.md). Se marca con las capturas de 320, 390 y 1440 px a la vista. Un «no» se corrige antes de entregar.
 
+Lo que no aplica a la pantalla se marca «no aplica» con su motivo; no se borra.
+
 ## No negociable
 - [ ] Ningún QR a la vista que no sea el de un cobro real, tampoco en capturas ni en datos de prueba (NN-01).
 - [ ] Ningún texto escrito a mano: todo texto nuevo lleva `data-i18n` o pasa por `poner`, `atributo` o `t`, y tiene su inglés. `test_textos_traducidos.py` en verde (NN-02).
