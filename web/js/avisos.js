@@ -1,3 +1,4 @@
+import { poner } from "./i18n.js";
 import { mandar_suscripcion, pedir_llave, pedir_prueba } from "./servidor.js";
 
 const CLAVE = "pago_facil_dispositivo";
@@ -92,7 +93,7 @@ export function iniciar_avisos(apartado, dispositivo, registro) {
   const probar = apartado.querySelector('[data-prueba="probar-aviso"]');
 
   function mostrar_estado(texto, accion) {
-    informacion.textContent = texto;
+    poner(informacion, texto);
     activar.hidden = accion !== activar;
     probar.hidden = accion !== probar;
   }
@@ -113,7 +114,7 @@ export function iniciar_avisos(apartado, dispositivo, registro) {
 
   async function activar_avisos(por_toque) {
     activar.disabled = true;
-    mensaje.textContent = "";
+    poner(mensaje, "");
     try {
       let permiso = Notification.permission;
       if (por_toque && permiso === "default") {
@@ -126,12 +127,12 @@ export function iniciar_avisos(apartado, dispositivo, registro) {
         if (await confirmar_suscripcion(dispositivo, registro)) {
           mostrar_estado(ACTIVADOS, probar);
         } else if (por_toque) {
-          mensaje.textContent = ERROR_ACTIVAR;
+          poner(mensaje, ERROR_ACTIVAR);
         }
       }
     } catch {
       if (por_toque) {
-        mensaje.textContent = ERROR_ACTIVAR;
+        poner(mensaje, ERROR_ACTIVAR);
       }
     } finally {
       activar.disabled = false;
@@ -141,9 +142,9 @@ export function iniciar_avisos(apartado, dispositivo, registro) {
   activar.addEventListener("click", () => void activar_avisos(true));
   probar.addEventListener("click", async () => {
     probar.disabled = true;
-    mensaje.textContent = "";
+    poner(mensaje, "");
     const resultado = await pedir_prueba(dispositivo);
-    mensaje.textContent = resultado.mensaje ?? "";
+    poner(mensaje, resultado.mensaje ?? "");
     probar.disabled = false;
   });
 

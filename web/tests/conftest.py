@@ -312,6 +312,8 @@ def browser_context_args(
     dispositivos = {"chromium": "Pixel 7", "webkit": "iPhone 13"}
     argumentos = {**browser_context_args, **playwright.devices[dispositivos[browser_name]]}
     argumentos.pop("default_browser_type", None)
+    # El negocio está en México. Las pruebas de idiomas cambian el del dispositivo.
+    argumentos["locale"] = "es-MX"
     return argumentos
 
 

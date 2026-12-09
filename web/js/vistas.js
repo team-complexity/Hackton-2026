@@ -4,6 +4,8 @@ import {
   crear_vista_espera_celular,
   pintar_espera_celular,
 } from "./a_distancia.js";
+import { atributo, enlazar, poner, t, traducir_pagina } from "./i18n.js";
+import { icono, pintar_iconos } from "./iconos.js";
 import { cobrar_activo, evaluar_expresion, monto_libre_activo } from "./teclado.js";
 
 const TEXTO_GENERANDO = "Generando QR…";
@@ -12,6 +14,20 @@ const TEXTO_ESPERA = "Si el cliente ya pagó, aquí te avisamos";
 const TEXTO_ERROR =
   "Este cobro ya no se puede seguir. Revisa la app de tu banco para confirmar si llegó el pago.";
 let listas = false;
+const ESPACIO_SVG = "http://www.w3.org/2000/svg";
+
+/** Crea un contenedor con clase y, si se dan, sus hijos. */
+function caja(clase, ...hijos) {
+  const nodo = document.createElement("div");
+  nodo.className = clase;
+  nodo.append(...hijos);
+  return nodo;
+}
+
+/** Icono de estado dentro de su círculo, sobre el fondo de la vista. */
+function sello(nombre) {
+  return caja("sello-estado", icono(nombre));
+}
 
 /**
  * Deja en el DOM el Teclado y Generando QR, ocultos hasta que una vista los muestre
@@ -53,7 +69,7 @@ function definir_region(vista, nombre, titulo_visible = false) {
   if (!titulo_visible) {
     titulo.className = "solo-lectores";
   }
-  titulo.textContent = nombre;
+  poner(titulo, nombre);
   vista.setAttribute("aria-labelledby", titulo.id);
   vista.prepend(titulo);
   return titulo;
@@ -65,7 +81,8 @@ function definir_region(vista, nombre, titulo_visible = false) {
 function crear_teclado() {
   const vista = document.createElement("section");
   vista.setAttribute("data-prueba", "vista-teclado");
-  definir_region(vista, "Cobrar");
+  const titulo = definir_region(vista, "Cobrar", true);
+  titulo.className = "titulo-hoja";
   vista.hidden = true;
 
   const expresion = document.createElement("div");
@@ -75,7 +92,6 @@ function crear_teclado() {
 
   const monto = document.createElement("p");
   monto.setAttribute("data-prueba", "monto");
-  vista.append(expresion, monto);
 
   const teclas = document.createElement("div");
   teclas.className = "teclas";
@@ -99,7 +115,7 @@ function crear_teclado() {
   selector.setAttribute("data-prueba", "selector-duracion");
   selector.className = "selector-duracion";
   selector.setAttribute("role", "radiogroup");
-  selector.setAttribute("aria-label", "Duración del QR");
+  atributo(selector, "aria-label", "Duración del QR");
   for (const [segundos, texto] of [
     [360, "6 min"],
     [600, "10 min"],
@@ -113,49 +129,61 @@ function crear_teclado() {
     chip.setAttribute("data-prueba", `duracion-${segundos}`);
     chip.setAttribute("role", "radio");
     chip.setAttribute("aria-checked", segundos === 600 ? "true" : "false");
-    chip.textContent = texto;
+    poner(chip, texto);
     selector.append(chip);
   }
-  vista.append(teclas, selector);
-
   const concepto = document.createElement("input");
   concepto.type = "text";
   concepto.setAttribute("data-prueba", "concepto");
   concepto.setAttribute("maxlength", "40");
-  concepto.setAttribute("aria-label", "Concepto");
-  concepto.setAttribute("placeholder", "Concepto (opcional)");
-  vista.append(concepto);
+  atributo(concepto, "aria-label", "Concepto");
+  atributo(concepto, "placeholder", "Concepto (opcional)");
+
+  const rotulo = document.createElement("p");
+  rotulo.className = "rotulo-duracion";
+  rotulo.setAttribute("aria-hidden", "true");
+  poner(rotulo, "Vence en");
 
   const cobrar = document.createElement("button");
   cobrar.type = "button";
   cobrar.setAttribute("data-prueba", "cobrar");
-  cobrar.textContent = "Cobrar";
-  const acciones = document.createElement("div");
-  acciones.className = "acciones-celular acciones-cobro";
+  poner(cobrar, "Cobrar");
   const enviar = crear_tecla("enviar-al-celular", "Enviar al celular");
-  acciones.append(cobrar, enviar);
   const aviso_duracion = document.createElement("p");
   aviso_duracion.id = "aviso-duracion-celular";
   aviso_duracion.hidden = true;
   aviso_duracion.setAttribute("role", "status");
-  aviso_duracion.textContent = "Elige una duración";
-  vista.append(acciones, aviso_duracion);
+  poner(aviso_duracion, "Elige una duración");
 
   const libre = document.createElement("button");
   libre.type = "button";
   libre.setAttribute("data-prueba", "monto-libre");
-  libre.textContent = "Monto libre";
-  vista.append(libre);
+  poner(libre, "Monto libre");
 
   const mensaje = document.createElement("p");
   mensaje.setAttribute("data-prueba", "mensaje");
   mensaje.setAttribute("role", "status");
-  vista.append(mensaje);
 
+  const hoja = caja(
+    "hoja hoja-cobro",
+    titulo,
+    rotulo,
+    selector,
+    concepto,
+    caja("importe", expresion, monto),
+    mensaje,
+    teclas,
+    // Cobrar y Enviar al celular van juntos (RF-057); el orden visual sigue al DOM.
+    caja("acciones-cobro", cobrar, enviar, libre),
+    aviso_duracion,
+  );
   const avisos = document.getElementById("plantilla-avisos");
   if (avisos instanceof HTMLTemplateElement) {
-    vista.append(avisos.content.cloneNode(true));
+    hoja.append(avisos.content.cloneNode(true));
+    traducir_pagina(hoja);
+    pintar_iconos(hoja);
   }
+  vista.append(hoja);
   return vista;
 }
 
@@ -170,9 +198,9 @@ function crear_tecla(nombre, texto, etiqueta, clase) {
   const boton = document.createElement("button");
   boton.type = "button";
   boton.setAttribute("data-prueba", nombre);
-  boton.textContent = texto;
+  poner(boton, texto);
   if (etiqueta) {
-    boton.setAttribute("aria-label", etiqueta);
+    atributo(boton, "aria-label", etiqueta);
   }
   if (clase) {
     boton.className = clase;
@@ -194,12 +222,12 @@ function crear_generando() {
   texto.setAttribute("role", "status");
   texto.setAttribute("aria-live", "polite");
   texto.setAttribute("aria-atomic", "true");
-  texto.textContent = TEXTO_GENERANDO;
+  poner(texto, TEXTO_GENERANDO);
 
   const indicador = document.createElement("span");
   indicador.className = "cargando";
   indicador.setAttribute("aria-hidden", "true");
-  vista.append(texto, indicador);
+  vista.append(caja("escenario"), caja("hoja detalle", indicador, texto));
   return vista;
 }
 
@@ -214,7 +242,7 @@ function crear_qr() {
 
   const imagen = document.createElement("img");
   imagen.setAttribute("data-prueba", "qr");
-  imagen.alt = "Código QR para cobrar";
+  atributo(imagen, "alt", "Código QR para cobrar");
 
   const monto = document.createElement("p");
   monto.setAttribute("data-prueba", "qr-monto");
@@ -224,7 +252,7 @@ function crear_qr() {
 
   const indicacion = document.createElement("p");
   indicacion.setAttribute("data-prueba", "indicacion-codi");
-  indicacion.textContent = TEXTO_CODI;
+  poner(indicacion, TEXTO_CODI);
 
   const cuenta = document.createElement("p");
   cuenta.setAttribute("data-prueba", "cuenta");
@@ -237,8 +265,10 @@ function crear_qr() {
   const descargar = document.createElement("button");
   descargar.type = "button";
   descargar.setAttribute("data-prueba", "descargar-qr");
-  descargar.setAttribute("aria-label", "Descargar imagen del QR");
-  descargar.textContent = "Descargar QR";
+  atributo(descargar, "aria-label", "Descargar imagen del QR");
+  const rotulo_descarga = document.createElement("span");
+  poner(rotulo_descarga, "Descargar QR");
+  descargar.append(icono("descargar", { uno: true }), rotulo_descarga);
 
   const mensaje_descarga = document.createElement("p");
   mensaje_descarga.setAttribute("data-prueba", "mensaje-descarga");
@@ -248,7 +278,7 @@ function crear_qr() {
   const cancelar = document.createElement("button");
   cancelar.type = "button";
   cancelar.setAttribute("data-prueba", "cancelar");
-  cancelar.textContent = "Cancelar cobro";
+  poner(cancelar, "Cancelar cobro");
   cancelar.hidden = true;
 
   const mensaje = document.createElement("p");
@@ -257,17 +287,19 @@ function crear_qr() {
   mensaje.hidden = true;
 
   vista.append(
-    imagen,
-    monto,
-    concepto,
-    indicacion,
-    cuenta,
-    aviso,
-    descargar,
-    mensaje_descarga,
-    cancelar,
-    mensaje,
-    crear_nuevo_cobro(),
+    caja("escenario", caja("tarjeta-qr", imagen)),
+    caja(
+      "hoja detalle",
+      monto,
+      concepto,
+      cuenta,
+      indicacion,
+      aviso,
+      caja("acciones-secundarias", descargar, cancelar),
+      mensaje_descarga,
+      mensaje,
+      crear_nuevo_cobro(),
+    ),
   );
   return vista;
 }
@@ -292,9 +324,12 @@ function crear_vencido() {
   espera.setAttribute("data-prueba", "vencido-espera");
   espera.setAttribute("role", "status");
   espera.setAttribute("aria-live", "polite");
-  espera.textContent = TEXTO_ESPERA;
+  poner(espera, TEXTO_ESPERA);
 
-  vista.append(titulo, monto, concepto, espera, crear_nuevo_cobro());
+  vista.append(
+    caja("escenario", sello("espera")),
+    caja("hoja detalle", titulo, monto, concepto, espera, crear_nuevo_cobro()),
+  );
   return vista;
 }
 
@@ -311,14 +346,17 @@ function crear_error() {
   texto.setAttribute("data-prueba", "error");
   texto.setAttribute("role", "alert");
   texto.setAttribute("aria-atomic", "true");
-  texto.textContent = TEXTO_ERROR;
+  poner(texto, TEXTO_ERROR);
 
   const reintentar = document.createElement("button");
   reintentar.type = "button";
   reintentar.setAttribute("data-prueba", "reintentar");
-  reintentar.textContent = "Reintentar";
+  poner(reintentar, "Reintentar");
 
-  vista.append(texto, reintentar, crear_nuevo_cobro());
+  vista.append(
+    caja("escenario", sello("alerta")),
+    caja("hoja detalle", texto, reintentar, crear_nuevo_cobro()),
+  );
   return vista;
 }
 
@@ -329,7 +367,7 @@ function crear_nuevo_cobro() {
   const boton = document.createElement("button");
   boton.type = "button";
   boton.setAttribute("data-prueba", "nuevo-cobro");
-  boton.textContent = "Nuevo cobro";
+  poner(boton, "Nuevo cobro");
   return boton;
 }
 
@@ -343,13 +381,12 @@ function crear_pagado() {
   titulo.setAttribute("data-prueba", "pagado");
   vista.hidden = true;
 
-  const espacio_svg = "http://www.w3.org/2000/svg";
-  const palomita = document.createElementNS(espacio_svg, "svg");
+  const palomita = document.createElementNS(ESPACIO_SVG, "svg");
   palomita.setAttribute("data-prueba", "palomita-pago");
   palomita.setAttribute("viewBox", "0 0 24 24");
   palomita.setAttribute("aria-hidden", "true");
   palomita.setAttribute("focusable", "false");
-  const trazo = document.createElementNS(espacio_svg, "path");
+  const trazo = document.createElementNS(ESPACIO_SVG, "path");
   trazo.setAttribute("d", "M5 12 L10 17 L20 7");
   trazo.setAttribute("pathLength", "24");
   palomita.append(trazo);
@@ -386,21 +423,21 @@ function crear_pagado() {
   const otra_vez = document.createElement("button");
   otra_vez.type = "button";
   otra_vez.setAttribute("data-prueba", "mostrar-qr");
-  otra_vez.textContent = "Mostrar QR otra vez";
+  poner(otra_vez, "Mostrar QR otra vez");
   otra_vez.hidden = true;
 
   vista.append(
-    palomita,
-    titulo,
-    anuncio,
-    monto,
-    concepto,
-    detalles,
-    distinto,
-    numero,
-    total,
-    otra_vez,
-    crear_nuevo_cobro(),
+    caja("celebracion", caja("sello-pago", palomita), titulo, anuncio, monto),
+    caja(
+      "hoja recibo",
+      concepto,
+      detalles,
+      distinto,
+      numero,
+      total,
+      otra_vez,
+      crear_nuevo_cobro(),
+    ),
   );
   return vista;
 }
@@ -486,9 +523,9 @@ export function mostrar_teclado(estado) {
   }
   if (monto) {
     if (evaluacion.desbordado || evaluacion.tiene_operadores) {
-      monto.textContent = evaluacion.texto_total;
+      poner(monto, evaluacion.texto_total);
     } else {
-      monto.textContent = `$${expresion}`;
+      poner(monto, `$${expresion}`);
     }
   }
   if (concepto instanceof HTMLInputElement) {
@@ -502,7 +539,7 @@ export function mostrar_teclado(estado) {
     libre.disabled = !monto_libre_activo(expresion);
   }
   if (mensaje) {
-    mensaje.textContent = estado.mensaje ?? "";
+    poner(mensaje, estado.mensaje ?? "");
   }
   const duracion = estado.duracion_segundos ?? 600;
   actualizar_boton_celular(
@@ -544,7 +581,7 @@ export function mostrar_generando(_estado) {
   asegurar();
   const generando = document.querySelector('[data-prueba="generando"]');
   if (generando) {
-    generando.textContent = TEXTO_GENERANDO;
+    poner(generando, TEXTO_GENERANDO);
   }
   mostrar_solo("vista-generando");
 }
@@ -582,7 +619,7 @@ export function mostrar_qr(datos) {
   // La cuenta repinta el QR cada instante. El aviso de descarga se deja como está (RF-027).
   const monto = document.querySelector('[data-prueba="qr-monto"]');
   if (monto) {
-    monto.textContent = texto_monto(datos.monto);
+    poner(monto, texto_monto(datos.monto));
   }
   const concepto = document.querySelector('[data-prueba="qr-concepto"]');
   if (concepto) {
@@ -590,28 +627,28 @@ export function mostrar_qr(datos) {
   }
   const indicacion = document.querySelector('[data-prueba="indicacion-codi"]');
   if (indicacion) {
-    indicacion.textContent = TEXTO_CODI;
+    poner(indicacion, TEXTO_CODI);
   }
   const cuenta = document.querySelector('[data-prueba="cuenta"]');
   if (cuenta) {
-    cuenta.textContent = datos.cuenta ?? "";
+    poner(cuenta, datos.cuenta ?? "");
   }
   const texto_aviso =
     typeof datos.aviso_fin_escucha === "string" ? datos.aviso_fin_escucha : "";
   const aviso = document.querySelector('[data-prueba="aviso-fin-escucha"]');
   if (aviso) {
-    aviso.textContent = texto_aviso;
+    poner(aviso, texto_aviso);
     aviso.hidden = texto_aviso === "";
   }
   const cancelar = document.querySelector('[data-prueba="cancelar"]');
   if (cancelar instanceof HTMLButtonElement) {
     cancelar.hidden = !datos.pendiente || texto_aviso !== "";
-    cancelar.textContent = datos.cancelando ? "Cancelando…" : "Cancelar cobro";
+    poner(cancelar, datos.cancelando ? "Cancelando…" : "Cancelar cobro");
   }
   const mensaje = document.querySelector('[data-prueba="mensaje-cancelar"]');
   if (mensaje) {
     const texto = datos.mensaje_cancelar ?? "";
-    mensaje.textContent = texto;
+    poner(mensaje, texto);
     mensaje.hidden = texto === "";
   }
   mostrar_solo("vista-qr");
@@ -636,22 +673,29 @@ export function mostrar_pagado(datos) {
   asegurar();
   const detalles = detalles_del_pago(datos);
   const nodo_detalles = document.querySelector('[data-prueba="pagado-detalles-celular"]');
-  nodo_detalles.textContent = detalles.join(" · ");
+  enlazar(nodo_detalles, () => detalles.map((detalle) => t(detalle)).join(" · "));
   nodo_detalles.hidden = detalles.length === 0;
   const anuncio = document.querySelector('[data-prueba="anuncio-pago"]');
   if (anuncio) {
-    let texto = `Se recibió un pago de ${pesos(datos.monto_recibido)}.`;
+    let frase = "Se recibió un pago de {monto}.";
     if (datos.monto_distinto) {
-      texto = `Se pidieron ${pesos(datos.monto_pedido)} y se recibieron ${pesos(datos.monto_recibido)}.`;
+      frase = "Se pidieron {pedido} y se recibieron {recibido}.";
     }
     if (Number(datos.numero) >= 2) {
-      texto = `Pago ${datos.numero} recibido. Total acumulado: ${pesos(datos.total)}.`;
+      frase = "Pago {numero} recibido. Total acumulado: {total}.";
     }
-    anuncio.textContent = [texto, ...detalles].join(" ");
+    const valores = {
+      monto: pesos(datos.monto_recibido),
+      pedido: pesos(datos.monto_pedido),
+      recibido: pesos(datos.monto_recibido),
+      numero: datos.numero,
+      total: pesos(datos.total),
+    };
+    enlazar(anuncio, () => [t(frase, valores), ...detalles.map((detalle) => t(detalle))].join(" "));
   }
   const titulo = document.querySelector('[data-prueba="pagado"]');
   if (titulo) {
-    titulo.textContent = "Pago recibido";
+    poner(titulo, "Pago recibido");
   }
   const monto = document.querySelector('[data-prueba="pagado-monto"]');
   if (monto) {
@@ -665,10 +709,13 @@ export function mostrar_pagado(datos) {
   if (distinto) {
     if (datos.monto_distinto) {
       distinto.hidden = false;
-      distinto.textContent = `Pediste ${pesos(datos.monto_pedido)}, recibiste ${pesos(datos.monto_recibido)}`;
+      poner(distinto, "Pediste {pedido}, recibiste {recibido}", {
+        pedido: pesos(datos.monto_pedido),
+        recibido: pesos(datos.monto_recibido),
+      });
     } else {
       distinto.hidden = true;
-      distinto.textContent = "";
+      poner(distinto, "");
     }
   }
   const numero = document.querySelector('[data-prueba="pagado-numero"]');
@@ -676,11 +723,11 @@ export function mostrar_pagado(datos) {
   const segundo = Number(datos.numero) >= 2;
   if (numero) {
     numero.hidden = !segundo;
-    numero.textContent = segundo ? `Pago ${datos.numero}` : "";
+    poner(numero, segundo ? "Pago {numero}" : "", { numero: datos.numero });
   }
   if (total) {
     total.hidden = !segundo;
-    total.textContent = segundo ? `Total recibido: ${pesos(datos.total)}` : "";
+    poner(total, segundo ? "Total recibido: {total}" : "", { total: pesos(datos.total) });
   }
   const otra_vez = document.querySelector('[data-prueba="mostrar-qr"]');
   if (otra_vez) {
@@ -709,7 +756,7 @@ export function fijar_mensaje_descarga(texto) {
     return;
   }
   const mensaje = typeof texto === "string" ? texto : "";
-  aviso.textContent = mensaje;
+  poner(aviso, mensaje);
   aviso.hidden = mensaje === "";
 }
 
@@ -737,11 +784,11 @@ export function mostrar_vencido(cobro, con_espera) {
   asegurar();
   const titulo = document.querySelector('[data-prueba="vencido"]');
   if (titulo) {
-    titulo.textContent = cobro.canal === "celular" ? "Cobro vencido" : "QR vencido";
+    poner(titulo, cobro.canal === "celular" ? "Cobro vencido" : "QR vencido");
   }
   const monto = document.querySelector('[data-prueba="vencido-monto"]');
   if (monto) {
-    monto.textContent = texto_monto(cobro.monto);
+    poner(monto, texto_monto(cobro.monto));
   }
   const concepto = document.querySelector('[data-prueba="vencido-concepto"]');
   if (concepto) {
@@ -749,7 +796,7 @@ export function mostrar_vencido(cobro, con_espera) {
   }
   const espera = document.querySelector('[data-prueba="vencido-espera"]');
   if (espera) {
-    espera.textContent = TEXTO_ESPERA;
+    poner(espera, TEXTO_ESPERA);
     espera.hidden = !con_espera;
   }
   mostrar_solo("vista-vencido");
@@ -776,7 +823,7 @@ export function mostrar_error() {
   asegurar();
   const texto = document.querySelector('[data-prueba="error"]');
   if (texto) {
-    texto.textContent = TEXTO_ERROR;
+    poner(texto, TEXTO_ERROR);
   }
   mostrar_solo("vista-error");
 }
@@ -804,8 +851,11 @@ export function mostrar_aviso_anterior(monto, concepto, datos) {
   const aviso = document.createElement("button");
   aviso.type = "button";
   aviso.setAttribute("data-prueba", "aviso-anterior");
-  const texto = `Pago de un cobro anterior: ${pesos(monto)} ${concepto}`.trim();
-  aviso.textContent = [texto, ...detalles_del_pago(datos)].join(" · ");
+  const detalles = detalles_del_pago(datos);
+  enlazar(aviso, () => {
+    const frase = t("Pago de un cobro anterior: {monto}", { monto: pesos(monto) });
+    return [`${frase} ${concepto}`.trim(), ...detalles.map((detalle) => t(detalle))].join(" · ");
+  });
   aviso.addEventListener("click", () => {
     aviso.hidden = true;
   });
@@ -847,7 +897,7 @@ export function mostrar_activar_sonido(visible) {
     aviso.setAttribute("role", "status");
     raiz.append(aviso);
   }
-  aviso.textContent = "Toca para activar el sonido";
+  poner(aviso, "Toca para activar el sonido");
   aviso.hidden = !visible;
 }
 
@@ -871,7 +921,7 @@ export function mostrar_reconectando(visible) {
     aviso.setAttribute("aria-atomic", "true");
     raiz.append(aviso);
   }
-  aviso.textContent = "Reconectando…";
+  poner(aviso, "Reconectando…");
   aviso.hidden = !visible;
 }
 
@@ -897,6 +947,7 @@ export function mostrar_demo(nombre) {
     raiz.append(vista);
   }
   vista.replaceChildren(...contenido_demo(nombre));
+  vista.setAttribute("data-demo", nombre);
   const titulo = vista.querySelector('[data-prueba="demo-titulo"]');
   if (titulo instanceof HTMLElement) {
     titulo.id = "titulo-demo-activo";
@@ -916,58 +967,88 @@ function contenido_demo(nombre) {
   aviso.setAttribute("data-prueba", "demo-aviso");
   aviso.setAttribute("role", "note");
   aviso.className = "demo-aviso";
-  aviso.textContent = "Vista demo · Datos ficticios; no modifica cobros ni información real.";
+  poner(aviso, "Vista demo · Datos ficticios; no modifica cobros ni información real.");
   const volver = document.createElement("button");
   volver.type = "button";
   volver.setAttribute("data-prueba", "demo-volver");
-  volver.textContent = "Volver al cobro";
+  poner(volver, "Volver al cobro");
   const cuerpo = document.createElement("div");
   cuerpo.setAttribute("data-prueba", "demo-cuerpo");
   cuerpo.className = "demo-cuerpo";
 
   const defs = {
     historial: {
-      t: "Historial y corte del día (#39)",
+      t: "Historial y corte del día",
       c: demo_historial(),
     },
     cuentas: {
-      t: "Varias cuentas (#127)",
+      t: "Varias cuentas",
       c: demo_cuentas(),
     },
     cupones: {
-      t: "Cupones por pagar con QR (#129)",
+      t: "Cupones por pagar con QR",
       c: demo_cupones(),
     },
     premium: {
-      t: "Plan Premium (#40)",
+      t: "Plan Premium",
       c: demo_premium(),
     },
     chatbot: {
-      t: "Chatbot Premium (#93)",
+      t: "Chatbot Premium",
       c: demo_chatbot(),
     },
     inicio: {
-      t: "Inicio / dashboard (#118 demo)",
+      t: "Inicio / dashboard",
       c: demo_inicio(),
     },
   };
   const def = defs[nombre] || { t: "Pantalla demo", c: [texto_demo("Pantalla no disponible.")] };
-  titulo.textContent = def.t;
+  poner(titulo, def.t);
+  if (nombre === "inicio") {
+    titulo.className = "solo-lectores";
+    // Inicio ya tiene "Ir a cobrar"; el regreso quedaría repetido.
+    volver.hidden = true;
+  }
   cuerpo.append(...def.c);
-  return [titulo, aviso, cuerpo, volver];
+  if (nombre === "inicio" || !(nombre in ICONO_DE_SECCION)) {
+    return [caja("hoja hoja-demo", titulo, aviso, cuerpo, volver)];
+  }
+  // Cada sección lleva su color en la cabecera (docs/frontend/COMPONENTES.md).
+  const ficha = caja("ficha-seccion", icono(ICONO_DE_SECCION[nombre]));
+  const cabecera = caja("cabecera-seccion", ficha, caja("cabecera-texto", titulo, aviso));
+  return [cabecera, caja("hoja hoja-demo", cuerpo, volver)];
+}
+
+const ICONO_DE_SECCION = {
+  historial: "historial",
+  cuentas: "cuentas",
+  cupones: "cupones",
+  premium: "premium",
+  chatbot: "asistente",
+};
+
+/** Texto fijo en español, o una función cuando lleva partes que se traducen por separado. */
+function escribir(nodo, valor) {
+  if (typeof valor === "function") {
+    enlazar(nodo, valor);
+  } else {
+    poner(nodo, valor);
+  }
 }
 
 function texto_demo(texto) {
   const p = document.createElement("p");
   p.className = "demo-texto";
-  p.textContent = texto;
+  escribir(p, texto);
   return p;
 }
 
 function campo_demo(etiqueta, tipo, valor = "", prueba) {
   const l = document.createElement("label");
   l.className = "demo-campo";
-  l.textContent = etiqueta;
+  const nombre = document.createElement("span");
+  poner(nombre, etiqueta);
+  l.append(nombre);
   const i = document.createElement("input");
   i.className = "demo-input";
   i.type = tipo;
@@ -982,21 +1063,32 @@ function boton_demo(texto, prueba, deshabilitado = false) {
   b.type = "button";
   b.disabled = deshabilitado;
   b.className = "boton-demo";
-  b.textContent = texto;
+  const rotulo = document.createElement("span");
+  poner(rotulo, texto);
+  b.append(rotulo);
   if (prueba) b.setAttribute("data-prueba", prueba);
   return b;
 }
 
-function tarjeta_demo(titulo, detalle) {
+/**
+ * @param {string} titulo
+ * @param {string} detalle
+ * @param {{ simbolo?: string, destacada?: boolean }} [opciones]
+ */
+function tarjeta_demo(titulo, detalle, { simbolo, destacada = false } = {}) {
   const d = document.createElement("article");
-  d.className = "demo-card";
+  d.className = destacada ? "demo-card destacada" : "demo-card";
   const h = document.createElement("h3");
   h.className = "demo-card-titulo";
-  h.textContent = titulo;
+  escribir(h, titulo);
   const p = document.createElement("p");
   p.className = "demo-card-detalle";
-  p.textContent = detalle;
-  d.append(h, p);
+  escribir(p, detalle);
+  if (simbolo) {
+    d.append(icono(simbolo), caja("demo-card-texto", h, p));
+  } else {
+    d.append(h, p);
+  }
   return d;
 }
 
@@ -1007,7 +1099,9 @@ function contenedor_demo(clase) {
 }
 
 function movimiento_demo(hora, estado, detalle) {
-  const movimiento = tarjeta_demo(`${hora} · ${estado}`, detalle);
+  const movimiento = tarjeta_demo(() => `${hora} · ${t(estado)}`, detalle, {
+    simbolo: estado === "Pagado" ? "recibido" : "espera",
+  });
   movimiento.classList.add("demo-movimiento");
   movimiento.setAttribute("data-prueba", "demo-movimiento");
   movimiento.setAttribute("data-estado", estado.toLowerCase());
@@ -1031,7 +1125,7 @@ function demo_historial() {
   const campo = campo_demo("Buscar movimientos de ejemplo", "search", "", "demo-historial-busqueda");
   const entrada = campo.querySelector("input");
   if (entrada instanceof HTMLInputElement) {
-    entrada.placeholder = "Hora, concepto o estado";
+    atributo(entrada, "placeholder", "Hora, concepto o estado");
     entrada.maxLength = 60;
   }
   busqueda.append(
@@ -1047,9 +1141,9 @@ function demo_historial() {
   resultados.setAttribute("aria-live", "polite");
   const movimientos = contenedor_demo("demo-lista-movimientos");
   movimientos.append(
-    movimiento_demo("10:32", "Pagado", "$50.00 · Tacos"),
-    movimiento_demo("10:45", "Pagado", "$25.00 · Agua"),
-    movimiento_demo("11:10", "Pendiente", "$50.00 · Sin concepto"),
+    movimiento_demo("10:32", "Pagado", () => `$50.00 · ${t("Tacos")}`),
+    movimiento_demo("10:45", "Pagado", () => `$25.00 · ${t("Agua")}`),
+    movimiento_demo("11:10", "Pendiente", () => `$50.00 · ${t("Sin concepto")}`),
   );
   const vacio = texto_demo("No hay movimientos de ejemplo con esos filtros.");
   vacio.setAttribute("data-prueba", "demo-historial-vacio");
@@ -1058,7 +1152,10 @@ function demo_historial() {
   vacio.hidden = true;
 
   return [
-    tarjeta_demo("Corte del día (ejemplo)", "$125.00 · 3 cobros · datos ficticios"),
+    tarjeta_demo("Corte del día (ejemplo)", "$125.00 · 3 cobros · datos ficticios", {
+      simbolo: "historial",
+      destacada: true,
+    }),
     filtros,
     busqueda,
     resultados,
@@ -1069,7 +1166,9 @@ function demo_historial() {
 }
 
 function demo_cuentas() {
-  const estado = texto_demo("Demo: Cuenta principal seleccionada; los cobros reales no cambian.");
+  const estado = texto_demo(() =>
+    t("Demo: {cuenta} seleccionada; los cobros reales no cambian.", { cuenta: t("Cuenta principal") }),
+  );
   estado.setAttribute("data-prueba", "demo-cuentas-estado");
   estado.setAttribute("role", "status");
   estado.setAttribute("aria-live", "polite");
@@ -1080,8 +1179,13 @@ function demo_cuentas() {
   sucursal.setAttribute("aria-pressed", "false");
   const cuentas = contenedor_demo("demo-grid demo-cuentas-grid");
   cuentas.append(
-    tarjeta_demo("Cuenta principal (ejemplo)", "Configuración ilustrativa · no conectada al cobro"),
-    tarjeta_demo("Cuenta sucursal (ejemplo)", "Pendiente de configuración real"),
+    tarjeta_demo("Cuenta principal (ejemplo)", "Configuración ilustrativa · no conectada al cobro", {
+      simbolo: "cuentas",
+      destacada: true,
+    }),
+    tarjeta_demo("Cuenta sucursal (ejemplo)", "Pendiente de configuración real", {
+      simbolo: "cuentas",
+    }),
   );
   return [
     estado,
@@ -1099,7 +1203,10 @@ function demo_cupones() {
   estado.setAttribute("aria-live", "polite");
   estado.className = "demo-estado";
   return [
-    tarjeta_demo("Descuento ilustrativo", "10% · Código PAGO10 · vigencia ficticia de 7 días"),
+    tarjeta_demo("Descuento ilustrativo", "10% · Código PAGO10 · vigencia ficticia de 7 días", {
+      simbolo: "cupones",
+      destacada: true,
+    }),
     boton_demo("Mostrar enlace ficticio", "demo-cupon-mostrar"),
     estado,
     texto_demo("No se publica una página real ni se aplican reglas de elegibilidad."),
@@ -1113,8 +1220,11 @@ function demo_premium() {
   estado.setAttribute("aria-live", "polite");
   estado.className = "demo-estado";
   return [
-    tarjeta_demo("Plan actual (ejemplo)", "Cobros QR y avisos básicos"),
-    tarjeta_demo("Premium (ejemplo)", "Historial, cuentas, cupones, asistente y reportes ilustrativos"),
+    tarjeta_demo("Plan actual (ejemplo)", "Cobros QR y avisos básicos", { simbolo: "cobrar" }),
+    tarjeta_demo("Premium (ejemplo)", "Historial, cuentas, cupones, asistente y reportes ilustrativos", {
+      simbolo: "premium",
+      destacada: true,
+    }),
     boton_demo("Simular interés", "demo-premium-cta"),
     estado,
     texto_demo("No hay precio aprobado, compra ni suscripción disponible en esta demostración."),
@@ -1125,7 +1235,7 @@ function demo_chatbot() {
   const log = contenedor_demo("demo-chat-log");
   log.setAttribute("data-prueba", "demo-chat-log");
   log.setAttribute("role", "log");
-  log.setAttribute("aria-label", "Conversación de demostración");
+  atributo(log, "aria-label", "Conversación de demostración");
   log.setAttribute("aria-live", "polite");
   log.setAttribute("aria-relevant", "additions");
   const inicio = texto_demo("Asistente de ejemplo. No es una respuesta generada por IA.");
@@ -1134,7 +1244,7 @@ function demo_chatbot() {
   const input = entrada.querySelector("input");
   if (input instanceof HTMLInputElement) {
     input.maxLength = 240;
-    input.placeholder = "Escribe un mensaje";
+    atributo(input, "placeholder", "Escribe un mensaje");
     input.autocomplete = "off";
   }
   const enviar = boton_demo("Enviar", "demo-chat-enviar");
@@ -1158,23 +1268,55 @@ function demo_chatbot() {
 }
 
 function demo_inicio() {
-  const resumen = contenedor_demo("demo-grid demo-dashboard-resumen");
-  resumen.append(
-    tarjeta_demo("Cobros hoy (ejemplo)", "3 · datos ficticios"),
-    tarjeta_demo("Total recibido (ejemplo)", "$75.00"),
-    tarjeta_demo("Pendiente (ejemplo)", "$50.00"),
-  );
-  const actividad = contenedor_demo("demo-grid demo-dashboard-actividad");
-  actividad.append(
-    tarjeta_demo("Último pago (ejemplo)", "10:45 · $25.00 · Agua"),
-    tarjeta_demo("Cobro pendiente (ejemplo)", "11:10 · $50.00 · Sin concepto"),
-  );
+  const total = texto_demo("$75.00");
+  total.className = "total";
+  const nota = texto_demo("3 cobros hoy y $50.00 pendientes (ejemplo)");
+
+  const mosaico = (texto, prueba, simbolo) => {
+    const boton = boton_demo(texto, prueba);
+    boton.className = "mosaico destacada";
+    boton.prepend(icono(simbolo));
+    return boton;
+  };
+
+  const encabezado = document.createElement("h3");
+  poner(encabezado, "Movimientos de ejemplo");
+  const lista = document.createElement("ul");
+  lista.className = "lista-ejemplo";
+  for (const [concepto, detalle, importe, estado, simbolo] of [
+    ["Agua", "10:45", "$25.00", "Pagado", "recibido"],
+    ["Tacos", "10:32", "$50.00", "Pagado", "recibido"],
+    ["Sin concepto", "11:10", "$50.00", "Pendiente", "espera"],
+  ]) {
+    const fila = document.createElement("li");
+    const nombre = document.createElement("span");
+    const etiqueta = document.createElement("span");
+    poner(etiqueta, concepto);
+    nombre.append(etiqueta);
+    const hora = document.createElement("small");
+    hora.textContent = detalle;
+    nombre.append(hora);
+    const cifra = document.createElement("b");
+    cifra.textContent = importe;
+    const situacion = document.createElement("small");
+    poner(situacion, estado);
+    situacion.className = estado === "Pagado" ? "ok" : "";
+    cifra.append(situacion);
+    fila.append(icono(simbolo), nombre, cifra);
+    lista.append(fila);
+  }
+
   return [
-    resumen,
-    texto_demo("Actividad reciente · datos de demostración"),
-    actividad,
-    boton_demo("Ir a cobrar", "demo-ir-cobro"),
-    boton_demo("Ver historial demo", "demo-ir-historial"),
-    texto_demo("El dashboard usa ejemplos; no representa ventas ni saldos de una cuenta real."),
+    caja(
+      "resumen",
+      total,
+      nota,
+      caja(
+        "mosaicos",
+        mosaico("Ir a cobrar", "demo-ir-cobro", "cobrar"),
+        mosaico("Ver historial demo", "demo-ir-historial", "historial"),
+      ),
+    ),
+    caja("actividad", encabezado, lista),
   ];
 }

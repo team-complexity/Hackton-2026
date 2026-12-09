@@ -261,7 +261,7 @@ def test_con_reducir_movimiento_no_hay_animacion(pagina: Page, servidor: Servido
     assert not movimiento
     assert vista.locator(_PALOMITA).is_visible()
     expect(vista.locator(_TRAZO)).to_have_css("stroke-dashoffset", "0px")
-    expect(pagina.locator("body")).to_have_css("background-color", "rgb(8, 11, 18)")
+    expect(pagina.locator("body")).to_have_css("background-color", "rgb(0, 1, 3)")
 
 
 def test_un_segundo_pago_vuelve_a_animar(
