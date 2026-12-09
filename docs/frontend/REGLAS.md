@@ -28,7 +28,7 @@ Las reglas son obligatorias. Una regla solo cambia con una decisión registrada 
 | ID | Regla | Se comprueba |
 |---|---|---|
 | FE-01 | Todo color, radio, espacio, sombra y degradado sale de `web/tokens.css`. Ningún otro archivo tiene colores literales | Revisor |
-| FE-02 | Una sola acción principal (botón principal) por pantalla | Revisión |
+| FE-02 | Una sola acción principal (botón principal) por pantalla | Prueba (`test_una_accion_principal.py`) y revisión |
 | FE-03 | El monto es el texto más grande en Cobrar, QR y Pago recibido | Revisión |
 | FE-04 | El QR real (NN-01) va negro sobre blanco, con margen, y la pantalla dice que se paga en la app del banco, opción CoDi (constitución, VII) | Prueba y revisión |
 | FE-05 | El estado nunca se comunica solo con color: siempre hay texto | Revisión |

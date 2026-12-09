@@ -57,12 +57,15 @@ input[readonly] { color: var(--gris); }
 [data-prueba="nuevo-cobro"],
 [data-prueba="reintentar"],
 .vista-a-distancia [data-prueba="confirmar-celular"] { background: var(--tinta); color: var(--sobre-oscuro); }
+/* En el error, la acción principal es Reintentar (FE-02). */
+[data-prueba="vista-error"] [data-prueba="nuevo-cobro"] { background: var(--niebla); color: var(--tinta); }
 [data-prueba="cancelar"],
 .vista-a-distancia [data-prueba="cancelar-celular"] { color: var(--alerta); }
 :is(button, .boton):disabled { background: var(--tecla); color: var(--gris); }
 @media (hover: hover) {
   :is([data-prueba="cobrar"], [data-prueba="nuevo-cobro"], [data-prueba="reintentar"], .boton-acceso, [data-prueba="confirmar-celular"]):not(:disabled):hover { background: var(--carbon); }
   :is([data-prueba="enviar-al-celular"], [data-prueba="monto-libre"], [data-prueba="descargar-qr"], [data-prueba="cancelar"], [data-prueba="mostrar-qr"], .boton-demo, [data-prueba="demo-volver"]):not(:disabled):not([aria-pressed="true"]):hover { background: var(--linea); }
+  [data-prueba="vista-error"] [data-prueba="nuevo-cobro"]:not(:disabled):hover { background: var(--linea); }
 }
 .acciones-secundarias { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--e-2); }
 .acciones-secundarias > button { padding-inline: var(--e-2); font-size: var(--t-s); }
