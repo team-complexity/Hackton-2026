@@ -47,6 +47,7 @@ from app.canal import flujo_de_avisos
 from app.cobros import Cobro, NoSePuedeCancelar, RepositorioCobros
 from app.config import RAIZ_BACKEND, Configuracion, obtener_configuracion
 from app.cupones import incluir_cupones
+from app.entregas import incluir_entregas
 from app.eventos import Difusor, LimiteDeCanales, LimitePorIp
 from app.notificaciones import Mensajero, Notificador
 from app.origen import OrigenEnPosts
@@ -816,6 +817,16 @@ def crear_app(
         config,
         almacen_de_la_app,
         cobros,
+        reloj_de_la_app,
+        autenticar=cuenta_autenticada,
+    )
+    incluir_entregas(
+        app,
+        config,
+        almacen_de_la_app,
+        cobros,
+        difusor,
+        consulta,
         reloj_de_la_app,
         autenticar=cuenta_autenticada,
     )
