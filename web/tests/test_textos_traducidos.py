@@ -136,9 +136,11 @@ class _RevisorHtml(HTMLParser):
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.pila: list[tuple[str, list[str] | None, bool]] = []
+        self.pila: list[tuple[str, list[str] | None, bool, str]] = []
         self.sueltos: list[str] = []
         self.traducibles: list[str] = []
+        # Páginas sin scripts (spec 007): el texto va en los dos idiomas, marcado con lang.
+        self.bilingues: list[tuple[str, str]] = []
 
     def handle_starttag(self, etiqueta: str, atributos: list[tuple[str, str | None]]) -> None:
         valores = dict(atributos)
@@ -152,7 +154,8 @@ class _RevisorHtml(HTMLParser):
         if etiqueta in self._SIN_CIERRE:
             return
         aparte = etiqueta in ("script", "style", "svg")
-        self.pila.append((etiqueta, [] if "data-i18n" in valores else None, aparte))
+        lengua = valores.get("lang") or "" if etiqueta != "html" else ""
+        self.pila.append((etiqueta, [] if "data-i18n" in valores else None, aparte, lengua))
 
     def handle_startendtag(self, etiqueta: str, atributos: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(etiqueta, atributos)
@@ -161,7 +164,7 @@ class _RevisorHtml(HTMLParser):
 
     def handle_endtag(self, etiqueta: str) -> None:
         while self.pila:
-            cerrada, juntado, _ = self.pila.pop()
+            cerrada, juntado, _, _ = self.pila.pop()
             if juntado is not None:
                 # La clave es el texto completo del elemento, como en traducir_pagina.
                 self.traducibles.append("".join(juntado).strip())
@@ -169,9 +172,13 @@ class _RevisorHtml(HTMLParser):
                 break
 
     def handle_data(self, datos: str) -> None:
-        if any(aparte for _, _, aparte in self.pila):
+        if any(aparte for _, _, aparte, _ in self.pila):
             return
-        abiertos = [juntado for _, juntado, _ in self.pila if juntado is not None]
+        lengua = next((lengua for *_, lengua in reversed(self.pila) if lengua), "")
+        if lengua and datos.strip():
+            self.bilingues.append((lengua, datos.strip()))
+            return
+        abiertos = [juntado for _, juntado, _, _ in self.pila if juntado is not None]
         for juntado in abiertos:
             juntado.append(datos)
         texto = datos.strip()
@@ -201,6 +208,22 @@ def _linea(fuente: str, inicio: int) -> int:
     return fuente.count("\n", 0, inicio) + 1
 
 
+def _revisar_bilingues(
+    origen: str, bilingues: list[tuple[str, str]], tabla: dict[str, str]
+) -> list[str]:
+    """Cada texto en español de un bloque bilingüe va con su inglés de la tabla al lado."""
+    malos = []
+    ingleses = [texto for lengua, texto in bilingues if lengua == "en"]
+    for lengua, texto in bilingues:
+        if lengua == "es" and tabla.get(texto) not in ingleses:
+            malos.append(f"{origen}: {texto!r} sin su inglés de la tabla al lado")
+        elif lengua == "en" and texto not in tabla.values():
+            malos.append(f"{origen}: {texto!r} no es el inglés de ningún texto de la tabla")
+        elif lengua not in ("es", "en"):
+            malos.append(f"{origen}: idioma {lengua!r} desconocido")
+    return malos
+
+
 def test_el_html_no_tiene_texto_sin_traduccion() -> None:
     tabla = _tabla()
     sueltos, sin_ingles = [], []
@@ -212,6 +235,8 @@ def test_el_html_no_tiene_texto_sin_traduccion() -> None:
                 sueltos.append(f"{origen}: un dato dentro de un texto traducido: {texto!r}")
             elif texto not in tabla:
                 sin_ingles.append(f"{origen}: {texto!r}")
+
+        sueltos += _revisar_bilingues(origen, revisor.bilingues, tabla)
 
     # Texto visible sin data-i18n, o atributo que no está en data-i18n-atributos.
     assert sueltos == []
@@ -295,7 +320,10 @@ def test_no_hay_traducciones_sin_uso() -> None:
         if ruta != _TABLA:
             usados |= {texto for _i, _f, texto in _literales(ruta.read_text(encoding="utf-8"))}
     for _origen, html in _fragmentos_html():
-        usados |= set(_revisar_html(html).traducibles)
+        revisor = _revisar_html(html)
+        usados |= set(revisor.traducibles) | {
+            t for lengua, t in revisor.bilingues if lengua == "es"
+        }
     sobran = sorted(set(_tabla()) - usados)
 
     # Un texto que ya no existe se borra de la tabla, para que no crezca sin control.

@@ -178,27 +178,45 @@ def test_en_ingles_no_queda_espanol_en_el_acceso(pagina: Page, servidor: Servido
     expect(mensaje).to_have_text("Correo o contraseña incorrectos")
 
 
-@pytest.mark.parametrize(
-    ("nombre", "titulo"),
-    [
-        ("pago-listo.html", "Done. The business will get the confirmation."),
-        (
-            "pago-sin-completar.html",
-            "The payment wasn't completed. You can open the link you were sent again.",
-        ),
-        ("sin_conexion.html", "PAGO FÁCIL"),
-    ],
-)
-def test_las_paginas_aparte_siguen_el_idioma(
-    pagina: Page, servidor: ServidorSimulado, nombre: str, titulo: str
-) -> None:
+def test_la_pagina_sin_conexion_sigue_el_idioma(pagina: Page, servidor: ServidorSimulado) -> None:
     _dispositivo(pagina, "de-DE")
-    pagina.goto(f"{servidor.origen}/{nombre}")
+    pagina.goto(f"{servidor.origen}/sin_conexion.html")
 
-    expect(pagina.locator("h1")).to_have_text(titulo)
+    expect(pagina.locator("[role=status]")).to_have_text(
+        "You're offline: you can't charge right now. Check your internet."
+    )
     _sin_espanol(pagina)
     tocar(pagina, "idioma-es")
     expect(pagina.locator("html")).to_have_attribute("lang", "es")
+
+
+@pytest.mark.parametrize(
+    ("nombre", "espanol", "ingles"),
+    [
+        (
+            "pago-listo.html",
+            "Listo. El negocio recibirá la confirmación.",
+            "Done. The business will get the confirmation.",
+        ),
+        (
+            "pago-sin-completar.html",
+            "El pago no se completó. Puedes volver a abrir el enlace que te mandaron.",
+            "The payment wasn't completed. You can open the link you were sent again.",
+        ),
+    ],
+)
+def test_las_paginas_de_regreso_de_pey_dicen_los_dos_idiomas_sin_scripts(
+    pagina: Page, servidor: ServidorSimulado, nombre: str, espanol: str, ingles: str
+) -> None:
+    """La spec 007 no admite scripts en estas páginas: no hay selector, van los dos idiomas."""
+    _dispositivo(pagina, "en-US")
+    fuente = pagina.request.get(f"{servidor.origen}/{nombre}").text()
+    pagina.goto(f"{servidor.origen}/{nombre}")
+
+    assert "<script" not in fuente.lower()
+    expect(pagina.locator('h1[lang="es"]')).to_have_text(espanol)
+    expect(pagina.locator('[lang="en"]')).to_have_text(ingles)
+    expect(pagina.locator(".idiomas")).to_have_count(0)
 
 
 @pytest.mark.only_browser("chromium")
@@ -232,11 +250,21 @@ def test_la_notificacion_se_traduce_sin_tocar_el_concepto(
     ]
 
 
+# Módulos cuyos textos nunca llegan a la pantalla de la web.
+_SIN_PANTALLA = {
+    "migraciones.py": "Mensajes de la terminal al aplicar migraciones de la base",
+}
+_SQL = re.compile(r"\s*(select|insert|update|delete|with|create|alter)\b", re.IGNORECASE)
+
+
 def _mensajes_del_servidor() -> set[str]:
     """Textos que el backend puede mandar a la pantalla."""
     mensajes: set[str] = set()
-    for nombre in ["main", "validacion_cobros", "avisos", "a_distancia", "topes", "origen"]:
-        arbol = ast.parse((_BACKEND / f"{nombre}.py").read_text(encoding="utf-8"))
+    # Todos los módulos: uno nuevo del backend queda revisado sin tocar esta prueba.
+    for modulo in sorted(_BACKEND.glob("*.py")):
+        if modulo.name in _SIN_PANTALLA:
+            continue
+        arbol = ast.parse(modulo.read_text(encoding="utf-8"))
         for nodo in ast.walk(arbol):
             candidatos: list[ast.expr] = []
             if isinstance(nodo, ast.Call) and getattr(nodo.func, "id", "") == "HTTPException":
@@ -249,7 +277,7 @@ def _mensajes_del_servidor() -> set[str]:
                 if isinstance(valor, ast.Constant) and isinstance(valor.value, str):
                     texto = valor.value
                     frase = _ESPANOL.search(texto) or re.match(r"[A-ZÁÉÍÓÚ¿¡]", texto)
-                    if " " in texto and frase:
+                    if " " in texto and frase and not _SQL.match(texto):
                         mensajes.add(texto)
     # No llega a la pantalla: es un registro del arranque.
     return mensajes - {"Sin DATABASE_URL: los cobros se guardan en memoria"}
@@ -311,7 +339,7 @@ def test_los_avisos_del_formulario_van_en_el_idioma_de_la_web(
     assert campo_contrasena.evaluate(aviso) == corta
 
 
-@pytest.mark.parametrize("nombre", ["pago-listo.html", "index.html"])
+@pytest.mark.parametrize("nombre", ["sin_conexion.html", "index.html"])
 def test_en_ingles_no_se_ve_espanol_mientras_carga(
     pagina: Page, servidor: ServidorSimulado, nombre: str
 ) -> None:
@@ -330,15 +358,19 @@ def test_en_espanol_la_pagina_no_se_oculta_mientras_carga(
     pagina: Page, servidor: ServidorSimulado
 ) -> None:
     pagina.route("**/js/pagina_aparte.js", lambda ruta: ruta.abort())
-    pagina.goto(f"{servidor.origen}/pago-listo.html")
+    pagina.goto(f"{servidor.origen}/sin_conexion.html")
 
     assert pagina.evaluate("() => getComputedStyle(document.body).visibility") == "visible"
-    expect(pagina.locator("h1")).to_have_text("Listo. El negocio recibirá la confirmación.")
+    expect(pagina.locator("[role=status]")).to_have_text(
+        "Sin conexión: no se puede cobrar. Revisa tu internet."
+    )
 
 
 def test_traducida_la_pagina_se_muestra(pagina: Page, servidor: ServidorSimulado) -> None:
     _dispositivo(pagina, "en-US")
-    pagina.goto(f"{servidor.origen}/pago-listo.html")
+    pagina.goto(f"{servidor.origen}/sin_conexion.html")
 
-    expect(pagina.locator("h1")).to_be_visible()
-    expect(pagina.locator("h1")).to_have_text("Done. The business will get the confirmation.")
+    expect(pagina.locator("[role=status]")).to_be_visible()
+    expect(pagina.locator("[role=status]")).to_have_text(
+        "You're offline: you can't charge right now. Check your internet."
+    )

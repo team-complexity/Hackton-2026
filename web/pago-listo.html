@@ -2,23 +2,22 @@
 <html lang="es">
   <head>
     <meta charset="utf-8">
-    <script src="/js/idioma_inicial.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'"
     >
-    <title data-i18n>Listo</title>
+    <title>PAGO FÁCIL</title>
     <link rel="stylesheet" href="/tokens.css">
     <link rel="stylesheet" href="/estilos.css">
     <meta name="theme-color" content="#000103">
-    <script type="module" src="/js/pagina_aparte.js"></script>
   </head>
   <body class="pagina-aparte">
     <main class="pagina-regreso">
       <svg class="marca" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="4" d="M22 4H4v18M42 4h18v18M60 42v18H42M22 60H4V42"/><path fill="currentColor" d="M32 17l15 15-15 15-15-15z"/></svg>
-      <div class="idiomas"></div>
-      <h1 data-i18n>Listo. El negocio recibirá la confirmación.</h1>
+      <!-- Sin scripts (spec 007): sin selector de idioma, el mensaje va en los dos idiomas (DF-28). -->
+      <h1 lang="es">Listo. El negocio recibirá la confirmación.</h1>
+      <p class="traduccion" lang="en">Done. The business will get the confirmation.</p>
     </main>
   </body>
 </html>

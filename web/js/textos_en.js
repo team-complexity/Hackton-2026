@@ -140,9 +140,7 @@ export const INGLES = {
   "Copia el enlace seleccionado.": "Copy the selected link.",
 
   // Páginas aparte
-  Listo: "Done",
   "Listo. El negocio recibirá la confirmación.": "Done. The business will get the confirmation.",
-  "Pago sin completar": "Payment not completed",
   "El pago no se completó. Puedes volver a abrir el enlace que te mandaron.":
     "The payment wasn't completed. You can open the link you were sent again.",
   "Sin conexión: no se puede cobrar. Revisa tu internet.":
@@ -285,6 +283,11 @@ export const INGLES = {
   "Solo se puede cancelar un cobro que todavía no se paga ni vence":
     "Only a charge that isn't paid or expired can be cancelled",
   "pey está ocupado. Intenta de nuevo en un minuto.": "pey is busy. Try again in a minute.",
+  // Cupones (spec 008)
+  "Este cupón no está disponible.": "This coupon isn't available.",
+  "Demasiadas consultas. Espera un minuto.": "Too many requests. Wait a minute.",
+  "No pudimos consultar los cupones. Intenta de nuevo.": "We couldn't look up the coupons. Try again.",
+  "El porcentaje de descuento no puede pasar de 100": "The discount percentage can't be more than 100",
   "Tienes demasiadas pantallas abiertas. Cierra otras e intenta de nuevo.":
     "You have too many screens open. Close some and try again.",
   "El aviso de pey todavía no está configurado": "pey's notice isn't set up yet",
