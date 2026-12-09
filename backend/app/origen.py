@@ -42,7 +42,10 @@ def _es_post_de_cobro(method: str, path: str) -> bool:
         "/api/cobros/celular",
         "/api/avisos/suscripcion",
         "/api/avisos/prueba",
+        "/api/entregas",
     ):
+        return True
+    if path.startswith("/api/entregas/"):
         return True
     resto = path.removeprefix("/api/cobros/")
     identificador, separador, accion = resto.partition("/")
