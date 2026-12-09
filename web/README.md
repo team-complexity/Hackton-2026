@@ -21,6 +21,7 @@ La recuperación de contraseña y la verificación de correo aún no están impl
 
 - La web **nunca** llama directamente a pey ni guarda la API key: todo pasa por el backend.
 - Debe verse bien primero en celular, porque es donde la usará el negocio.
+- Todo cambio de pantalla, estilo, texto o icono sigue la documentación de frontend: [docs/frontend/](../docs/frontend/README.md).
 
 ## MVP
 

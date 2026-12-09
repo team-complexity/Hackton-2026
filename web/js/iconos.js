@@ -1,5 +1,5 @@
 /**
- * Iconos propios de PAGO FÁCIL (docs/frontend/iconos.md).
+ * Iconos propios de PAGO FÁCIL (docs/frontend/ICONOGRAFIA.md).
  *
  * Cada icono es una lista de trazos sobre una retícula de 24 con su tono. Los
  * colores de cada tono los pone estilos.css; aquí no hay colores.

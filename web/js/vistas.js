@@ -169,7 +169,7 @@ function crear_teclado() {
     rotulo,
     selector,
     concepto,
-    caja("importe destacada", expresion, monto),
+    caja("importe", expresion, monto),
     mensaje,
     teclas,
     // Cobrar y Enviar al celular van juntos (RF-057); el orden visual sigue al DOM.
@@ -996,7 +996,7 @@ function contenido_demo(nombre) {
   if (nombre === "inicio" || !(nombre in ICONO_DE_SECCION)) {
     return [caja("hoja hoja-demo", titulo, aviso, cuerpo, volver)];
   }
-  // Cada sección lleva su color en la cabecera (docs/frontend/sistema-visual.md).
+  // Cada sección lleva su color en la cabecera (docs/frontend/COMPONENTES.md).
   const ficha = caja("ficha-seccion", icono(ICONO_DE_SECCION[nombre]));
   const cabecera = caja("cabecera-seccion", ficha, caja("cabecera-texto", titulo, aviso));
   return [cabecera, caja("hoja hoja-demo", cuerpo, volver)];

@@ -1,4 +1,4 @@
-"""Iconos propios de la web (docs/frontend/iconos.md)."""
+"""Iconos propios de la web (docs/frontend/ICONOGRAFIA.md)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-/* Tokens de PAGO FÁCIL, muestreados de las referencias. Único lugar con colores literales. */
+/* Tokens de PAGO FÁCIL (docs/frontend/DESIGN.md). Único lugar con colores literales. */
 @font-face {
   font-family: "Host Grotesk";
   src: url("fuentes/HostGrotesk.ttf") format("truetype");
@@ -26,8 +26,6 @@
   --sobre-oscuro-2: #c9d3f0;
   --carbon: #14151f;
   --velo: rgb(255 255 255 / 12%);
-  --velo-fuerte: rgb(255 255 255 / 55%);
-  --telon: rgb(0 1 3 / 55%);
   --celeste: #a6dcf3;
   --violeta: #6c3fd1;
   --lavanda: #8f7cf0;
@@ -43,10 +41,8 @@
 
   --r-control: 14px;
   --r-segmento: 10px;
-  --r-mosaico: 14px;
   --r-tarjeta: 22px;
   --r-hoja: 28px;
-  --r-pastilla: 999px;
 
   --e-1: 4px;
   --e-2: 8px;
@@ -70,7 +66,6 @@
   --sombra-objeto: 0 30px 44px -22px rgb(10 11 40 / 55%);
   --sombra-flotante: 0 12px 34px -10px rgb(10 11 40 / 30%);
   --sombra-segmento: 0 1px 3px rgb(10 11 40 / 14%);
-  --sombra-mosaico: 0 8px 18px -12px rgb(10 11 60 / 55%);
   --suave: cubic-bezier(0.2, 0.8, 0.2, 1);
   --fuente: "Host Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
@@ -94,8 +89,10 @@
     radial-gradient(50% 55% at 6% 100%, rgb(108 63 209 / 42%), transparent 100%),
     radial-gradient(40% 40% at 60% 70%, rgb(0 127 201 / 22%), transparent 100%),
     linear-gradient(160deg, var(--noche) 0%, var(--cobalto) 55%, #102a7a 100%);
-  /* Tarjeta destacada: luces difusas sobre blanco; --acento la tiñe. */
-  --luz-destacada: 0.22;
+  /* Cobro en curso: el fondo dice el estado. */
+  --cobro-activo: var(--grano), linear-gradient(180deg, var(--indigo), var(--cian));
+  --cobro-detenido: var(--grano), linear-gradient(180deg, var(--noche), var(--indigo));
+  /* Tarjeta destacada: línea y sombra. Sus luces dependen de --acento y viven en estilos.css (--luces). */
   --linea-destacada: rgb(15 20 112 / 10%);
   --sombra-destacada: inset 0 1px 0 var(--hoja), 0 18px 40px -26px rgb(15 20 112 / 60%);
 }
