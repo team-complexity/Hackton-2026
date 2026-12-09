@@ -91,7 +91,7 @@ Las reglas son obligatorias. Una regla solo cambia con una decisión registrada 
 | ID | Regla | Se comprueba |
 |---|---|---|
 | FE-31 | Español o inglés según el dispositivo: si su idioma es español se ve español; con cualquier otro, inglés. Una elección con el selector manda y se recuerda | Prueba (`test_idiomas.py`) |
-| FE-32 | El selector son dos botones, «ES» y «EN», en la barra superior y en las páginas aparte. Cambiar de idioma no recarga ni pierde lo escrito | Prueba |
+| FE-32 | El selector son dos botones, «ES» y «EN», en la barra superior y en `sin_conexion.html`. Cambiar de idioma no recarga ni pierde lo escrito. Las páginas a las que regresa pey (`pago-listo`, `pago-sin-completar`) no llevan scripts (spec 007): sin selector, con el mensaje en español y debajo en inglés, marcados con `lang` (DF-28) | Prueba |
 | FE-33 | Todo texto visible o leído por un lector de pantalla pasa por `poner`, `atributo` o `t`, y tiene su inglés en `textos_en.js` (NN-02). En inglés no queda español en ninguna vista. Los avisos de validación del formulario también salen en el idioma de la web. Nunca se traduce lo que escribe el negocio | Prueba |
 | FE-34 | Todo mensaje que mande el servidor tiene su inglés; la voz y las notificaciones siguen el idioma de la pantalla | Prueba |
 

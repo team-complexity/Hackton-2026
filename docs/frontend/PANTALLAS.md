@@ -157,7 +157,7 @@ Cada vista es una `<section>` dentro de `#vistas`, con su `data-prueba` y un tí
 
 ## 4. Páginas aparte
 
-Páginas HTML sueltas, fuera de la app, sobre `--cielo` con la marca arriba, el selector de idioma arriba a la derecha y el mensaje abajo, en la parte oscura. Los mensajes de la tabla están en español; en inglés se ven según [IDIOMAS](IDIOMAS.md).
+Páginas HTML sueltas, fuera de la app, sobre `--cielo` con la marca arriba y el mensaje abajo, en la parte oscura. `sin_conexion.html` lleva el selector de idioma arriba a la derecha. Las dos páginas a las que regresa pey no llevan scripts (spec 007), así que no tienen selector: muestran el mensaje en español y debajo, en `--sobre-oscuro-2`, su inglés ([IDIOMAS](IDIOMAS.md), DF-28).
 
 | Archivo | Cuándo se ve | Mensaje |
 |---|---|---|

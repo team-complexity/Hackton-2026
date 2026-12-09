@@ -1,7 +1,7 @@
 ---
 tipo: componentes
 estado: aprobado
-actualizado: 2026-12-08
+actualizado: 2026-12-09
 etiquetas: [frontend, componentes, controles]
 ---
 
@@ -98,7 +98,7 @@ Negra, de 56 px en celular y 64 px en escritorio. Contiene la marca y el nombre,
 
 ### Selector de idioma
 
-Dos botones, «ES» y «EN», dentro de una pastilla `--carbon` de 44 px de alto. El activo va en `--hoja` con texto `--tinta` y `aria-pressed="true"`; el otro, en `--sobre-oscuro-2`. Cada botón se nombra en su idioma («Español», «English»). Está en la barra superior, también en la portada de acceso, y en las páginas aparte. Ver [IDIOMAS](IDIOMAS.md).
+Dos botones, «ES» y «EN», dentro de una pastilla `--carbon` de 44 px de alto. El activo va en `--hoja` con texto `--tinta` y `aria-pressed="true"`; el otro, en `--sobre-oscuro-2`. Cada botón se nombra en su idioma («Español», «English»). Está en la barra superior, también en la portada de acceso, y en `sin_conexion.html`. Las páginas a las que regresa pey no lo llevan porque no admiten scripts (DF-28). Ver [IDIOMAS](IDIOMAS.md).
 
 **No:** un solo botón que cambia de texto (no queda claro si muestra el idioma actual o el destino); banderas.
 

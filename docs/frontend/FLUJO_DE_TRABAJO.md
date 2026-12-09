@@ -107,6 +107,7 @@ Todas se corren antes de cada commit que toque `web/` o esta carpeta. Un paso qu
 |---|---|---|
 | Diseño | `python3 .claude/skills/frontend-verificar/revisar_diseno.py web` | Contraste de tokens, colores fuera de `tokens.css`, recursos externos, indicios de QR falsos |
 | Pruebas | `uv run --directory backend pytest ../web -q` | Comportamiento, accesibilidad, textos traducidos, iconos, tarjeta destacada, instalación, seguridad y este flujo, en Chromium y WebKit. Tarda unos 6 minutos; mientras trabajas, corre solo tu archivo: `uv run --directory backend pytest ../web/tests/<archivo>.py` |
+| Pruebas del backend | `uv run --directory backend pytest -q` | Unos 20 segundos. Algunas leen `web/`: por ejemplo, que las páginas a las que regresa pey no tengan scripts (spec 007). Un cambio en la web puede romperlas |
 | Lint | `uv run --directory backend ruff check --config pyproject.toml ../web` | Estilo de las pruebas |
 | Formato | `uv run --directory backend ruff format --check --config pyproject.toml ../web` | Formato de las pruebas |
 | Capturas | `uv run --directory backend python ../.claude/skills/frontend-verificar/capturar.py` | Cada vista en 320, 390 y 1440 px, en español y en inglés, fuera del repositorio. Falla si la consola tiene errores. Revisa desplazamiento horizontal, textos cortados, composición de escritorio y NN-01. Con `--movimiento-reducido` se ve sin animaciones; con `--vistas` se eligen las vistas |

@@ -14,7 +14,7 @@ La web de cobro se ve en **español** o en **inglés**. Las reglas son [FE-31 a 
 1. Si la persona ya eligió uno con el selector, se usa ese. Se guarda en este dispositivo (`localStorage`, clave `pago_facil_idioma`).
 2. Si no, se mira el idioma del dispositivo (`navigator.languages`): si el primero es español (`es`, `es-MX`, `es-ES`…) se muestra español; **cualquier otro idioma muestra inglés**.
 
-El selector son dos botones, **ES** y **EN**, en la barra superior y en las páginas aparte. El activo va en blanco ([COMPONENTES](COMPONENTES.md#selector-de-idioma)). Cambiar de idioma **no recarga la página**: no se pierde el monto escrito, el QR en pantalla ni la escucha del pago.
+El selector son dos botones, **ES** y **EN**, en la barra superior y en `sin_conexion.html`. El activo va en blanco ([COMPONENTES](COMPONENTES.md#selector-de-idioma)). Cambiar de idioma **no recarga la página**: no se pierde el monto escrito, el QR en pantalla ni la escucha del pago.
 
 ## Qué se traduce
 
@@ -25,7 +25,8 @@ El selector son dos botones, **ES** y **EN**, en la barra superior y en las pág
 | Etiqueta del documento (`<html lang>`) | Cambia con el idioma |
 | Voz de «Recibiste…» | Se dice en el idioma de la pantalla, con una voz de ese idioma. Si el dispositivo no tiene voz de ese idioma, solo suena el sonido |
 | Notificaciones del sistema | El trabajador traduce el cuerpo (`cuerpo_en_ingles` en `js/sw_logica.js`) con la elección guardada o, si no hay, con el idioma del dispositivo |
-| Páginas aparte (`pago-listo`, `pago-sin-completar`, `sin_conexion`) | Mismo mecanismo; las ve el cliente, así que siguen su dispositivo |
+| `sin_conexion.html` | Mismo mecanismo y selector; la ve el cliente, así que sigue su dispositivo |
+| Páginas a las que regresa pey (`pago-listo`, `pago-sin-completar`) | La spec 007 no admite scripts en ellas: no hay selector ni detección. El mensaje va en español (`<h1 lang="es">`) y debajo en inglés (`<p class="traduccion" lang="en">`), con el inglés de `textos_en.js`. `test_textos_traducidos.py` comprueba que cada español lleve su inglés al lado (DF-28) |
 | Avisos de validación del formulario («Rellena este campo») | `validar_en_idioma` los cambia por los de la web; el navegador los daría en su propio idioma |
 
 **No se traduce** lo que escribe el negocio (concepto, nombre) ni los datos (montos, horas), ni el nombre «PAGO FÁCIL» ni «CoDi».
@@ -70,7 +71,7 @@ Lo que puede quedar escrito a mano es la lista cerrada `_PERMITIDOS`, cada caso 
 |---|---|
 | `web/js/i18n.js` | Idioma, `t`, `poner`, `atributo`, `enlazar`, `fijar_idioma` y el selector |
 | `web/js/textos_en.js` | El inglés de cada texto y los patrones |
-| `web/js/pagina_aparte.js` | Activa idioma y selector en las páginas aparte |
+| `web/js/pagina_aparte.js` | Activa idioma y selector en `sin_conexion.html` |
 | `web/js/idioma_inicial.js` | Fija el idioma antes de pintar |
 | `web/tests/test_textos_traducidos.py` | Control estático de NN-02 |
 | `web/tests/test_idiomas.py` | Detección, selector, que en inglés no quede español, bocina, notificación, mensajes del servidor, avisos del formulario y carga sin destello |
