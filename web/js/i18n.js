@@ -97,6 +97,8 @@ export function atributo(nodo, nombre, texto) {
 /** Enlaza el HTML escrito en español que lleva `data-i18n` o `data-i18n-atributos`. */
 export function traducir_pagina(raiz = document) {
   document.documentElement.lang = actual;
+  // js/idioma_inicial.js la ocultó para no mostrar el español mientras cargaba.
+  document.documentElement.classList.remove("traduciendo");
   for (const nodo of raiz.querySelectorAll("[data-i18n]")) {
     nodo.removeAttribute("data-i18n");
     poner(nodo, nodo.textContent.trim());
@@ -108,6 +110,38 @@ export function traducir_pagina(raiz = document) {
       atributo(nodo, nombre, nodo.getAttribute(nombre));
     }
   }
+}
+
+/** Lo que falla en un campo y su aviso, en el orden en que se revisa. */
+const AVISOS_DE_CAMPO = [
+  ["valueMissing", "Rellena este campo."],
+  ["typeMismatch", "Escribe un correo válido."],
+  ["tooShort", "Usa al menos {n} caracteres."],
+  ["tooLong", "Usa como máximo {n} caracteres."],
+];
+
+/**
+ * Los avisos nativos del formulario salen en el idioma del navegador: aquí se cambian
+ * por los de la web. Se recalculan en cada intento, así siguen el idioma elegido.
+ *
+ * @param {HTMLFormElement} formulario
+ */
+export function validar_en_idioma(formulario) {
+  formulario.addEventListener(
+    "invalid",
+    (evento) => {
+      const campo = evento.target;
+      campo.setCustomValidity("");
+      const falla = AVISOS_DE_CAMPO.find(([estado]) => campo.validity[estado]);
+      if (falla) {
+        const limite = falla[0] === "tooShort" ? campo.minLength : campo.maxLength;
+        campo.setCustomValidity(t(falla[1], { n: limite }));
+      }
+    },
+    true,
+  );
+  // Un aviso propio deja el campo inválido hasta que se quita.
+  formulario.addEventListener("input", (evento) => evento.target.setCustomValidity?.(""), true);
 }
 
 /** El trabajador no lee localStorage: la elección manual se le deja en una caché aparte. */

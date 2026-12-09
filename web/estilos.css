@@ -107,6 +107,7 @@ input[readonly] { color: var(--gris); }
 #nombre-cuenta { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-s); color: var(--sobre-oscuro-2); }
 #estado-cuenta { font-size: var(--t-xs); }
 #estado-cuenta:empty { display: none; }
+.traduciendo body { visibility: hidden; }
 .idiomas { display: inline-flex; flex: none; gap: 2px; margin-left: auto; padding: 2px; border-radius: var(--r-control); background: var(--carbon); }
 .cuenta-activa:not([hidden]) ~ .idiomas { margin-left: 0; }
 .idiomas button { min-width: 40px; min-height: 40px; padding: 0 var(--e-2); border-radius: calc(var(--r-control) - 2px); background: none; color: var(--sobre-oscuro-2); font-size: var(--t-xs); font-weight: 600; }
@@ -353,12 +354,10 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
 @media (max-width: 1023px) and (max-height: 700px) {
   .portada { min-height: 0; }
   .barra-superior { min-height: 48px; padding-block: var(--e-1); }
-  .hoja-cobro { gap: var(--e-2); padding-top: var(--e-3); }
+  .hoja-cobro { gap: 6px; padding-top: var(--e-3); }
   .titulo-hoja, .rotulo-duracion { display: none; }
-  .selector-duracion { grid-template-columns: repeat(6, auto); overflow-x: auto; scrollbar-width: none; }
-  .selector-duracion button { padding-inline: var(--e-3); }
-  .selector-duracion button:last-child { grid-column: auto; }
-  .importe { min-height: 64px; padding-block: var(--e-2); }
+  /* Dos filas, como en los celulares altos: en una sola fila «Sin vencimiento» quedaba fuera de la vista. Se gana el alto en el importe y los espacios. */
+  .importe { min-height: 0; padding-block: 0; }
   [data-prueba="monto"] { font-size: 2.5rem; }
   .teclas { gap: 6px; }
   .teclas button { height: 44px; }

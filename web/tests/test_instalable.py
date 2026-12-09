@@ -30,6 +30,7 @@ _ARCHIVOS_CACHE = (
     "/iconos/icono-180.png",
     "/iconos/insignia-96.png",
     "/js/pagina_aparte.js",
+    "/js/idioma_inicial.js",
     "/js/i18n.js",
     "/js/textos_en.js",
 )

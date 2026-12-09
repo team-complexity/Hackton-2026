@@ -268,3 +268,75 @@ def test_todo_mensaje_del_servidor_tiene_ingles(pagina: Page, servidor: Servidor
     )
 
     assert faltan == []
+
+
+@pytest.mark.parametrize(
+    ("idioma", "vacio", "correo", "corta"),
+    [
+        ("en-US", "Fill in this field.", "Enter a valid email.", "Use at least 12 characters."),
+        (
+            "es-MX",
+            "Rellena este campo.",
+            "Escribe un correo válido.",
+            "Usa al menos 12 caracteres.",
+        ),
+    ],
+)
+def test_los_avisos_del_formulario_van_en_el_idioma_de_la_web(
+    pagina: Page, servidor: ServidorSimulado, idioma: str, vacio: str, correo: str, corta: str
+) -> None:
+    _dispositivo(pagina, idioma)
+    pagina.route(
+        "**/api/auth/sesion",
+        lambda ruta: ruta.fulfill(status=401, json={"detail": "Inicia sesión para continuar"}),
+    )
+    abrir(pagina, servidor)
+    campo_correo = pagina.locator('[data-prueba="acceso-correo"]')
+    campo_contrasena = pagina.locator('[data-prueba="acceso-contrasena"]')
+    aviso = "(campo) => campo.validationMessage"
+
+    tocar(pagina, "acceso-enviar")
+    assert campo_correo.evaluate(aviso) == vacio
+
+    campo_correo.fill("tienda")
+    tocar(pagina, "acceso-enviar")
+    assert campo_correo.evaluate(aviso) == correo
+
+    campo_correo.fill("tienda@example.com")
+    campo_contrasena.fill("corta")
+    tocar(pagina, "acceso-enviar")
+    assert campo_correo.evaluate(aviso) == ""
+    assert campo_contrasena.evaluate(aviso) == corta
+
+
+@pytest.mark.parametrize("nombre", ["pago-listo.html", "index.html"])
+def test_en_ingles_no_se_ve_espanol_mientras_carga(
+    pagina: Page, servidor: ServidorSimulado, nombre: str
+) -> None:
+    _dispositivo(pagina, "en-US")
+    pagina.route("**/js/pagina_aparte.js", lambda ruta: ruta.abort())
+    pagina.route("**/js/app.js", lambda ruta: ruta.abort())
+    pagina.goto(f"{servidor.origen}/{nombre}")
+
+    expect(pagina.locator("html")).to_have_attribute("lang", "en")
+    assert pagina.evaluate("() => getComputedStyle(document.body).visibility") == "hidden"
+    # Si el script no llega, la página se muestra igual: nunca se queda en blanco.
+    expect(pagina.locator("body")).to_be_visible(timeout=6000)
+
+
+def test_en_espanol_la_pagina_no_se_oculta_mientras_carga(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    pagina.route("**/js/pagina_aparte.js", lambda ruta: ruta.abort())
+    pagina.goto(f"{servidor.origen}/pago-listo.html")
+
+    assert pagina.evaluate("() => getComputedStyle(document.body).visibility") == "visible"
+    expect(pagina.locator("h1")).to_have_text("Listo. El negocio recibirá la confirmación.")
+
+
+def test_traducida_la_pagina_se_muestra(pagina: Page, servidor: ServidorSimulado) -> None:
+    _dispositivo(pagina, "en-US")
+    pagina.goto(f"{servidor.origen}/pago-listo.html")
+
+    expect(pagina.locator("h1")).to_be_visible()
+    expect(pagina.locator("h1")).to_have_text("Done. The business will get the confirmation.")

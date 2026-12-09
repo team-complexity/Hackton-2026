@@ -1,4 +1,4 @@
-import { poner, traducir_pagina } from "./i18n.js";
+import { poner, traducir_pagina, validar_en_idioma } from "./i18n.js";
 import { direccion } from "./servidor.js";
 
 /** Muestra el acceso público y las acciones de cuenta del negocio. */
@@ -46,6 +46,7 @@ export function mostrar_acceso(mensaje_inicial = "") {
   const boton_alternar = raiz.querySelector('[data-prueba="alternar-acceso"]');
   const alternativa = raiz.querySelector('[data-prueba="acceso-alternativa"]');
   const mensaje = raiz.querySelector('[data-prueba="mensaje-acceso"]');
+  validar_en_idioma(formulario);
   let modo = "inicio";
   poner(mensaje, mensaje_inicial);
 
