@@ -381,7 +381,7 @@ Encontró un riesgo de tiempos, que se corrigió después del commit de F5 (TK-1
 
 Las dos fallaron antes de la corrección: faltaban `ESPERA_META_SEGUNDOS` y el parámetro `espera_segundos` del cliente.
 
-### T051 Prueba de humo con Meta (pendiente, Hugo)
+### T051 Prueba de humo con Meta (Hugo)
 
 1. En la rama `feature/46-canal-whatsapp`, arranca el servidor de desarrollo con `backend/.env` en el puerto 8001. La demo pública de `main` sigue en el puerto 443.
 
@@ -398,8 +398,78 @@ Las dos fallaron antes de la corrección: faltaban `ESPERA_META_SEGUNDOS` y el p
 3. En el panel de Meta, configura la URL HTTPS del túnel con el puerto `:8443` y la ruta `/webhooks/whatsapp`. Verifica el webhook y escribe «hola» desde un teléfono registrado. Comprueba que llega la respuesta fija al mismo chat.
 4. Revisa en el aviso de Meta si el `wa_id` llega con `52` y diez dígitos o con `521` y diez dígitos. Anota el formato y si llegó la respuesta fija. Si el formato o el cuerpo difieren de R-5 y R-7, registra un TK antes de seguir.
 
+### T051 Primer intento (2026-12-08)
+
+Hugo y Claude, con el servidor de la rama en el puerto 8001 y el Funnel en el 8443. La demo del 443 estaba apagada.
+
+| Qué | Resultado |
+|---|---|
+| `/salud` por el túnel | `whatsapp_configurado: true`, base de datos de desarrollo con `0007` |
+| Verificación con un token falso / `POST` sin firma | 403 / 401 |
+| Verificación de Meta (panel: Casos de uso → Conectar en WhatsApp → Paso 2 → Configurar Webhooks) | `GET` 200. Meta suscribió la app a `messages` y a los demás campos de WhatsApp (v27.0) |
+| Aviso de prueba de `messages` desde el panel (Webhooks → Whatsapp Business Account → Test) | `POST` 200 con firma válida. El remitente de muestra no es mexicano: el servidor registró «Remitente de WhatsApp con formato inválido» y no contestó (R-7) |
+| «hola» real desde el celular de Hugo (terminado en 8304) | No llegó al servidor |
+
+Por qué no llegó el «hola»: el panel avisa que una app sin publicar solo recibe los avisos de prueba del panel, no los mensajes reales, ni siquiera los de sus administradores. Además, WhatsApp no deja abrir un chat con el número de prueba hasta que Meta le escribe primero al cliente; Hugo lo abrió mandándose `hello_world` desde Paso 1 · Probar.
+
+No se pudo comprobar el formato real del `wa_id` (R-7) ni la respuesta fija en el teléfono. Queda pendiente hasta publicar la app (TK-17, propuesta `C-20`). Al terminar, el Funnel del 8443 y el servidor se apagaron.
+
+### T063 Política de privacidad (C-20)
+
+Hugo aprobó C-20 el 2026-12-08: la app de Meta se publica con una política de privacidad (RF-085). Claude escribió primero `test_la_politica_de_privacidad_es_publica_y_estatica` en `backend/tests/test_web_desde_el_servidor.py`, que falló con 404, y después `web/privacidad.html`: página estática, sin JavaScript, con la misma CSP que `pago-listo.html` y el texto que aprobó Hugo, con su correo como contacto.
+
+Después del cambio pasan 527 pruebas del backend, con lint y formato limpios, y las pruebas de seguridad e instalación de la web (31 pasan y 9 se omiten).
+
+Qué mirar a mano: abre `/privacidad.html` en el teléfono y comprueba que se lee bien a 320 px.
+
+### T064 Publicar la app de Meta (hecho el 2026-12-08)
+
+1. Arranca el servidor de la rama con la carpeta de la web, porque `backend/.env` no la sirve: `CARPETA_WEB=../web uv run --directory backend uvicorn app.main:app --env-file .env --workers 1 --port 8001`. Con el Funnel en el 8443, comprueba que `https://<túnel>:8443/privacidad.html` abre. El 2026-12-08 respondió 200.
+2. En Meta: Configuración de la aplicación → Información básica → URL de la política de privacidad. Guarda los cambios.
+3. En Publicar, publica la app.
+4. Cuando `#46` se una a `main`, cambia la URL a la de la demo, sin `:8443`. Mientras la URL no responda, Meta puede marcar la app (riesgo de TK-17).
+
+El 2026-12-08, con el permiso de Hugo, Claude guardó en Meta la URL de la política (también como URL de eliminación de datos), con la categoría Empresa y páginas, y publicó la app. Mientras Meta revisaba la URL, el servidor registró varias peticiones `GET /privacidad.html` desde direcciones de Meta (`2a03:2880:…`), todas 200 o 206.
+
+### T051 Segundo intento (2026-12-08)
+
+Con la app publicada, el primer «hola» tampoco llegó. La cuenta de WhatsApp Business solo tenía suscrita una app interna de Meta: verificar el webhook no suscribe la cuenta a PAGO FÁCIL. Claude la suscribió con `POST /{cuenta}/subscribed_apps` en el Explorador de la API Graph (TK-18) y Hugo volvió a escribir.
+
+| Qué | Resultado |
+|---|---|
+| `GET /{cuenta}/subscribed_apps` antes / después | Solo la app interna de Meta / PAGO FÁCIL y la app de Meta |
+| «hola» real desde el celular de Hugo (terminado en 8304) | 4 `POST /webhooks/whatsapp` desde Meta, todos 200 |
+| Base de desarrollo | `contactos_whatsapp` con el celular terminado en 8304, normalizado a diez dígitos; un aviso `whatsapp.mensaje` (el «hola») |
+| Respuesta fija | Hugo la recibió en el chat; los otros 3 avisos son los estados de esa respuesta |
+| Formato del `wa_id` (R-7) | El servidor no lo registra completo; la expresión de R-7 acepta `52` y `521` con diez dígitos y lo normalizó sin error, así que no hace falta TK |
+
+Para F7 y para la demo: antes de probar con otro número o con la URL de la demo, comprueba que `subscribed_apps` incluye a PAGO FÁCIL y, con el número de prueba, que Meta le escribió primero al cliente (`hello_world`).
+
+### T052 Cierre de F5 (2026-12-08)
+
+Todo en verde con el código de la rama y la política de privacidad:
+
+| Qué | Resultado |
+|---|---|
+| Backend con PostgreSQL 17 desechable | 607 pasan |
+| Web (Chromium Pixel 7 y WebKit iPhone 13) | 629 pasan, 98 se omiten |
+| `ruff check` y `ruff format --check`, backend y pruebas de la web | Limpios |
+
+El PostgreSQL desechable tiene que ser 15 o más nuevo, porque la `0007` crea una vista con `security_invoker`. El `initdb` del PATH es el 14 de Homebrew; usa el 17 y deja `LC_ALL=C` también al arrancarlo:
+
+```bash
+B=/opt/homebrew/opt/postgresql@17/bin
+LC_ALL=C $B/initdb -D $D/datos -U prueba --auth=trust --locale=C -E UTF8
+LC_ALL=C $B/pg_ctl -D $D/datos -o "-k $D -p 55437 -c listen_addresses=''" -l $D/log start
+PRUEBAS_DATABASE_URL="postgresql://prueba@/postgres?host=$D&port=55437" uv run --directory backend pytest -q
+```
+
+Queda una advertencia de Starlette sobre `httpx` en el cliente de pruebas; no viene de esta fase.
+
 ### Commit sugerido
 
+El código de F5 ya está en `01c4a94` y `d56fd44`. Falta el de la política de privacidad, la prueba con Meta y el cierre:
+
 ```text
-feat(007): canal de WhatsApp con aviso y confirmación del cobro (F5)
+feat(007): política de privacidad, prueba real con Meta y cierre de F5 (C-20, T051, T052, T063, T064)
 ```

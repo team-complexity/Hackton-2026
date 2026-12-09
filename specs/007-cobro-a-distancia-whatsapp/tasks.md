@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-06 (`E-1` a `E-5`, `QA-1` a `QA-7`; `C-19` aplicado)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-12-06 (`DP-1` a `DP-16`, `QP-1` a `QP-9`)
 - **Fecha**: 2026-12-06
-- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). F4 cerrada el 2026-12-08 sin el pago real de push y enlace (TK-12, TK-14). Pendiente la revisión de Juan de la migración `0007`. F5 en curso (Codex): T042 a T050 terminadas el 2026-12-08; falta T051 (Hugo).
+- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). F4 cerrada el 2026-12-08 sin el pago real de push y enlace (TK-12, TK-14). Pendiente la revisión de Juan de la migración `0007`. F5 terminada el 2026-12-08 (Codex T042 a T050; Claude TK-16 y C-20 con T063; Hugo y Claude T064 y T051, TK-17 y TK-18).
 - **Entrada**: los documentos de `specs/007-cobro-a-distancia-whatsapp/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -23,7 +23,7 @@
 1. **Las fases van en el orden del grafo de dependencias.** Cada fase la hace una sola persona o agente: Grok por defecto, o Claude, Codex o Gemini si Hugo lo decide. Claude revisa cada fase. Al empezar se anota en **Estado** (`"F1 en curso (Grok)"`) y al cerrar también (`"F1 terminada (Grok, AAAA-MM-DD)"`).
 2. **Pruebas primero (principio V).** Se escriben las pruebas, se ven fallar por la razón esperada y después se implementa.
 3. **Solo se hace la tarea pedida.** Nada de funciones sorpresa, retoques cosméticos ni refactorizaciones fuera de la tarea. El corte 3 (asistente, #47, #169) queda fuera.
-4. **Si el código obliga a cambiar algo**, se anota en el *Registro de implementación* del plan (`plan.md §14`) como `TK-n`. Si toca una spec aprobada, se presenta como cambio `C-n` (**el siguiente libre es `C-20`**), que Hugo aprueba por separado.
+4. **Si el código obliga a cambiar algo**, se anota en el *Registro de implementación* del plan (`plan.md §14`) como `TK-n`. Si toca una spec aprobada, se presenta como cambio `C-n` (**el siguiente libre es `C-21`**), que Hugo aprueba por separado.
 5. **Una fase cierra con tres cosas:**
    - todo en verde:
      - backend: `uv run --directory backend pytest -q`, `uv run --directory backend ruff check .` y `uv run --directory backend ruff format --check .`;
@@ -536,17 +536,28 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-019 a RF-027, RF-063, RF-065, RF-066
   - **Dep.**: T048, T049
   - **Hecho cuando**: T044 y T045 pasan.
-- [ ] T051 [US2] Prueba de humo real con Meta por el Funnel (Hugo) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T063 [US2] Escribir `web/privacidad.html` con su prueba primero en `backend/tests/test_web_desde_el_servidor.py` (C-20)
+  - Página estática, sin JavaScript y con la misma CSP que `pago-listo.html`. Texto aprobado por Hugo el 2026-12-08: qué datos se guardan, para qué, con quién se comparten (pey y Meta), cuánto tiempo, el correo para borrarlos y la fecha.
+  - `test_la_politica_de_privacidad_es_publica_y_estatica`: `GET /privacidad.html` responde 200 en HTML, sin `<script`, con el correo de contacto, y no pide sesión.
+  - **RF**: RF-085
+  - **Dep.**: T049 (TK-17)
+  - **Hecho cuando**: la prueba pasa y la regla 5 sigue en verde.
+- [X] T064 [US2] Publicar la app de Meta con la URL de la política (Hugo) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+  - En Meta: Configuración de la aplicación → Información básica → URL de la política de privacidad; después, Publicar. La URL tiene que estar en línea cuando Meta la revise.
+  - **RF**: RF-085, RF-011 a RF-018 (prerrequisito)
+  - **Dep.**: T063
+  - **Hecho cuando**: el panel muestra la app publicada y la guía de F5 lo dice.
+- [X] T051 [US2] Prueba de humo real con Meta por el Funnel (Hugo) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - El servidor de la rama corre como servidor de desarrollo (`backend/.env`, puerto 8001, `docs/operacion-demo.md`) y sale por el **puerto 8443** del mismo Funnel: `tailscale funnel --bg --https=8443 8001`. La demo pública del puerto 443 sigue sirviendo `main` (QT-3).
   - En el panel de Meta, la URL del webhook es la del túnel con `:8443` y la ruta `/webhooks/whatsapp`. Se verifica el webhook, se escribe "hola" desde un teléfono registrado y se comprueba el formato del `wa_id` (R-5, R-7). Si el formato o el cuerpo difieren, se anota como `TK-n` antes de seguir.
   - Esta prueba de humo se movió de F0 a F5 (`plan.md §14`, TK-1).
   - **RF**: RF-011, RF-015, CE-003 (prerrequisito)
-  - **Dep.**: T001, T049
+  - **Dep.**: T001, T049, T064 (TK-17)
   - **Hecho cuando**: llega la respuesta fija al teléfono y la guía de F5 dice el resultado, sin celulares completos.
-- [ ] T052 Cierre de F5: pruebas en verde (regla 5, con PostgreSQL desechable), sección F5 en `verification-guide.md` y commit sugerido
+- [X] T052 Cierre de F5: pruebas en verde (regla 5, con PostgreSQL desechable), sección F5 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): canal de WhatsApp con aviso y confirmación del cobro (F5)`.
   - **RF**: —
-  - **Dep.**: T046 a T051
+  - **Dep.**: T046 a T051, T063 y T064
   - **Hecho cuando**: la regla 5 se cumple completa.
 
 ---
@@ -723,6 +734,7 @@ F3 (con contratos, en paralelo con F2) ──┴──▶ F4 ──▶ F5 ──
 | RF-082 | T005, T011 |
 | RF-083 | T006, T012, T018, T025, T060 |
 | RF-084 | T022, T027 |
+| RF-085 | T063, T064 |
 | CE-001, CE-002 | T037, T038 |
 | CE-003 | T056 |
 | CE-004 | T057 |
