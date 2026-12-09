@@ -429,6 +429,16 @@ Qué mirar a mano: abre `/privacidad.html` en el teléfono y comprueba que se le
 3. En Publicar, publica la app.
 4. Cuando `#46` se una a `main`, cambia la URL a la de la demo, sin `:8443`. Mientras la URL no responda, Meta puede marcar la app (riesgo de TK-17).
 
+El 2026-12-09, después de unir #195 a `main`, Claude hizo el paso 4 con el permiso de Hugo:
+
+- Hugo exportó las tablas de la base de la demo a CSV y pasó la Mac a `main` (`196b40e`).
+- Claude aplicó `0008`, `0009` y `0010` a la base de la demo (estado: «Pendientes: ninguna»). Hacían falta porque los cupones se enganchan a cada pago.
+- La demo corre en el puerto 8000 con su Funnel en el 443 y `caffeinate`. `/salud` responde con la base, pey y WhatsApp configurados, y `https://pago-facil.tail8d44cb.ts.net/privacidad.html` da 200 con la versión en dos idiomas.
+- En Meta, las URL de la política y de las instrucciones para borrar datos son ahora `https://pago-facil.tail8d44cb.ts.net/privacidad.html`. La app sigue publicada.
+- El servidor de desarrollo del 8001 y el Funnel del 8443 quedaron apagados.
+
+El webhook de WhatsApp en Meta sigue apuntando al 8443 hasta F7, así que mientras tanto los mensajes de los clientes no llegan a ningún servidor.
+
 El 2026-12-08, con el permiso de Hugo, Claude guardó en Meta la URL de la política (también como URL de eliminación de datos), con la categoría Empresa y páginas, y publicó la app. Mientras Meta revisaba la URL, el servidor registró varias peticiones `GET /privacidad.html` desde direcciones de Meta (`2a03:2880:…`), todas 200 o 206.
 
 ### T051 Segundo intento (2026-12-08)
