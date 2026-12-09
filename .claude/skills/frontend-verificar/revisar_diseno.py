@@ -1,4 +1,6 @@
-"""Puerta de diseño: contraste de tokens, colores sueltos y recursos externos y QR ficticios (NN-01, FE-01, FE-09, FE-16).
+"""Puerta de diseño: contraste de tokens, colores sueltos, recursos externos y QR ficticios.
+
+Reglas: NN-01, FE-01, FE-09 y FE-16.
 
 La revisión de QR es por indicios: no sustituye mirar las capturas.
 
