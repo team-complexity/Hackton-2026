@@ -16,7 +16,11 @@ Idea central: **un cielo azul con grano sobre el que flotan hojas blancas.** El 
 | `--recibido` | `#1D7A10` | Solo para dinero que llegó |
 | `--alerta` | `#B4232F` | Cancelar y errores |
 
+| `--violeta` / `--lavanda` / `--ambar` | `#6C3FD1` / `#8F7CF0` / `#F2A93B` | Acentos de sección y luces de la tarjeta destacada |
+
 Los colores literales solo se escriben en `tokens.css`.
+
+Todos los fondos son degradados con grano. No se usan franjas, retículas ni figuras de fondo.
 
 Degradados con nombre, y no se inventan otros:
 
@@ -24,10 +28,9 @@ Degradados con nombre, y no se inventan otros:
 |---|---|
 | `--cielo` | Portada en celular y «Pago recibido» |
 | `--abismo` | Resumen de Inicio: noche arriba, claro al llegar a la hoja |
-| `--mesa` | Fondo de escritorio: franjas diagonales y retícula |
+| `--aurora` | Fondo de escritorio: noche y cobalto con luces cian y violeta |
 
 Fondos por estado del cobro: Generando y QR, de índigo a cian; vencido y error, de noche a índigo; pago recibido, `--cielo`.
-| `--penumbra` | Sobre `--mesa`, para que el titular se lea |
 
 ## Letra
 
@@ -53,7 +56,7 @@ Otros radios: segmento 10, tarjeta 22, hoja 28. Sombra solo en lo que flota: la 
 
 ## Textura y movimiento
 
-- Grano (`--grano`) en todos los degradados; rejilla fina (`--rejilla`) solo en la parte oscura de la portada.
+- Grano (`--grano`) en todos los degradados.
 - En «Pago recibido»: la vista crece hasta su tamaño, la palomita se dibuja, el monto sube y la hoja entra desde abajo.
 - Los montos se animan sin partir su texto en dígitos: lectores de pantalla y pruebas leen la cifra tal cual.
 - El cursor del importe parpadea mientras se teclea.
@@ -64,6 +67,8 @@ Otros radios: segmento 10, tarjeta 22, hoja 28. Sombra solo en lo que flota: la 
 | Pieza | Regla |
 |---|---|
 | Hoja | Blanca, radio superior de 28 px, sobre negro o degradado |
+| Tarjeta destacada (`.destacada`) | La cifra o el dato clave de la vista: blanca con luces difusas de `--acento`, cian y ámbar, línea fina y sombra. Importe de Cobrar, mosaicos de Inicio y la primera tarjeta de cada sección. Una o dos por vista |
+| Cabecera de sección | Degradado noche a cobalto con la luz del acento de la sección, ficha blanca con su icono, título y aviso de demo. La hoja de la sección sube sobre ella |
 | Cobrar | Selector segmentado de duración, concepto, importe, teclado; abajo Cobrar a lo ancho y debajo Enviar al celular y Monto libre |
 | Tarjeta del QR | Cuadro blanco que solo contiene el QR real del servidor (NN-01). Sin QR no hay tarjeta |
 | Sello de estado | Icono del estado en un círculo blanco sobre el fondo: espera (vencido), alerta (error), palomita (pago recibido) |
@@ -71,6 +76,19 @@ Otros radios: segmento 10, tarjeta 22, hoja 28. Sombra solo en lo que flota: la 
 | Fila de movimiento | Icono, concepto y hora a la izquierda; monto y estado a la derecha |
 | Barra de pestañas | Celular: Inicio, Cobrar, Historial y Más. Más abre un menú con Cuentas, Cupones, Premium y Asistente; Escape o tocar fuera lo cierra. Se oculta mientras hay un cobro en curso |
 | Riel | Navegación lateral negra con todas las secciones, desde 1024 px |
+
+## Acento por sección
+
+`--acento` tiñe la cabecera, la ficha y las tarjetas destacadas de cada sección: Cobrar e Historial `--azul`, Cuentas `--cian`, Cupones `--violeta`, Premium `--ambar`, Asistente `--lavanda`.
+
+## Escritorio
+
+Desde 1024 px el contenido se reorganiza sobre `--aurora`; no se estira la columna del celular.
+
+- Cobrar: una hoja de dos columnas. A la izquierda duración, concepto e importe destacado; a la derecha el teclado y las acciones.
+- QR, vencido y error: la tarjeta del QR o el sello de estado junto a la hoja de detalle.
+- Pago recibido: la celebración sobre `--cielo` y el recibo como tarjeta a la derecha.
+- Secciones: cabecera de color y hoja de hasta 1040 px con las tarjetas en dos columnas.
 
 El piloto dibujaba además buscador, periodos (Hoy, Semana, Mes) y tarjetas de cobros en Inicio. No están en la web porque todavía no hay datos que los alimenten (FE-21).
 
