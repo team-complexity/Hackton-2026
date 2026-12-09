@@ -463,6 +463,6 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
   .mosaico { min-height: 128px; padding: var(--e-4); font-size: var(--t-m); }
   .actividad { margin: 0; padding: var(--e-6); border-radius: var(--r-hoja) 0 0 0; }
 
-  .pagina-regreso { justify-content: center; padding-inline: clamp(48px, 10vw, 160px); }
+  .pagina-regreso { padding-inline: clamp(48px, 10vw, 160px); }
   .pagina-regreso h1 { font-size: 3rem; }
 }
