@@ -35,3 +35,39 @@ on conflict do nothing;
 insert into pagos (cobro_id, transaccion_id, numero, monto_recibido, pagado_en, fuente)
 values ('prueba-pagado', '01PRUEBATRANSACCION0000001', 1, 80.00, now() - interval '55 min', 'aviso')
 on conflict do nothing;
+
+
+-- ---------------------------------------------------------------------
+-- C. Asistente de WhatsApp (#169): un consultorio y una pizzería
+-- ---------------------------------------------------------------------
+insert into negocios (id, nombre, correo, contrasena_hash, giro, usa_agenda, instrucciones_asistente)
+values
+  ('00000000-0000-0000-0000-000000000002', 'Consultorio Demo', 'consultorio@pagofacil.test',
+   'hash-de-ejemplo-no-es-real', 'consultorio', true,
+   'Atiende con amabilidad. Horario: lunes a viernes de 9 a 18 h. Solo agenda citas; no da consejos médicos.'),
+  ('00000000-0000-0000-0000-000000000003', 'Pizzería Demo', 'pizzeria@pagofacil.test',
+   'hash-de-ejemplo-no-es-real', 'pizzeria', false,
+   'Tono alegre. Abrimos de 13 a 23 h. Entregamos a domicilio en la colonia Centro.')
+on conflict do nothing;
+
+insert into catalogo (id, negocio_id, nombre, descripcion, precio)
+values
+  ('00000000-0000-0000-0002-000000000001', '00000000-0000-0000-0000-000000000002', 'Consulta general',        '30 minutos',          500.00),
+  ('00000000-0000-0000-0002-000000000002', '00000000-0000-0000-0000-000000000002', 'Consulta de seguimiento', '20 minutos',          350.00),
+  ('00000000-0000-0000-0002-000000000003', '00000000-0000-0000-0000-000000000003', 'Pizza hawaiana',          'Grande, 8 rebanadas', 189.00),
+  ('00000000-0000-0000-0002-000000000004', '00000000-0000-0000-0000-000000000003', 'Pizza pepperoni',         'Grande, 8 rebanadas', 179.00),
+  ('00000000-0000-0000-0002-000000000005', '00000000-0000-0000-0000-000000000003', 'Refresco 600 ml',         null,                   25.00)
+on conflict do nothing;
+
+insert into horarios_disponibles (id, negocio_id, inicio, fin)
+values
+  ('00000000-0000-0000-0003-000000000001', '00000000-0000-0000-0000-000000000002',
+   (current_date + 1 + time '10:00') at time zone 'America/Mexico_City',
+   (current_date + 1 + time '10:30') at time zone 'America/Mexico_City'),
+  ('00000000-0000-0000-0003-000000000002', '00000000-0000-0000-0000-000000000002',
+   (current_date + 1 + time '10:30') at time zone 'America/Mexico_City',
+   (current_date + 1 + time '11:00') at time zone 'America/Mexico_City'),
+  ('00000000-0000-0000-0003-000000000003', '00000000-0000-0000-0000-000000000002',
+   (current_date + 1 + time '11:00') at time zone 'America/Mexico_City',
+   (current_date + 1 + time '11:30') at time zone 'America/Mexico_City')
+on conflict do nothing;
