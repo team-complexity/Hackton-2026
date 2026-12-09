@@ -1,0 +1,165 @@
+---
+tipo: pantallas
+estado: aprobado
+actualizado: 2026-12-08
+etiquetas: [frontend, pantallas, flujos]
+---
+
+# PANTALLAS: vistas y flujos
+
+Qué hace cada vista de `web/`, qué es lo más importante en ella y cómo se compone en celular y en escritorio. Los estados de error y carga de cada flujo están detallados en [web/ESTADOS.md](../../web/ESTADOS.md). Toda pantalla nueva empieza con la [ficha de pantalla](plantillas/pantalla.md).
+
+## 1. Mapa de flujos
+
+```mermaid
+flowchart LR
+  A[Acceso] -->|sesión válida| I[Inicio]
+  I -->|Ir a cobrar| C[Cobrar]
+  C -->|Cobrar o Monto libre| G[Generando QR]
+  G --> Q[QR en pantalla]
+  G -->|falla| C
+  Q -->|llega el pago| P[Pago recibido]
+  Q -->|vence| V[QR vencido]
+  Q -->|Cancelar cobro| C
+  Q -->|el cobro ya no existe| E[Error del cobro]
+  V -->|pago tardío| P
+  P -->|Mostrar QR otra vez| Q
+  P -->|Nuevo cobro| C
+  V -->|Nuevo cobro| C
+  E -->|Reintentar| Q
+  C -->|Enviar al celular| EC[Enviar al celular]
+  EC --> ES[Cobro en espera]
+  ES -->|llega el pago| P
+```
+
+La navegación (barra de pestañas o riel) lleva a Inicio, Cobrar y a las secciones de demostración: Historial, Cuentas, Cupones, Premium y Asistente.
+
+## 2. Vistas del cobro
+
+Cada vista es una `<section>` dentro de `#vistas`, con su `data-prueba` y un título accesible. Al cambiar de vista, el foco pasa a la nueva sección.
+
+### Acceso · `vista-acceso`
+
+| | |
+|---|---|
+| Quién | El dueño del negocio, sin sesión |
+| Acción principal | «Iniciar sesión» (o «Crear cuenta» al cambiar de modo) |
+| Dato clave | La promesa: «Cobra con QR. Sin comisión.» |
+| Celular | Portada sobre `--cielo` con el titular en mayúsculas; la hoja del formulario sube desde abajo |
+| Escritorio | Fondo `--aurora`: titular a la izquierda, formulario en panel de 440 px a la derecha |
+| Estados | Error de credenciales o de registro en `mensaje-acceso`; contraseña de al menos 12 caracteres |
+
+### Inicio · `vista-demo` con `data-demo="inicio"`
+
+| | |
+|---|---|
+| Quién | El negocio al abrir la app |
+| Acción principal | «Ir a cobrar» |
+| Dato clave | Lo cobrado hoy (ejemplo) |
+| Celular | Resumen sobre `--abismo` con el total y dos mosaicos; abajo la hoja con los movimientos |
+| Escritorio | Resumen a la izquierda (total de hasta 96 px y mosaicos abajo), actividad en hoja a la derecha |
+| Nota | Datos de ejemplo, marcados como demo. No se dibujan buscador ni periodos porque no hay datos que los alimenten (FE-21) |
+
+### Cobrar · `vista-teclado`
+
+| | |
+|---|---|
+| Quién | El negocio con un cliente enfrente |
+| Acción principal | «Cobrar» |
+| Dato clave | El monto que se teclea |
+| Orden | Título · «Vence en» · selector de duración · concepto · importe · teclado · Cobrar (a lo ancho) · Enviar al celular y Monto libre · Avisos |
+| Celular | Hoja blanca sobre negro. En 390 × 844 cabe completa sin desplazar (FE-07) |
+| Escritorio | Hoja de dos columnas sobre `--aurora`: izquierda duración, concepto, importe y Avisos; derecha teclado y acciones |
+| Estados | Cobrar desactivado con monto vacío o cero; error de creación en `mensaje`; «Elige una duración» al enviar al celular sin vencimiento |
+
+«Cobrar» y «Enviar al celular» van juntos en el DOM y en ese orden (RF-057 de la spec 007).
+
+### Generando QR · `vista-generando`
+
+| | |
+|---|---|
+| Acción principal | Ninguna: esperar |
+| Celular | Fondo `--cobro-activo` y hoja con indicador de carga y «Generando QR…» |
+| Escritorio | Solo la hoja de detalle, centrada sobre `--aurora` |
+
+### QR en pantalla · `vista-qr`
+
+| | |
+|---|---|
+| Quién | El cliente que escanea; el negocio que espera |
+| Acción principal | Que el cliente pague. En pantalla: «Nuevo cobro» |
+| Dato clave | El QR real y el monto |
+| Contenido | Tarjeta del QR · monto · concepto · tiempo restante · «Escanéalo desde la app de tu banco, en la opción CoDi» · Descargar QR y Cancelar cobro · Nuevo cobro |
+| Celular | Fondo `--cobro-activo`; tarjeta del QR arriba y hoja de detalle abajo |
+| Escritorio | Tarjeta del QR (hasta 400 px) junto a la hoja de detalle de 440 px con luces |
+| Regla | El QR es siempre el que entrega el servidor (NN-01) |
+
+### QR vencido · `vista-vencido`
+
+| | |
+|---|---|
+| Acción principal | «Nuevo cobro» |
+| Dato clave | El monto que no se cobró |
+| Celular | Fondo `--cobro-detenido`; sello con icono `espera`; hoja con «QR vencido» (o «Cobro vencido» si era al celular), monto, concepto y espera de pago tardío |
+| Escritorio | Sello junto a la hoja de detalle |
+| Regla | Sin QR: ni el vencido ni uno atenuado (NN-01) |
+
+### Error del cobro · `vista-error`
+
+| | |
+|---|---|
+| Acción principal | «Reintentar» (consulta el mismo cobro; no crea uno nuevo) |
+| Celular | Fondo `--cobro-detenido`; sello con icono `alerta`; hoja con el mensaje, Reintentar y Nuevo cobro |
+| Escritorio | Sello junto a la hoja de detalle |
+
+### Pago recibido · `vista-pagado`
+
+| | |
+|---|---|
+| Acción principal | «Nuevo cobro» |
+| Dato clave | El monto recibido |
+| Celular | Pantalla completa sobre `--cielo`: sello de pago, «PAGO RECIBIDO» y el monto en la parte oscura; recibo en hoja abajo |
+| Escritorio | Celebración a la izquierda sobre `--cielo` (texto en la parte oscura); recibo como tarjeta de 440 px con luces `--cian` a la derecha |
+| Recibo | Concepto, detalles del celular, «Pago n» y total si hay varios, aviso de monto distinto, Mostrar QR otra vez (si sigue vigente) y Nuevo cobro |
+| Movimiento | Ver [DESIGN §3.9](DESIGN.md#39-movimiento). La barra de pestañas se oculta |
+
+### Enviar al celular · `vista-celular`
+
+| | |
+|---|---|
+| Acción principal | «Enviar cobro» |
+| Dato clave | El número de celular |
+| Celular | Hoja blanca con el campo de celular, Enviar cobro y Volver al cobro |
+| Escritorio | Panel de 480 px centrado sobre `--aurora` |
+
+### Cobro en espera · `vista-espera-celular`
+
+| | |
+|---|---|
+| Acción principal | Esperar; «Volver al cobro» |
+| Dato clave | El monto y a qué número se envió |
+| Composición | Igual que Enviar al celular |
+
+## 3. Secciones de demostración
+
+`vista-demo` con `data-demo` igual a `historial`, `cuentas`, `cupones`, `premium` o `chatbot`. Muestran funciones que aún no tienen datos reales; todo está marcado como ejemplo (FE-14).
+
+**Composición común:** cabecera de sección con su acento → hoja con el cuerpo → «Volver al cobro». En escritorio, cabecera y hoja de hasta 1040 px con las tarjetas en dos columnas.
+
+| Sección | Acento | Tarjeta destacada | Contenido |
+|---|---|---|---|
+| Historial | `--azul` | Corte del día | Filtros segmentados, búsqueda, movimientos (3 columnas en escritorio) |
+| Cuentas | `--cian` | Cuenta principal | Dos cuentas, botones para elegir una, aviso de que no cambia el cobro real |
+| Cupones | `--violeta` | Descuento ilustrativo | «Mostrar enlace ficticio» y su estado |
+| Premium | `--ambar` | Premium (ejemplo) | Plan actual y Premium lado a lado, «Simular interés» |
+| Asistente | `--lavanda` | — | Conversación de ejemplo, campo de mensaje y «Enviar» |
+
+## 4. Páginas aparte
+
+Páginas HTML sueltas, fuera de la app, sobre `--cielo` con la marca arriba y el mensaje abajo, en la parte oscura.
+
+| Archivo | Cuándo se ve | Mensaje |
+|---|---|---|
+| `pago-listo.html` | El cliente vuelve del banco tras pagar un cobro enviado al celular | «Listo. El negocio recibirá la confirmación.» |
+| `pago-sin-completar.html` | El cliente vuelve del banco sin pagar | «El pago no se completó. Puedes volver a abrir el enlace que te mandaron.» |
+| `sin_conexion.html` | La app se abre sin internet (la sirve el service worker) | «Sin conexión: no se puede cobrar. Revisa tu internet.» y «Reintentar» |
