@@ -169,7 +169,7 @@ function crear_teclado() {
     rotulo,
     selector,
     concepto,
-    caja("importe", expresion, monto),
+    caja("importe destacada", expresion, monto),
     mensaje,
     teclas,
     // Cobrar y Enviar al celular van juntos (RF-057); el orden visual sigue al DOM.
@@ -993,8 +993,22 @@ function contenido_demo(nombre) {
     volver.hidden = true;
   }
   cuerpo.append(...def.c);
-  return [caja("hoja hoja-demo", titulo, aviso, cuerpo, volver)];
+  if (nombre === "inicio" || !(nombre in ICONO_DE_SECCION)) {
+    return [caja("hoja hoja-demo", titulo, aviso, cuerpo, volver)];
+  }
+  // Cada sección lleva su color en la cabecera (docs/frontend/sistema-visual.md).
+  const ficha = caja("ficha-seccion", icono(ICONO_DE_SECCION[nombre]));
+  const cabecera = caja("cabecera-seccion", ficha, caja("cabecera-texto", titulo, aviso));
+  return [cabecera, caja("hoja hoja-demo", cuerpo, volver)];
 }
+
+const ICONO_DE_SECCION = {
+  historial: "historial",
+  cuentas: "cuentas",
+  cupones: "cupones",
+  premium: "premium",
+  chatbot: "asistente",
+};
 
 function texto_demo(texto) {
   const p = document.createElement("p");
@@ -1026,16 +1040,25 @@ function boton_demo(texto, prueba, deshabilitado = false) {
   return b;
 }
 
-function tarjeta_demo(titulo, detalle) {
+/**
+ * @param {string} titulo
+ * @param {string} detalle
+ * @param {{ simbolo?: string, destacada?: boolean }} [opciones]
+ */
+function tarjeta_demo(titulo, detalle, { simbolo, destacada = false } = {}) {
   const d = document.createElement("article");
-  d.className = "demo-card";
+  d.className = destacada ? "demo-card destacada" : "demo-card";
   const h = document.createElement("h3");
   h.className = "demo-card-titulo";
   h.textContent = titulo;
   const p = document.createElement("p");
   p.className = "demo-card-detalle";
   p.textContent = detalle;
-  d.append(h, p);
+  if (simbolo) {
+    d.append(icono(simbolo), caja("demo-card-texto", h, p));
+  } else {
+    d.append(h, p);
+  }
   return d;
 }
 
@@ -1046,7 +1069,9 @@ function contenedor_demo(clase) {
 }
 
 function movimiento_demo(hora, estado, detalle) {
-  const movimiento = tarjeta_demo(`${hora} · ${estado}`, detalle);
+  const movimiento = tarjeta_demo(`${hora} · ${estado}`, detalle, {
+    simbolo: estado === "Pagado" ? "recibido" : "espera",
+  });
   movimiento.classList.add("demo-movimiento");
   movimiento.setAttribute("data-prueba", "demo-movimiento");
   movimiento.setAttribute("data-estado", estado.toLowerCase());
@@ -1097,7 +1122,10 @@ function demo_historial() {
   vacio.hidden = true;
 
   return [
-    tarjeta_demo("Corte del día (ejemplo)", "$125.00 · 3 cobros · datos ficticios"),
+    tarjeta_demo("Corte del día (ejemplo)", "$125.00 · 3 cobros · datos ficticios", {
+      simbolo: "historial",
+      destacada: true,
+    }),
     filtros,
     busqueda,
     resultados,
@@ -1119,8 +1147,13 @@ function demo_cuentas() {
   sucursal.setAttribute("aria-pressed", "false");
   const cuentas = contenedor_demo("demo-grid demo-cuentas-grid");
   cuentas.append(
-    tarjeta_demo("Cuenta principal (ejemplo)", "Configuración ilustrativa · no conectada al cobro"),
-    tarjeta_demo("Cuenta sucursal (ejemplo)", "Pendiente de configuración real"),
+    tarjeta_demo("Cuenta principal (ejemplo)", "Configuración ilustrativa · no conectada al cobro", {
+      simbolo: "cuentas",
+      destacada: true,
+    }),
+    tarjeta_demo("Cuenta sucursal (ejemplo)", "Pendiente de configuración real", {
+      simbolo: "cuentas",
+    }),
   );
   return [
     estado,
@@ -1138,7 +1171,10 @@ function demo_cupones() {
   estado.setAttribute("aria-live", "polite");
   estado.className = "demo-estado";
   return [
-    tarjeta_demo("Descuento ilustrativo", "10% · Código PAGO10 · vigencia ficticia de 7 días"),
+    tarjeta_demo("Descuento ilustrativo", "10% · Código PAGO10 · vigencia ficticia de 7 días", {
+      simbolo: "cupones",
+      destacada: true,
+    }),
     boton_demo("Mostrar enlace ficticio", "demo-cupon-mostrar"),
     estado,
     texto_demo("No se publica una página real ni se aplican reglas de elegibilidad."),
@@ -1152,8 +1188,11 @@ function demo_premium() {
   estado.setAttribute("aria-live", "polite");
   estado.className = "demo-estado";
   return [
-    tarjeta_demo("Plan actual (ejemplo)", "Cobros QR y avisos básicos"),
-    tarjeta_demo("Premium (ejemplo)", "Historial, cuentas, cupones, asistente y reportes ilustrativos"),
+    tarjeta_demo("Plan actual (ejemplo)", "Cobros QR y avisos básicos", { simbolo: "cobrar" }),
+    tarjeta_demo("Premium (ejemplo)", "Historial, cuentas, cupones, asistente y reportes ilustrativos", {
+      simbolo: "premium",
+      destacada: true,
+    }),
     boton_demo("Simular interés", "demo-premium-cta"),
     estado,
     texto_demo("No hay precio aprobado, compra ni suscripción disponible en esta demostración."),
@@ -1203,7 +1242,7 @@ function demo_inicio() {
 
   const mosaico = (texto, prueba, simbolo) => {
     const boton = boton_demo(texto, prueba);
-    boton.className = "mosaico";
+    boton.className = "mosaico destacada";
     boton.prepend(icono(simbolo));
     return boton;
   };
