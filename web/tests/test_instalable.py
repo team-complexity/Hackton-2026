@@ -29,6 +29,9 @@ _ARCHIVOS_CACHE = (
     "/iconos/icono-512-maskable.png",
     "/iconos/icono-180.png",
     "/iconos/insignia-96.png",
+    "/js/pagina_aparte.js",
+    "/js/i18n.js",
+    "/js/textos_en.js",
 )
 
 
@@ -243,7 +246,7 @@ def _modulos_de(inicio: str) -> set[str]:
             continue
         vistos.add(ruta)
         codigo = (_WEB / ruta).read_text(encoding="utf-8")
-        for nombre in re.findall(r'from\s+"\./([a-z_]+\.js)"', codigo):
+        for nombre in re.findall(r'from\s+"\./([a-z0-9_]+\.js)"', codigo):
             pendientes.append(f"js/{nombre}")
     return vistos
 

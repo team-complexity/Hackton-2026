@@ -23,6 +23,8 @@
     <link rel="modulepreload" href="js/cuenta.js">
     <link rel="modulepreload" href="js/descarga.js">
     <link rel="modulepreload" href="js/escucha.js">
+    <link rel="modulepreload" href="js/i18n.js">
+    <link rel="modulepreload" href="js/textos_en.js">
     <link rel="modulepreload" href="js/iconos.js">
     <link rel="modulepreload" href="js/memoria.js">
     <link rel="modulepreload" href="js/pantalla.js">
@@ -33,33 +35,36 @@
   </head>
   <body>
     <div class="aplicacion">
-      <aside class="barra-lateral" aria-label="Panel del negocio">
-        <a class="marca-panel" href="/" aria-label="PAGO FÁCIL, ir a cobrar"><svg class="marca" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="4" d="M22 4H4v18M42 4h18v18M60 42v18H42M22 60H4V42"/><path fill="currentColor" d="M32 17l15 15-15 15-15-15z"/></svg></a>
-        <nav id="navegacion-panel" class="navegacion-panel" aria-label="Navegación principal">
+      <aside class="barra-lateral" aria-label="Panel del negocio" data-i18n-atributos="aria-label">
+        <a class="marca-panel" href="/" aria-label="PAGO FÁCIL, ir a cobrar" data-i18n-atributos="aria-label"><svg class="marca" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="4" d="M22 4H4v18M42 4h18v18M60 42v18H42M22 60H4V42"/><path fill="currentColor" d="M32 17l15 15-15 15-15-15z"/></svg></a>
+        <nav id="navegacion-panel" class="navegacion-panel" aria-label="Navegación principal" data-i18n-atributos="aria-label">
           <button type="button" class="elemento-navegacion activo" data-prueba="panel-inicio" aria-current="page">
-            <svg data-icono="inicio"></svg><span>Inicio</span><span class="etiqueta-demo">demo</span>
+            <svg data-icono="inicio"></svg><span data-i18n>Inicio</span><span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-ir-cobro">
-            <svg data-icono="cobrar"></svg><span>Cobrar</span>
+            <svg data-icono="cobrar"></svg><span data-i18n>Cobrar</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-historial">
-            <svg data-icono="historial"></svg><span>Historial</span><span class="etiqueta-demo">demo</span>
+            <svg data-icono="historial"></svg><span data-i18n>Historial</span><span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion panel-mas" data-prueba="panel-mas" aria-expanded="false" aria-controls="mas-secciones">
-            <svg data-icono="mas"></svg><span>Más</span>
+            <svg data-icono="mas"></svg><span data-i18n>Más</span>
           </button>
           <div class="mas-secciones" id="mas-secciones">
           <button type="button" class="elemento-navegacion" data-prueba="demo-cuentas">
-            <svg data-icono="cuentas"></svg><span>Cuentas</span><span class="etiqueta-demo">demo</span>
+            <svg data-icono="cuentas"></svg><span data-i18n>Cuentas</span><span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-cupones">
-            <svg data-icono="cupones"></svg><span>Cupones</span><span class="etiqueta-demo">demo</span>
+            <svg data-icono="cupones"></svg><span data-i18n>Cupones</span><span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-premium">
             <svg data-icono="premium"></svg><span>Premium</span><span class="etiqueta-demo">demo</span>
           </button>
           <button type="button" class="elemento-navegacion" data-prueba="demo-chatbot">
-            <svg data-icono="asistente"></svg><span>Asistente</span><span class="etiqueta-demo">demo</span>
+            <svg data-icono="asistente"></svg><span data-i18n>Asistente</span><span class="etiqueta-demo">demo</span>
+          </button>
+          <button type="button" class="elemento-navegacion salir" id="cerrar-sesion" data-prueba="cerrar-sesion">
+            <svg data-icono="salir"></svg><span data-i18n>Cerrar sesión</span>
           </button>
           </div>
         </nav>
@@ -68,14 +73,14 @@
         <header class="barra-superior">
           <svg class="marca" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="4" d="M22 4H4v18M42 4h18v18M60 42v18H42M22 60H4V42"/><path fill="currentColor" d="M32 17l15 15-15 15-15-15z"/></svg>
           <h1 data-prueba="marca">PAGO FÁCIL</h1>
-          <div class="miga-pan" aria-label="Ubicación actual">
-            <strong id="breadcrumb">Inicio</strong>
+          <div class="miga-pan" aria-label="Ubicación actual" data-i18n-atributos="aria-label">
+            <strong id="breadcrumb" data-i18n>Inicio</strong>
           </div>
           <div class="cuenta-activa" id="cuenta-activa" hidden>
             <span id="nombre-cuenta" data-prueba="nombre-cuenta"></span>
-            <button id="cerrar-sesion" data-prueba="cerrar-sesion" type="button"><svg data-icono="salir"></svg><span>Salir</span></button>
             <span id="estado-cuenta" role="status" aria-live="polite"></span>
           </div>
+          <div class="idiomas"></div>
         </header>
         <main id="vistas">
           <p
@@ -83,6 +88,7 @@
             data-prueba="estado-conexion"
             role="status"
             aria-label="Estado de conexión"
+            data-i18n-atributos="aria-label"
             aria-live="polite"
             aria-atomic="true"
             hidden
@@ -92,14 +98,14 @@
     </div>
     <template id="plantilla-avisos">
       <details id="avisos" class="avisos">
-        <summary><svg data-icono="campana"></svg>Avisos</summary>
+        <summary><svg data-icono="campana"></svg><span data-i18n>Avisos</span></summary>
         <p data-prueba="estado-avisos" role="status"></p>
-        <button type="button" data-prueba="activar-avisos" hidden>Activar avisos de pago</button>
-        <button type="button" data-prueba="probar-aviso" hidden>Probar aviso</button>
+        <button type="button" data-prueba="activar-avisos" data-i18n hidden>Activar avisos de pago</button>
+        <button type="button" data-prueba="probar-aviso" data-i18n hidden>Probar aviso</button>
         <p data-prueba="mensaje-avisos" role="status"></p>
         <label class="bocina">
           <input type="checkbox" role="switch" data-prueba="bocina">
-          Anunciar pagos en voz alta
+          <span data-i18n>Anunciar pagos en voz alta</span>
         </label>
       </details>
     </template>

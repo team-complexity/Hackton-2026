@@ -39,9 +39,9 @@ def test_registro_cobro_cerrar_sesion_e_inicio_de_sesion(
         "data-prueba", "demo-ir-cobro"
     )
     expect(pagina.locator('[data-prueba="nombre-cuenta"]')).to_have_text("Tienda de prueba")
-    expect(pagina.locator('[data-prueba="cerrar-sesion"]')).to_be_visible()
     expect(pagina.locator("#navegacion-panel")).to_be_visible()
 
+    pagina.locator('[data-prueba="panel-mas"]').click()
     pagina.locator('[data-prueba="cerrar-sesion"]').click()
     expect(pagina.locator('[data-prueba="vista-acceso"]')).to_be_visible()
     expect(pagina.locator("#navegacion-panel")).to_be_hidden()

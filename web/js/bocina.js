@@ -1,3 +1,5 @@
+import { idioma } from "./i18n.js";
+
 const CLAVE = "pago_facil_bocina";
 const MAXIMO_CENTAVOS = 99_999_999_999;
 const ESPERA_DE_VOCES_MS = 2000;
@@ -60,12 +62,13 @@ const CENTENAS = [
   "novecientos",
 ];
 
-/** @type {string[]} */
+/** @type {{ texto: string, lengua: "es" | "en" }[]} */
 const cola = [];
 /** @type {SpeechSynthesisUtterance | null} */
 let actual = null;
-/** @type {SpeechSynthesisVoice | null} */
-let voz_recordada = null;
+/** @type {Record<string, SpeechSynthesisVoice | null>} */
+const voces_recordadas = { es: null, en: null };
+const PREFERIDA = { es: "es-mx", en: "en-us" };
 let esperando_voces = false;
 
 /**
@@ -142,6 +145,28 @@ export function monto_hablado(centavos) {
 }
 
 /**
+ * El mismo monto en inglés. La voz lee bien las cifras, así que no se deletrean.
+ *
+ * @param {number} centavos
+ * @returns {string}
+ */
+export function monto_en_ingles(centavos) {
+  if (!Number.isSafeInteger(centavos) || centavos < 1 || centavos > MAXIMO_CENTAVOS) {
+    return "";
+  }
+  const pesos = Math.floor(centavos / 100);
+  const sueltos = centavos % 100;
+  const partes = [];
+  if (pesos > 0) {
+    partes.push(`${pesos.toLocaleString("en-US")} ${pesos === 1 ? "peso" : "pesos"}`);
+  }
+  if (sueltos > 0) {
+    partes.push(`${sueltos} ${sueltos === 1 ? "centavo" : "centavos"}`);
+  }
+  return partes.join(" and ");
+}
+
+/**
  * La bocina está encendida salvo que el dueño la haya apagado en este dispositivo
  * (spec 005, RF-044, RF-045).
  *
@@ -182,14 +207,15 @@ function motor() {
 }
 
 /**
- * La primera voz es-MX; si no hay, la primera en español (spec 005, RF-041, RF-043).
- * Safari entrega la lista tarde y a ratos vacía, así que la voz en español que ya
- * entregó se recuerda (TK-17).
+ * La primera voz es-MX (en-US en inglés); si no hay, la primera de ese idioma
+ * (spec 005, RF-041, RF-043). Nunca se lee un texto con la voz de otro idioma.
+ * Safari entrega la lista tarde y a ratos vacía, así que la voz que ya entregó se
+ * recuerda (TK-17).
  *
  * @param {SpeechSynthesis} sintesis
  * @returns {{ voz: SpeechSynthesisVoice | null, informadas: boolean }}
  */
-function buscar_voz(sintesis) {
+function buscar_voz(sintesis, lengua) {
   let voces = [];
   try {
     voces = Array.from(sintesis.getVoices() ?? []);
@@ -197,15 +223,15 @@ function buscar_voz(sintesis) {
     return { voz: null, informadas: true };
   }
   if (voces.length === 0) {
-    return { voz: voz_recordada, informadas: false };
+    return { voz: voces_recordadas[lengua], informadas: false };
   }
   // Algunos Android reportan es_MX con guion bajo.
-  const idioma = (voz) => String(voz?.lang ?? "").replace("_", "-").toLowerCase();
+  const codigo = (voz) => String(voz?.lang ?? "").replace("_", "-").toLowerCase();
   const voz =
-    voces.find((voz) => idioma(voz) === "es-mx") ??
-    voces.find((voz) => idioma(voz).startsWith("es")) ??
+    voces.find((voz) => codigo(voz) === PREFERIDA[lengua]) ??
+    voces.find((voz) => codigo(voz).startsWith(lengua)) ??
     null;
-  voz_recordada = voz;
+  voces_recordadas[lengua] = voz;
   return { voz, informadas: true };
 }
 
@@ -216,7 +242,7 @@ function buscar_voz(sintesis) {
  * @param {SpeechSynthesis} sintesis
  * @returns {void}
  */
-function esperar_voces(sintesis) {
+function esperar_voces(sintesis, lengua) {
   esperando_voces = true;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let plazo;
@@ -224,7 +250,7 @@ function esperar_voces(sintesis) {
     sintesis.removeEventListener?.("voiceschanged", revisar);
     clearTimeout(plazo);
     esperando_voces = false;
-    if (buscar_voz(sintesis).voz) {
+    if (buscar_voz(sintesis, lengua).voz) {
       decir_siguiente();
     } else {
       cola.length = 0;
@@ -232,7 +258,7 @@ function esperar_voces(sintesis) {
   };
   // Mientras la lista siga vacía se sigue esperando: Safari la vacía y la vuelve a llenar.
   const revisar = () => {
-    const { voz, informadas } = buscar_voz(sintesis);
+    const { voz, informadas } = buscar_voz(sintesis, lengua);
     if (voz || informadas) {
       terminar();
     }
@@ -252,16 +278,17 @@ function decir_siguiente() {
     cola.length = 0;
     return;
   }
-  const { voz, informadas } = buscar_voz(piezas.sintesis);
+  const { lengua } = cola[0];
+  const { voz, informadas } = buscar_voz(piezas.sintesis, lengua);
   if (!voz) {
     if (informadas) {
       cola.length = 0;
     } else {
-      esperar_voces(piezas.sintesis);
+      esperar_voces(piezas.sintesis, lengua);
     }
     return;
   }
-  const texto = cola.shift();
+  const { texto } = cola.shift();
   const enunciado = new piezas.Enunciado(texto);
   enunciado.voice = voz;
   enunciado.lang = voz.lang;
@@ -294,16 +321,17 @@ function decir_siguiente() {
  * @returns {void}
  */
 export function anunciar(centavos) {
-  const texto = monto_hablado(centavos);
+  const lengua = idioma();
+  const monto = lengua === "en" ? monto_en_ingles(centavos) : monto_hablado(centavos);
   const piezas = motor();
-  if (!texto || !piezas || !bocina_encendida()) {
+  if (!monto || !piezas || !bocina_encendida()) {
     return;
   }
-  const { voz, informadas } = buscar_voz(piezas.sintesis);
+  const { voz, informadas } = buscar_voz(piezas.sintesis, lengua);
   if (!voz && informadas) {
     return;
   }
-  cola.push(`Recibiste ${texto}`);
+  cola.push({ texto: lengua === "en" ? `You received ${monto}` : `Recibiste ${monto}`, lengua });
   if (actual === null && !esperando_voces) {
     decir_siguiente();
   }
@@ -325,7 +353,7 @@ export function desbloquear_voz() {
   } catch {
     // Sin voz el pago sigue avisando con el sonido (RF-043).
   }
-  buscar_voz(piezas.sintesis);
+  buscar_voz(piezas.sintesis, idioma());
 }
 
 /**
@@ -339,9 +367,13 @@ function preparar_voces() {
   if (!piezas) {
     return;
   }
-  buscar_voz(piezas.sintesis);
+  const recordar = () => {
+    buscar_voz(piezas.sintesis, "es");
+    buscar_voz(piezas.sintesis, "en");
+  };
+  recordar();
   try {
-    piezas.sintesis.addEventListener?.("voiceschanged", () => buscar_voz(piezas.sintesis));
+    piezas.sintesis.addEventListener?.("voiceschanged", recordar);
   } catch {
     // Sin el evento, la voz se busca al anunciar.
   }

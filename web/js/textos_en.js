@@ -1,0 +1,306 @@
+/** Inglés de cada texto en español. Lo usa i18n.js; el español es la clave. */
+export const INGLES = {
+  // Barra y navegación
+  Idioma: "Language",
+  "Panel del negocio": "Business panel",
+  "PAGO FÁCIL, ir a cobrar": "PAGO FÁCIL, go to charge",
+  "Navegación principal": "Main navigation",
+  "Ubicación actual": "Current location",
+  "Estado de conexión": "Connection status",
+  Inicio: "Home",
+  Cobrar: "Charge",
+  Historial: "History",
+  Más: "More",
+  Cuentas: "Accounts",
+  Cupones: "Coupons",
+  Premium: "Premium",
+  Asistente: "Assistant",
+  demo: "demo",
+  "Cerrar sesión": "Log out",
+
+  // Acceso
+  "Cobra con QR.": "Charge with QR.",
+  "Sin comisión.": "No fees.",
+  "Tu cliente paga desde la app de su banco y tú oyes cuando el dinero llega.":
+    "Your customer pays from their bank's app and you hear when the money arrives.",
+  "Inicia sesión": "Log in",
+  "Iniciar sesión": "Log in",
+  "Nombre del negocio": "Business name",
+  "Correo electrónico": "Email",
+  Contraseña: "Password",
+  "Usa al menos 12 caracteres.": "Use at least 12 characters.",
+  "¿Aún no tienes cuenta?": "Don't have an account yet?",
+  "Crear una cuenta": "Create an account",
+  "Crea tu cuenta": "Create your account",
+  "Crear cuenta": "Create account",
+  "¿Ya tienes una cuenta?": "Already have an account?",
+  "No se pudo completar el acceso. Inténtalo otra vez.": "We couldn't sign you in. Try again.",
+  "No hay conexión. Revisa tu internet e inténtalo otra vez.":
+    "No connection. Check your internet and try again.",
+  "No se pudo cerrar la sesión. Inténtalo otra vez.": "We couldn't log you out. Try again.",
+  "No hay conexión. Inténtalo otra vez.": "No connection. Try again.",
+  "No se pudo validar tu sesión. Revisa tu conexión e inténtalo otra vez.":
+    "We couldn't check your session. Check your connection and try again.",
+
+  // Teclado de cobro
+  Sumar: "Add",
+  Multiplicar: "Multiply",
+  "Borrar último carácter": "Delete last character",
+  "Limpiar todo": "Clear all",
+  "Duración del QR": "QR duration",
+  "Sin vencimiento": "No expiry",
+  Concepto: "Description",
+  "Concepto (opcional)": "Description (optional)",
+  "Vence en": "Expires in",
+  "Enviar al celular": "Send to phone",
+  "Elige una duración": "Choose a duration",
+  "Monto libre": "Open amount",
+  "El total es demasiado grande": "The total is too large",
+
+  // Avisos
+  Avisos: "Alerts",
+  "Activar avisos de pago": "Turn on payment alerts",
+  "Probar aviso": "Test alert",
+  "Anunciar pagos en voz alta": "Announce payments out loud",
+  'Para recibir avisos, toca Compartir y luego "Agregar a pantalla de inicio"':
+    'To get alerts, tap Share and then "Add to Home Screen"',
+  "En este navegador solo te avisamos con la página abierta":
+    "In this browser we can only alert you while the page is open",
+  "Los avisos están bloqueados. Actívalos en los ajustes del navegador para PAGO FÁCIL":
+    "Alerts are blocked. Turn them on for PAGO FÁCIL in your browser settings",
+  "Para enterarte de tus pagos aunque la pantalla esté bloqueada":
+    "So you hear about payments even when the screen is locked",
+  "Avisos de pago activados": "Payment alerts are on",
+  "No se pudieron activar los avisos. Intenta de nuevo.": "We couldn't turn on alerts. Try again.",
+
+  // QR, espera, vencido, error y pago
+  "Generando QR": "Creating QR",
+  "Generando QR…": "Creating QR…",
+  "Código QR para cobrar": "QR code to charge",
+  "Escanéalo desde la app de tu banco, en la opción CoDi":
+    "Scan it from your bank's app, under CoDi",
+  "Descargar imagen del QR": "Download the QR image",
+  "Descargar QR": "Download QR",
+  "No se pudo descargar el QR. Intenta de nuevo.": "We couldn't download the QR. Try again.",
+  "Cancelar cobro": "Cancel charge",
+  "Cancelando…": "Cancelling…",
+  "Nuevo cobro": "New charge",
+  "Este QR sigue vigente, pero ya terminaron las 24 horas de avisos en vivo en esta pantalla.":
+    "This QR is still valid, but the 24 hours of live alerts on this screen have ended.",
+  "QR vencido": "QR expired",
+  "Cobro vencido": "Charge expired",
+  "Si el cliente ya pagó, aquí te avisamos": "If the customer already paid, we'll tell you here",
+  "Error de cobro": "Charge error",
+  "Este cobro ya no se puede seguir. Revisa la app de tu banco para confirmar si llegó el pago.":
+    "We can't track this charge anymore. Check your bank's app to confirm whether the payment arrived.",
+  Reintentar: "Try again",
+  "Pago recibido": "Payment received",
+  "Mostrar QR otra vez": "Show QR again",
+  "Se recibió un pago de {monto}.": "A payment of {monto} was received.",
+  "Se pidieron {pedido} y se recibieron {recibido}.":
+    "{pedido} was requested and {recibido} was received.",
+  "Pago {numero} recibido. Total acumulado: {total}.":
+    "Payment {numero} received. Running total: {total}.",
+  "Pediste {pedido}, recibiste {recibido}": "You asked for {pedido}, you got {recibido}",
+  "Pago {numero}": "Payment {numero}",
+  "Total recibido: {total}": "Total received: {total}",
+  "Pago de un cobro anterior: {monto}": "Payment for an earlier charge: {monto}",
+  "al celular": "sent to phone",
+  Tarjeta: "Card",
+  CoDi: "CoDi",
+  "Pagado dos veces": "Paid twice",
+  "Toca para activar el sonido": "Tap to turn on sound",
+  "Reconectando…": "Reconnecting…",
+  "Sin conexión. Revisa tu internet.": "You're offline. Check your internet.",
+  "Sin conexión. La página intentará reconectarse cuando vuelva internet.":
+    "You're offline. The page will reconnect when your internet is back.",
+  "No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.":
+    "Can't reach the server. Check your internet and try again.",
+  "No se pudo mostrar el QR. Intenta de nuevo.": "We couldn't show the QR. Try again.",
+
+  // Cobro al celular
+  Celular: "Phone number",
+  "Enviar cobro": "Send charge",
+  "Crear enlace de pago": "Create payment link",
+  "Volver al cobro": "Back to charge",
+  "Creando enlace…": "Creating link…",
+  "Enviando…": "Sending…",
+  "Cobro en espera": "Waiting for payment",
+  "Celular terminado en": "Phone ending in",
+  "Enlace de pago": "Payment link",
+  "Copiar enlace": "Copy link",
+  "Compartir enlace": "Share link",
+  "Enlace copiado.": "Link copied.",
+  "Copia el enlace seleccionado.": "Copy the selected link.",
+
+  // Páginas aparte
+  Listo: "Done",
+  "Listo. El negocio recibirá la confirmación.": "Done. The business will get the confirmation.",
+  "Pago sin completar": "Payment not completed",
+  "El pago no se completó. Puedes volver a abrir el enlace que te mandaron.":
+    "The payment wasn't completed. You can open the link you were sent again.",
+  "Sin conexión: no se puede cobrar. Revisa tu internet.":
+    "You're offline: you can't charge right now. Check your internet.",
+
+  // Pantallas demo
+  "Vista demo · Datos ficticios; no modifica cobros ni información real.":
+    "Demo view · Made-up data; it doesn't change real charges or information.",
+  "Historial y corte del día": "History and daily close",
+  "Varias cuentas": "Multiple accounts",
+  "Cupones por pagar con QR": "Coupons for paying by QR",
+  "Plan Premium": "Premium plan",
+  "Chatbot Premium": "Premium chatbot",
+  "Inicio / dashboard": "Home / dashboard",
+  "Pantalla demo": "Demo screen",
+  "Pantalla no disponible.": "Screen not available.",
+  Todos: "All",
+  Pagados: "Paid",
+  Pendientes: "Pending",
+  Pagado: "Paid",
+  Pendiente: "Pending",
+  "Buscar movimientos de ejemplo": "Search sample transactions",
+  "Hora, concepto o estado": "Time, description or status",
+  Buscar: "Search",
+  Limpiar: "Clear",
+  "3 movimientos de ejemplo": "3 sample transactions",
+  "Mostrando {cantidad} movimiento de ejemplo.": "Showing {cantidad} sample transaction.",
+  "Mostrando {cantidad} movimientos de ejemplo.": "Showing {cantidad} sample transactions.",
+  "No hay movimientos de ejemplo con esos filtros.": "No sample transactions match those filters.",
+  "Sin resultados de ejemplo para estos filtros.": "No sample results for these filters.",
+  "Corte del día (ejemplo)": "Daily close (sample)",
+  "$125.00 · 3 cobros · datos ficticios": "$125.00 · 3 charges · made-up data",
+  Tacos: "Tacos",
+  Agua: "Water",
+  "Sin concepto": "No description",
+  "El historial real, los filtros, el corte horario y la exportación requieren API.":
+    "Real history, filters, shift close and export need the API.",
+  "Cuenta principal": "Main account",
+  "Cuenta sucursal": "Branch account",
+  "Demo: {cuenta} seleccionada; los cobros reales no cambian.":
+    "Demo: {cuenta} selected; real charges don't change.",
+  "Usar Cuenta principal": "Use main account",
+  "Usar Cuenta sucursal": "Use branch account",
+  "Cuenta principal (ejemplo)": "Main account (sample)",
+  "Cuenta sucursal (ejemplo)": "Branch account (sample)",
+  "Configuración ilustrativa · no conectada al cobro":
+    "Illustrative setup · not connected to charges",
+  "Pendiente de configuración real": "Real setup still to do",
+  "La selección solo cambia esta demostración; no altera la cuenta usada para cobrar.":
+    "The selection only changes this demo; it doesn't change the account used to charge.",
+  "Cupón de ejemplo disponible; no está vinculado a pagos reales.":
+    "Sample coupon available; it isn't linked to real payments.",
+  "Descuento ilustrativo": "Sample discount",
+  "10% · Código PAGO10 · vigencia ficticia de 7 días":
+    "10% · Code PAGO10 · made-up 7-day validity",
+  "Mostrar enlace ficticio": "Show made-up link",
+  "Enlace ficticio: https://pago-facil.demo/cupon/demo. No está publicado ni asociado a pagos reales.":
+    "Made-up link: https://pago-facil.demo/cupon/demo. It isn't published or linked to real payments.",
+  "No se publica una página real ni se aplican reglas de elegibilidad.":
+    "No real page is published and no eligibility rules apply.",
+  "Vista ilustrativa: no existe una suscripción activa.":
+    "Illustrative view: there is no active subscription.",
+  "Plan actual (ejemplo)": "Current plan (sample)",
+  "Cobros QR y avisos básicos": "QR charges and basic alerts",
+  "Premium (ejemplo)": "Premium (sample)",
+  "Historial, cuentas, cupones, asistente y reportes ilustrativos":
+    "Illustrative history, accounts, coupons, assistant and reports",
+  "Simular interés": "Simulate interest",
+  "Demostración: no se inició compra, cobro ni suscripción.":
+    "Demo: no purchase, charge or subscription was started.",
+  "No hay precio aprobado, compra ni suscripción disponible en esta demostración.":
+    "There's no approved price, purchase or subscription in this demo.",
+  "Conversación de demostración": "Demo conversation",
+  "Asistente de ejemplo. No es una respuesta generada por IA.":
+    "Sample assistant. These aren't AI-generated replies.",
+  Mensaje: "Message",
+  "Escribe un mensaje": "Type a message",
+  Enviar: "Send",
+  "Escribe un mensaje para probar la interacción local.":
+    "Type a message to try the local interaction.",
+  "Tú: {texto}": "You: {texto}",
+  "Respuesta ilustrativa: no se envió a una IA ni se guardó.":
+    "Sample reply: nothing was sent to an AI or saved.",
+  "Mensaje mostrado solo en esta pantalla de demostración.":
+    "Message shown only on this demo screen.",
+  "Los mensajes solo se muestran en esta pantalla y no se guardan ni se envían.":
+    "Messages only show on this screen; they aren't saved or sent.",
+  "3 cobros hoy y $50.00 pendientes (ejemplo)": "3 charges today and $50.00 pending (sample)",
+  "Movimientos de ejemplo": "Sample transactions",
+  "Ir a cobrar": "Go to charge",
+  "Ver historial demo": "See demo history",
+
+  // Mensajes del servidor (backend/app)
+  "Inicia sesión para continuar": "Log in to continue",
+  "Tu sesión venció. Inicia sesión de nuevo.": "Your session expired. Log in again.",
+  "Correo o contraseña incorrectos": "Wrong email or password",
+  "Ese correo ya tiene una cuenta": "That email already has an account",
+  "Los datos de acceso no son válidos.": "The sign-in details aren't valid.",
+  "Los datos del cobro no son válidos.": "The charge details aren't valid.",
+  "No se pudo crear la cuenta. Intenta de nuevo.": "We couldn't create the account. Try again.",
+  "No se pudo validar el acceso. Intenta de nuevo.": "We couldn't check your sign-in. Try again.",
+  "No se pudo iniciar la sesión. Intenta de nuevo.": "We couldn't log you in. Try again.",
+  "No se pudo validar la sesión. Intenta de nuevo.": "We couldn't check your session. Try again.",
+  "No se pudo cerrar la sesión. Intenta de nuevo.": "We couldn't log you out. Try again.",
+  "Demasiados intentos. Espera un minuto.": "Too many attempts. Wait a minute.",
+  "Demasiados intentos. Espera un minuto e inténtalo otra vez.":
+    "Too many attempts. Wait a minute and try again.",
+  "Demasiados cobros seguidos. Espera un minuto.": "Too many charges in a row. Wait a minute.",
+  "Ya se crearon 3 cuentas hoy desde esta conexión. Inténtalo mañana.":
+    "3 accounts were already created from this connection today. Try again tomorrow.",
+  "Escribe un monto mayor a $0 con máximo 2 decimales":
+    "Enter an amount above $0 with up to 2 decimals",
+  "El concepto puede tener máximo 40 letras": "The description can be up to 40 characters",
+  "El concepto tiene caracteres no válidos": "The description has characters that aren't allowed",
+  "Elige una duración entre 6 minutos y 24 horas, o sin vencimiento":
+    "Choose a duration from 6 minutes to 24 hours, or no expiry",
+  "Elige una duración entre 6 minutos y 24 horas": "Choose a duration from 6 minutes to 24 hours",
+  "No se pudo identificar este dispositivo. Recarga la página.":
+    "We couldn't identify this device. Reload the page.",
+  "No se pudo guardar el cobro. Intenta de nuevo en un momento.":
+    "We couldn't save the charge. Try again in a moment.",
+  "No se pudo consultar el cobro. Intenta de nuevo.": "We couldn't check the charge. Try again.",
+  "No se pudo cancelar el cobro. Intenta de nuevo.": "We couldn't cancel the charge. Try again.",
+  "No se pudo registrar el aviso. Se reintentará.":
+    "We couldn't record the notice. It will be retried.",
+  "Aviso con datos no válidos": "Notice with invalid data",
+  "Ese cobro no existe": "That charge doesn't exist",
+  "Origen no permitido": "Origin not allowed",
+  "El servidor no tiene configurada la llave de pey": "The server has no pey key set up",
+  "pey rechazó la llave del servidor": "pey rejected the server's key",
+  "pey está en mantenimiento. Intenta de nuevo en unos minutos.":
+    "pey is under maintenance. Try again in a few minutes.",
+  "No se pudo crear el cobro con pey. Intenta de nuevo.":
+    "We couldn't create the charge with pey. Try again.",
+  "No se pudo crear el enlace con pey. Intenta de nuevo.":
+    "We couldn't create the link with pey. Try again.",
+  "No se pudo enviar el cobro a ese celular.": "We couldn't send the charge to that phone.",
+  "No se pudo confirmar el envío con pey. Intenta de nuevo.":
+    "We couldn't confirm the send with pey. Try again.",
+  "Solo se puede cancelar un cobro que todavía no se paga ni vence":
+    "Only a charge that isn't paid or expired can be cancelled",
+  "pey está ocupado. Intenta de nuevo en un minuto.": "pey is busy. Try again in a minute.",
+  "Tienes demasiadas pantallas abiertas. Cierra otras e intenta de nuevo.":
+    "You have too many screens open. Close some and try again.",
+  "El aviso de pey todavía no está configurado": "pey's notice isn't set up yet",
+  "Firma no válida": "Invalid signature",
+  "Escribe el monto que vas a cobrar": "Enter the amount you're charging",
+  "Escribe los 10 dígitos del celular, sin +52": "Enter the 10-digit phone number, without +52",
+  "Este cobro es con QR; no lleva enlace": "This is a QR charge; it has no link",
+  "Este cobro ya no está en espera. Crea uno nuevo.":
+    "This charge is no longer waiting. Create a new one.",
+  "Llegaste a 5 cobros al celular hoy, el tope de la cuenta gratuita. Puedes seguir cobrando con QR.":
+    "You've reached 5 phone charges today, the free account limit. You can keep charging by QR.",
+  "Ese celular ya recibió 3 cobros hoy. Prueba mañana o cobra con QR.":
+    "That phone already got 3 charges today. Try tomorrow or charge by QR.",
+  "La suscripción no es válida": "The subscription isn't valid",
+  "La solicitud no es válida": "The request isn't valid",
+  "Los avisos de pago no están configurados en el servidor":
+    "Payment alerts aren't set up on the server",
+  "Espera un minuto para volver a probar": "Wait a minute before testing again",
+  "Activa los avisos de pago antes de probar": "Turn on payment alerts before testing",
+  "No se pudo mandar el aviso de prueba. Intenta de nuevo.":
+    "We couldn't send the test alert. Try again.",
+};
+
+/** Mensajes del servidor que llevan un dato dentro. */
+export const PATRONES = [[/^El monto máximo de la demo es (\$.+)$/, "The demo's maximum amount is $1"]];

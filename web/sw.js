@@ -1,6 +1,8 @@
 importScripts("/js/sw_logica.js");
 
 const NOMBRE_CACHE = "pago-facil-v1";
+/** La escribe la página cuando alguien elige idioma (js/i18n.js). */
+const CACHE_IDIOMA = "pago-facil-idioma";
 const ARCHIVOS = [
   "/sin_conexion.html",
   "/tokens.css",
@@ -11,6 +13,9 @@ const ARCHIVOS = [
   "/iconos/icono-512-maskable.png",
   "/iconos/icono-180.png",
   "/iconos/insignia-96.png",
+  "/js/pagina_aparte.js",
+  "/js/i18n.js",
+  "/js/textos_en.js",
 ];
 
 self.addEventListener("install", (evento) => {
@@ -29,7 +34,7 @@ self.addEventListener("activate", (evento) => {
       .then((nombres) =>
         Promise.all(
           nombres
-            .filter((nombre) => nombre !== NOMBRE_CACHE)
+            .filter((nombre) => nombre !== NOMBRE_CACHE && nombre !== CACHE_IDIOMA)
             .map((nombre) => caches.delete(nombre)),
         ),
       )
@@ -65,6 +70,9 @@ async function mostrar_notificacion(entrada) {
   const ventanas = await self.clients.matchAll(self.OPCIONES_DE_BUSQUEDA);
   const visible = self.hay_ventana_a_la_vista(ventanas);
   const { titulo, ...opciones } = self.opciones_de_notificacion(mensaje, visible);
+  if ((await idioma_elegido()) === "en") {
+    opciones.body = self.cuerpo_en_ingles(opciones.body);
+  }
   await self.registration.showNotification(titulo, opciones);
   const datos = self.mensaje_para_ventanas(mensaje, visible);
   if (datos) {
@@ -72,6 +80,20 @@ async function mostrar_notificacion(entrada) {
       ventana.postMessage(datos);
     }
   }
+}
+
+/** La elección guardada o, si nadie eligió, el idioma del dispositivo. */
+async function idioma_elegido() {
+  try {
+    const guardado = await caches.match("/idioma-elegido");
+    if (guardado) {
+      return await guardado.text();
+    }
+  } catch (_error) {
+    // Sin caché decide el dispositivo.
+  }
+  const dispositivo = self.navigator?.language ?? "es";
+  return /^es([-_]|$)/i.test(dispositivo) ? "es" : "en";
 }
 
 /**
