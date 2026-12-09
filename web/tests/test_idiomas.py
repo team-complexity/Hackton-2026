@@ -247,8 +247,10 @@ def _mensajes_del_servidor() -> set[str]:
                     candidatos = [nodo.value]
             for valor in candidatos:
                 if isinstance(valor, ast.Constant) and isinstance(valor.value, str):
-                    if " " in valor.value and _ESPANOL.search(valor.value):
-                        mensajes.add(valor.value)
+                    texto = valor.value
+                    frase = _ESPANOL.search(texto) or re.match(r"[A-ZÁÉÍÓÚ¿¡]", texto)
+                    if " " in texto and frase:
+                        mensajes.add(texto)
     # No llega a la pantalla: es un registro del arranque.
     return mensajes - {"Sin DATABASE_URL: los cobros se guardan en memoria"}
 

@@ -1,4 +1,4 @@
-import { idioma } from "./i18n.js";
+import { idioma, t } from "./i18n.js";
 
 const CLAVE = "pago_facil_bocina";
 const MAXIMO_CENTAVOS = 99_999_999_999;
@@ -331,7 +331,7 @@ export function anunciar(centavos) {
   if (!voz && informadas) {
     return;
   }
-  cola.push({ texto: lengua === "en" ? `You received ${monto}` : `Recibiste ${monto}`, lengua });
+  cola.push({ texto: t("Recibiste {monto}", { monto }), lengua });
   if (actual === null && !esperando_voces) {
     decir_siguiente();
   }

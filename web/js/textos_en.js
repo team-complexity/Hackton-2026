@@ -66,6 +66,8 @@ export const INGLES = {
   "Activar avisos de pago": "Turn on payment alerts",
   "Probar aviso": "Test alert",
   "Anunciar pagos en voz alta": "Announce payments out loud",
+  // Lo que dice la bocina
+  "Recibiste {monto}": "You received {monto}",
   'Para recibir avisos, toca Compartir y luego "Agregar a pantalla de inicio"':
     'To get alerts, tap Share and then "Add to Home Screen"',
   "En este navegador solo te avisamos con la página abierta":
