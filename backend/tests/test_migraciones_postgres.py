@@ -34,7 +34,6 @@ MENSAJE_SIN_REGISTRO = (
 )
 MENSAJE_FALLO = "La versión 0002 falló y no se aplicó nada de ella (UndefinedTable)."
 MENSAJE_NADA = "No había nada que aplicar."
-VERSIONES_ANTERIORES_A_0007 = ["0001", "0002", "0003", "0004", "0005", "0006"]
 VERSIONES_ACTUALES = sorted(archivo.name[:4] for archivo in CARPETA_MIGRACIONES.glob("*.sql"))
 MENSAJE_DATOS = "Los datos de prueba solo se cargan en la base local."
 
@@ -545,18 +544,14 @@ def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str, tmp_pa
 
 def test_la_0007_se_lista_y_conserva_los_cobros_existentes(base_vacia: str, tmp_path: Path) -> None:
     """Aplica la 0007 sobre una base que ya tiene QR y pagos (spec 007, RF-005, RF-060)."""
-    for archivo in sorted(CARPETA_MIGRACIONES.glob("*.sql")):
-        if archivo.name[:4] in VERSIONES_ANTERIORES_A_0007:
-            (tmp_path / archivo.name).write_bytes(archivo.read_bytes())
-
-    codigo, _ = _ejecutar(base_vacia, "aplicar", carpeta=tmp_path, entorno="local")
-    assert codigo == 0
-    assert _versiones(base_vacia) == VERSIONES_ANTERIORES_A_0007
-    _correr_script(base_vacia, (CARPETA_MIGRACIONES.parent / "datos_de_prueba.sql").read_text())
+    _aplicar_hasta(base_vacia, tmp_path, "0006")
+    # Solo las secciones A y B: la C usa tablas de la 0008, que aquí todavía no existen (#196).
+    datos = (CARPETA_MIGRACIONES.parent / "datos_de_prueba.sql").read_text(encoding="utf-8")
+    _correr_script(base_vacia, datos.split("-- C.")[0])
 
     codigo, texto = _ejecutar(base_vacia, "estado")
     assert codigo == 0
-    assert "Pendientes: 0007." in texto
+    assert "Pendientes: 0007" in texto
     assert (CARPETA_MIGRACIONES / "0007_cobro_a_distancia.sql").is_file()
     codigo, _ = _ejecutar(base_vacia, "aplicar")
     assert codigo == 0
