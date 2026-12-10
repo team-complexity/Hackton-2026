@@ -230,6 +230,9 @@ def test_el_titulo_del_recibo_con_whatsapp_queda_en_la_zona_oscura(
     servidor.agregar_pago(id_cobro, 1.50)
     pagado = pagina.locator(_PAGADO)
     expect(pagado.get_by_text(_CONFIRMACIONES["es"]["pendiente"], exact=True)).to_be_visible()
+    # Con font-display: swap, medir antes de que cargue la fuente usa la de respaldo,
+    # que en Linux es más ancha y sube el título (falló así en el CI de #198).
+    pagina.evaluate("document.fonts.ready.then(() => true)")
     celebracion = pagado.locator(".celebracion")
     fondo = (
         celebracion
