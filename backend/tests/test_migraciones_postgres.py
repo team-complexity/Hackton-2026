@@ -35,7 +35,7 @@ MENSAJE_SIN_REGISTRO = (
 MENSAJE_FALLO = "La versión 0002 falló y no se aplicó nada de ella (UndefinedTable)."
 MENSAJE_NADA = "No había nada que aplicar."
 VERSIONES_ANTERIORES_A_0007 = ["0001", "0002", "0003", "0004", "0005", "0006"]
-VERSIONES_ACTUALES = [*VERSIONES_ANTERIORES_A_0007, "0007"]
+VERSIONES_ACTUALES = sorted(archivo.name[:4] for archivo in CARPETA_MIGRACIONES.glob("*.sql"))
 MENSAJE_DATOS = "Los datos de prueba solo se cargan en la base local."
 
 
