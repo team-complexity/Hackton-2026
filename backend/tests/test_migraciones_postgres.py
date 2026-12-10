@@ -168,6 +168,23 @@ def _sql_de(nombre: str) -> str:
     return (CARPETA_MIGRACIONES / nombre).read_text(encoding="utf-8")
 
 
+def _aplicar_hasta(url: str, carpeta: Path, ultima: str) -> list[str]:
+    """Aplica en ``url`` las migraciones hasta ``ultima`` (incluida) y devuelve sus versiones.
+
+    Copia esas migraciones a ``carpeta`` para que no corran las más nuevas: así una
+    prueba de una migración vieja no choca con vistas que se crearon después (#196).
+    """
+    versiones = []
+    for archivo in sorted(CARPETA_MIGRACIONES.glob("*.sql")):
+        if archivo.name[:4] <= ultima:
+            (carpeta / archivo.name).write_bytes(archivo.read_bytes())
+            versiones.append(archivo.name[:4])
+    codigo, _texto = _ejecutar(url, "aplicar", carpeta=carpeta, entorno="local")
+    assert codigo == 0
+    assert _versiones(url) == versiones
+    return versiones
+
+
 def _exige_sin_permiso(url: str, rol: str, tabla: str, orden: str) -> None:
     with _conectar(url) as conexion:
         conexion.execute(sql.SQL("set role {}").format(sql.Identifier(rol)))
@@ -447,11 +464,11 @@ def _rechaza_check(url: str, sentencia: str, nombre: str) -> None:
         conexion.close()
 
 
-def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(base_vacia: str) -> None:
+def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(
+    base_vacia: str, tmp_path: Path
+) -> None:
     """0004 se repite, admite expira_en null y cierra la vista (spec 004, RF-008, RF-009)."""
-    codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
-    assert codigo == 0
-    assert _versiones(base_vacia) == VERSIONES_ACTUALES
+    _aplicar_hasta(base_vacia, tmp_path, "0004")
     sql_0004 = _sql_de("0004_cobros_sin_vencimiento.sql")
     with _conectar(base_vacia) as conexion:
         conexion.execute(sql_0004)
@@ -510,15 +527,13 @@ def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(base_vacia
         ) == [(False,)]
 
 
-def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str) -> None:
+def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str, tmp_path: Path) -> None:
     """0005 queda anotada una sola vez y su SQL se puede correr otra vez (spec 005, T005)."""
-    codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
-    assert codigo == 0
-    assert _versiones(base_vacia) == VERSIONES_ACTUALES
-    codigo, texto = _ejecutar(base_vacia, "aplicar")
+    versiones = _aplicar_hasta(base_vacia, tmp_path, "0005")
+    codigo, texto = _ejecutar(base_vacia, "aplicar", carpeta=tmp_path)
     assert codigo == 0
     assert MENSAJE_NADA in texto
-    assert _versiones(base_vacia) == VERSIONES_ACTUALES
+    assert _versiones(base_vacia) == versiones
     sql_0005 = _sql_de("0005_notificaciones.sql")
     with _conectar(base_vacia) as conexion:
         conexion.execute(sql_0005)
