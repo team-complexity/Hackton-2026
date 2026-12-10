@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from conftest import abrir, reloj, sonidos, tocar
 from playwright.sync_api import Locator, Page, expect
@@ -219,30 +221,76 @@ def test_los_whatsapp_que_no_llegaron_usan_el_aviso_amarillo(
     assert _es_amarillo(confirmacion)
 
 
+# Lee los píxeles de dos capturas del mismo recuadro: con el texto y sin él. Los píxeles
+# donde la letra blanca cambió la imagen son los que el texto toca; de ellos se toma el fondo
+# más claro, que es donde FE-09 mide el contraste.
+_CONTRASTE_BAJO_EL_TEXTO = """async ({con_texto, sin_texto}) => {
+    const pixeles = async (base64) => {
+        const imagen = new Image();
+        imagen.src = `data:image/png;base64,${base64}`;
+        await imagen.decode();
+        const lienzo = document.createElement("canvas");
+        lienzo.width = imagen.naturalWidth;
+        lienzo.height = imagen.naturalHeight;
+        const contexto = lienzo.getContext("2d");
+        contexto.drawImage(imagen, 0, 0);
+        return contexto.getImageData(0, 0, lienzo.width, lienzo.height).data;
+    };
+    const letra = await pixeles(con_texto);
+    const fondo = await pixeles(sin_texto);
+    const lineal = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    let mas_claro = -1;
+    for (let i = 0; i < letra.length; i += 4) {
+        const rgb = [letra[i], letra[i + 1], letra[i + 2]];
+        const cambio = Math.max(...rgb.map((v, n) => v - fondo[i + n]));
+        if (Math.min(...rgb) < 235 || cambio <= 28) continue;
+        const luz = [0.2126, 0.7152, 0.0722].reduce(
+            (total, peso, n) => total + peso * lineal(fondo[i + n] / 255), 0);
+        mas_claro = Math.max(mas_claro, luz);
+    }
+    return mas_claro < 0 ? null : 1.05 / (mas_claro + 0.05);
+}"""
+
+
+def _contraste_bajo(pagina: Page, nodo: Locator) -> float:
+    """Contraste del texto blanco contra el punto más claro del fondo que toca (FE-09)."""
+    assert nodo.evaluate("nodo => getComputedStyle(nodo).color") == "rgb(255, 255, 255)"
+    caja = nodo.bounding_box()
+    assert caja is not None
+    con_texto = pagina.screenshot(clip=caja, animations="disabled")
+    nodo.evaluate("nodo => { nodo.style.visibility = 'hidden'; }")
+    sin_texto = pagina.screenshot(clip=caja, animations="disabled")
+    nodo.evaluate("nodo => nodo.style.removeProperty('visibility')")
+    contraste = pagina.evaluate(
+        _CONTRASTE_BAJO_EL_TEXTO,
+        {
+            "con_texto": base64.b64encode(con_texto).decode(),
+            "sin_texto": base64.b64encode(sin_texto).decode(),
+        },
+    )
+    assert contraste is not None, "no se encontraron píxeles de la letra"
+    return contraste
+
+
 @pytest.mark.parametrize(("ancho", "alto"), [(320, 640), (390, 844)], ids=["320px", "390px"])
 def test_el_titulo_del_recibo_con_whatsapp_queda_en_la_zona_oscura(
     pagina: Page, servidor: ServidorSimulado, ancho: int, alto: int
 ) -> None:
-    """La línea de WhatsApp deja el título y el monto sobre la parte oscura (FE-09)."""
+    """Con la línea de WhatsApp, el título y el monto tienen 4.5:1 en su punto más claro (FE-09).
+
+    Mide píxeles y no la altura del título: en Linux el acomodo cambia unos píxeles y la
+    proporción dejaba de servir como sustituto del contraste (CI de #198).
+    """
     pagina.set_viewport_size({"width": ancho, "height": alto})
     pagina.emulate_media(reduced_motion="reduce")
     id_cobro = _crear_con_aviso(pagina, servidor)
     servidor.agregar_pago(id_cobro, 1.50)
     pagado = pagina.locator(_PAGADO)
     expect(pagado.get_by_text(_CONFIRMACIONES["es"]["pendiente"], exact=True)).to_be_visible()
-    # Con font-display: swap, medir antes de que cargue la fuente usa la de respaldo,
-    # que en Linux es más ancha y sube el título (falló así en el CI de #198).
     pagina.evaluate("document.fonts.ready.then(() => true)")
-    celebracion = pagado.locator(".celebracion")
-    fondo = (
-        celebracion
-        if celebracion.evaluate("nodo => getComputedStyle(nodo).backgroundImage !== 'none'")
-        else pagado
-    )
-    caja_fondo = fondo.bounding_box()
-    titulo = pagado.locator('[data-prueba="pagado"]').bounding_box()
-    assert caja_fondo is not None and titulo is not None
-    assert (titulo["y"] - caja_fondo["y"]) / caja_fondo["height"] >= 0.62
+    for prueba in ("pagado", "pagado-monto"):
+        contraste = _contraste_bajo(pagina, pagado.locator(f'[data-prueba="{prueba}"]'))
+        assert contraste >= 4.5, f"{prueba}: {contraste:.2f}:1"
 
 
 @pytest.mark.parametrize(
