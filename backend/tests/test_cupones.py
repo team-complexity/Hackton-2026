@@ -21,6 +21,7 @@ SECRETO_PRUEBA = "whsec_" + base64.b64encode(b"secreto-cupones-prueba-32-bytes!"
 
 def _config_prueba() -> Configuracion:
     return Configuracion(
+        _env_file=None,
         pey_api_key="llave-de-prueba",
         pey_webhook_secret=SECRETO_PRUEBA,
         web_origin="http://localhost:5173",
