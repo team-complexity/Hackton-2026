@@ -109,6 +109,7 @@ class _Cobro:
     celular_ultimos4: str | None = None
     enlace_url: str | None = None
     negocio_id: str | None = None
+    whatsapp: dict[str, str | None] | None = None
 
 
 @dataclass
@@ -470,6 +471,20 @@ class ServidorSimulado:
             publico = self._publico(cobro)
         if avisar:
             self.emitir(id_cobro, "pago", {"pago": pago, "cobro": publico})
+
+    def actualizar_whatsapp(
+        self, id_cobro: str, *, aviso: str | None = None, confirmacion: str | None = None
+    ) -> None:
+        """Guarda el estado y publica el evento con el cobro ampliado (spec 007, T053)."""
+        with self._candado:
+            cobro = self._guardados[id_cobro]
+            assert cobro.whatsapp is not None
+            if aviso is not None:
+                cobro.whatsapp["aviso"] = aviso
+            if confirmacion is not None:
+                cobro.whatsapp["confirmacion"] = confirmacion
+            publico = self._publico(cobro)
+        self.emitir(id_cobro, "whatsapp", publico)
 
     def emitir(self, id_cobro: str, evento: str, datos: dict[str, object]) -> None:
         """Empuja `vencido`, `cancelado`, `fin`, `estado` u otro evento ya armado."""
@@ -936,7 +951,8 @@ class ServidorSimulado:
         if dispositivo is not None and not _forma_valida(dispositivo, _DISPOSITIVO):
             raise HTTPException(422, _DETALLE_DISPOSITIVO)
         respaldo = datos.get("respaldo")
-        if respaldo not in (None, "enlace"):
+        avisar_whatsapp = datos.get("avisar_whatsapp", False)
+        if respaldo not in (None, "enlace") or not isinstance(avisar_whatsapp, bool):
             raise HTTPException(422, _DETALLE_CREAR[422])
         return {
             "monto": float(valor),
@@ -946,6 +962,7 @@ class ServidorSimulado:
             "duracion_segundos": duracion,
             "respaldo": respaldo,
             "negocio_id": self._cuenta["id"],
+            "avisar_whatsapp": avisar_whatsapp,
         }
 
     def _enlace_ficticio(self, cobro_id: str) -> str:
@@ -984,6 +1001,10 @@ class ServidorSimulado:
                 permitir_sin_vencimiento=True,
             )
             duracion = _EXPIRACION if interpretada is None else interpretada
+        cancelado = datos.get("estado") == "cancelado"
+        whatsapp = datos.get("whatsapp")
+        if "whatsapp" not in datos and datos.get("avisar_whatsapp"):
+            whatsapp = {"aviso": "pendiente" if cancelado else "enviado", "confirmacion": None}
         return _Cobro(
             id=str(identificador) if identificador else self._nuevo_id(),
             monto=datos.get("monto", 25.5),
@@ -991,7 +1012,7 @@ class ServidorSimulado:
             creado_en=creado,
             qr_imagen=None if canal == "celular" else imagen,
             pagos=pagos,
-            cancelado=datos.get("estado") == "cancelado",
+            cancelado=cancelado,
             codi_qr_id=None if canal == "celular" else str(datos.get("codi_qr_id") or _codigo(10)),
             qr=None if canal == "celular" else str(datos.get("qr") or "qr-de-prueba"),
             duracion_segundos=duracion,
@@ -999,6 +1020,7 @@ class ServidorSimulado:
             celular_ultimos4=datos.get("celular_ultimos4"),
             enlace_url=datos.get("enlace_url"),
             negocio_id=datos.get("negocio_id"),
+            whatsapp=dict(whatsapp) if isinstance(whatsapp, dict) else None,
         )
 
     def _publico(
@@ -1038,7 +1060,7 @@ class ServidorSimulado:
                 celular_ultimos4=cobro.celular_ultimos4,
                 enlace_url=cobro.enlace_url,
                 pagado_dos_veces=cobro.canal == "celular" and len(cobro.pagos) >= 2,
-                whatsapp=None,
+                whatsapp=None if cobro.whatsapp is None else dict(cobro.whatsapp),
             )
         return publico
 

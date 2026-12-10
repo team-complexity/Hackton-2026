@@ -119,9 +119,9 @@ Cada vista es una `<section>` dentro de `#vistas`, con su `data-prueba` y un tí
 |---|---|
 | Acción principal | «Nuevo cobro» |
 | Dato clave | El monto recibido |
-| Celular | Pantalla completa sobre `--cielo`: sello de pago, «PAGO RECIBIDO» y el monto en la parte oscura; recibo en hoja abajo |
+| Celular | Sello de pago, «PAGO RECIBIDO» y monto sobre `--cielo`. El recibo va en una hoja abajo. Si contiene el estado de WhatsApp, `--cielo` cubre el bloque de celebración para que el título y el monto queden en la parte oscura al crecer la hoja. |
 | Escritorio | Celebración a la izquierda sobre `--cielo` (texto en la parte oscura); recibo como tarjeta de 440 px con luces `--cian` a la derecha |
-| Recibo | Concepto, detalles del celular, «Pago n» y total si hay varios, aviso de monto distinto, Mostrar QR otra vez (si sigue vigente) y Nuevo cobro |
+| Recibo | Concepto, detalles del celular y estado de la confirmación si se pidió WhatsApp («Pagado, sin confirmar al cliente» va en el aviso amarillo). Luego van los datos de monto distinto o de varios pagos, «Mostrar QR otra vez» si corresponde y «Nuevo cobro». El cambio de confirmación se anuncia en la misma línea del recibo. |
 | Movimiento | Ver [DESIGN §3.9](DESIGN.md#39-movimiento). La barra de pestañas se oculta |
 
 ### Enviar al celular · `vista-celular`
@@ -130,16 +130,17 @@ Cada vista es una `<section>` dentro de `#vistas`, con su `data-prueba` y un tí
 |---|---|
 | Acción principal | «Enviar cobro» |
 | Dato clave | El número de celular |
-| Celular | Hoja blanca con el campo de celular, Enviar cobro y Volver al cobro |
-| Escritorio | Panel de 480 px centrado sobre `--aurora` |
+| Celular | Hoja blanca con el campo de celular, la casilla «Avisar también por WhatsApp» marcada, «Enviar cobro» y «Volver al cobro». La etiqueta queda a la izquierda y la casilla a la derecha en una fila táctil de 44 px. |
+| Escritorio | Panel de 480 px centrado sobre `--aurora`. La casilla queda justo encima de «Enviar cobro», como en celular. |
 
 ### Cobro en espera · `vista-espera-celular`
 
 | | |
 |---|---|
-| Acción principal | Esperar; «Volver al cobro» |
-| Dato clave | El monto y a qué número se envió |
+| Acción principal | Esperar el pago |
+| Dato clave | El monto y los últimos cuatro dígitos del celular |
 | Composición | Igual que Enviar al celular |
+| Aviso por WhatsApp | Debajo de la cuenta regresiva y antes de las acciones. Dice si el aviso está pendiente, se envió o no llegó; «no llegó» va en el aviso amarillo. Se actualiza también cuando el servidor manda el enlace por WhatsApp. |
 
 ## 3. Secciones de demostración
 

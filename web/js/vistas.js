@@ -13,6 +13,11 @@ const TEXTO_CODI = "Escanéalo desde la app de tu banco, en la opción CoDi";
 const TEXTO_ESPERA = "Si el cliente ya pagó, aquí te avisamos";
 const TEXTO_ERROR =
   "Este cobro ya no se puede seguir. Revisa la app de tu banco para confirmar si llegó el pago.";
+const CONFIRMACIONES_WHATSAPP = {
+  pendiente: "Confirmación por WhatsApp pendiente",
+  enviado: "Confirmación enviada por WhatsApp",
+  no_llego: "Pagado, sin confirmar al cliente",
+};
 let listas = false;
 const ESPACIO_SVG = "http://www.w3.org/2000/svg";
 
@@ -408,6 +413,11 @@ function crear_pagado() {
   detalles.setAttribute("data-prueba", "pagado-detalles-celular");
   detalles.hidden = true;
 
+  const confirmacion = document.createElement("p");
+  confirmacion.setAttribute("data-prueba", "confirmacion-whatsapp");
+  confirmacion.setAttribute("role", "status");
+  confirmacion.hidden = true;
+
   const distinto = document.createElement("p");
   distinto.setAttribute("data-prueba", "pagado-distinto");
   distinto.hidden = true;
@@ -432,6 +442,7 @@ function crear_pagado() {
       "hoja recibo",
       concepto,
       detalles,
+      confirmacion,
       distinto,
       numero,
       total,
@@ -654,6 +665,16 @@ export function mostrar_qr(datos) {
   mostrar_solo("vista-qr");
 }
 
+/** Actualiza solo la confirmación del recibo abierto (spec 007, RF-025). */
+export function mostrar_confirmacion_whatsapp(whatsapp) {
+  const nodo = document.querySelector('[data-prueba="confirmacion-whatsapp"]');
+  const estado = whatsapp ? (whatsapp.confirmacion ?? "pendiente") : "";
+  const texto = CONFIRMACIONES_WHATSAPP[estado] ?? "";
+  nodo.hidden = texto === "";
+  nodo.dataset.estado = texto === "" ? "" : estado;
+  poner(nodo, texto);
+}
+
 /**
  * Presenta los datos del pago (spec 002, RF-023, RF-026, RF-028, RF-077)
  * y reinicia su animación (spec 005, RF-038, RF-039).
@@ -666,6 +687,7 @@ export function mostrar_qr(datos) {
  *   numero?: number,
  *   total?: number,
  *   vigente?: boolean,
+ *   whatsapp?: { confirmacion: string | null } | null,
  * }} datos
  * @returns {void}
  */
@@ -675,6 +697,7 @@ export function mostrar_pagado(datos) {
   const nodo_detalles = document.querySelector('[data-prueba="pagado-detalles-celular"]');
   enlazar(nodo_detalles, () => detalles.map((detalle) => t(detalle)).join(" · "));
   nodo_detalles.hidden = detalles.length === 0;
+  mostrar_confirmacion_whatsapp(datos.whatsapp);
   const anuncio = document.querySelector('[data-prueba="anuncio-pago"]');
   if (anuncio) {
     let frase = "Se recibió un pago de {monto}.";

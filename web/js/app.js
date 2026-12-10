@@ -31,6 +31,7 @@ import {
   mostrar_activar_sonido,
   mostrar_aviso_anterior,
   mostrar_cobro_en_espera,
+  mostrar_confirmacion_whatsapp,
   mostrar_demo,
   mostrar_error,
   mostrar_formulario_celular,
@@ -111,6 +112,7 @@ function pintar_pagado(cobro, pago, vigente) {
     canal: cobro.canal,
     metodo: pago.metodo,
     pagado_dos_veces: cobro.pagado_dos_veces,
+    whatsapp: cobro.whatsapp,
   });
 }
 
@@ -126,6 +128,22 @@ const escuchas = new Escuchas({
     }
   },
   pagado: mostrar_pago_en_pantalla,
+  whatsapp(cobro) {
+    if (cobro_actual?.id !== cobro.id) {
+      return;
+    }
+    const anterior = cobro_actual.whatsapp;
+    const { whatsapp } = cobro;
+    if (anterior?.aviso === whatsapp.aviso && anterior?.confirmacion === whatsapp.confirmacion) {
+      return;
+    }
+    cobro_actual = { ...cobro_actual, whatsapp };
+    if (estado.vista === "pago_recibido") {
+      mostrar_confirmacion_whatsapp(whatsapp);
+    } else if (estado.vista === "qr") {
+      pintar_cobro_actual();
+    }
+  },
   anterior: mostrar_pago_anterior,
   cancelado() {
     if (estado.accion_en_curso === "cancelando") {
@@ -687,8 +705,8 @@ async function pedir_cobro(monto) {
   mostrar_teclado(estado);
 }
 
-/** Mantiene el mismo monto, concepto, duración y dispositivo del QR (spec 007, RF-057; QP-3). */
-async function pedir_cobro_al_celular(celular, respaldo) {
+/** Envía los datos del cobro y la elección de aviso (spec 007, RF-057, RF-065, RF-066; QP-3). */
+async function pedir_cobro_al_celular(celular, respaldo, avisar_whatsapp) {
   const expresion = estado.expresion;
   if (
     estado.vista !== "formulario_celular" ||
@@ -710,6 +728,7 @@ async function pedir_cobro_al_celular(celular, respaldo) {
     duracion_segundos: estado.duracion_segundos,
     dispositivo,
     respaldo,
+    avisar_whatsapp,
   });
   estado.accion_en_curso = null;
   return resultado;
@@ -744,7 +763,11 @@ async function al_pedir_enlace() {
     return;
   }
   if (resultado.cobro?.enlace_url) {
-    cobro_actual = { ...cobro_actual, enlace_url: resultado.cobro.enlace_url };
+    // Un evento puede actualizar el aviso mientras vuelve la respuesta del enlace.
+    const whatsapp = cobro_actual.whatsapp === actual.whatsapp
+      ? resultado.cobro.whatsapp
+      : cobro_actual.whatsapp;
+    cobro_actual = { ...cobro_actual, enlace_url: resultado.cobro.enlace_url, whatsapp };
   } else {
     mensaje_enlace = resultado.mensaje ?? "";
   }
@@ -830,6 +853,7 @@ function pintar_cobro_actual() {
       ...datos,
       celular_ultimos4: actual.celular_ultimos4,
       enlace_url: actual.enlace_url,
+      whatsapp: actual.whatsapp,
       pidiendo_enlace: estado.accion_en_curso === "pidiendo_enlace",
       mensaje_enlace,
     });

@@ -81,12 +81,12 @@ export async function crear_cobro(monto, concepto, duracion_segundos, dispositiv
 
 /**
  * Pide el push CoDi, o el mismo cobro con enlace si pey rechazó el push
- * (spec 007, RF-001, RF-062; QP-3).
+ * (spec 007, RF-001, RF-019, RF-062, RF-066; QP-3).
  */
 export function crear_cobro_al_celular({
-  monto, concepto, celular, duracion_segundos, dispositivo, respaldo,
+  monto, concepto, celular, duracion_segundos, dispositivo, respaldo, avisar_whatsapp,
 }) {
-  const cuerpo = { monto, concepto, celular, duracion_segundos, respaldo };
+  const cuerpo = { monto, concepto, celular, duracion_segundos, respaldo, avisar_whatsapp };
   if (dispositivo) {
     cuerpo.dispositivo = dispositivo;
   }

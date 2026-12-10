@@ -1,7 +1,7 @@
 ---
 tipo: diseño
 estado: aprobado
-actualizado: 2026-12-08
+actualizado: 2026-12-09
 etiquetas: [frontend, diseño, tokens]
 ---
 
@@ -73,7 +73,7 @@ La sección elige su acento con `--acento` en `estilos.css` (`[data-demo="…"] 
 |---|---|---|---|
 | `--recibido` | `#1D7A10` | Dinero que llegó | Solo para «Pagado» y montos recibidos |
 | `--alerta` | `#B4232F` | Error o acción que deshace | Texto de error y de «Cancelar cobro» |
-| `--aviso-fondo` / `--aviso-texto` | `#FFF3D6` / `#4A3500` | Advertencia que no es error | Sin conexión, monto distinto al pedido |
+| `--aviso-fondo` / `--aviso-texto` | `#FFF3D6` / `#4A3500` | Advertencia que no es error | Sin conexión, monto distinto al pedido, WhatsApp que no llegó |
 
 El estado **nunca** se comunica solo con color: siempre lleva texto (FE-05).
 

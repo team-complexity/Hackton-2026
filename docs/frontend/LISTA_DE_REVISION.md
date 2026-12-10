@@ -56,3 +56,16 @@ Lo que no aplica a la pantalla se marca «no aplica» con su motivo; no se borra
 ## Documentación
 - [ ] Si cambió un token, pieza, icono, pantalla o regla, su documento cambió en el mismo pull request, con la fecha al día.
 - [ ] Toda decisión nueva está en [DECISIONES](DECISIONES.md).
+
+## F6. WhatsApp en la web (2026-12-09)
+
+- [x] **NN-01 y NN-02.** Las capturas del formulario, la espera y el recibo al celular están libres de QR. Los siete textos nuevos pasan por i18n y aparecen en el idioma elegido. La palabra «Cobro» que aparece en las capturas en inglés es el concepto que entrega el simulado cuando se deja vacío, también en `main`.
+- [x] **Fondos, color y piezas.** El formulario y la espera usan la hoja existente. La casilla comparte las medidas del catálogo y el acento `--tinta`. Los estados se distinguen por su texto, y los dos «no llegó» además por el aviso amarillo del catálogo (TK-25). El recibo conserva como foco el monto y usa `--cielo` con grano. La corrección de T055 aplica el degradado al bloque de celebración móvil cuando la hoja muestra la confirmación.
+- [x] **Composición y navegación.** Se revisaron las tres vistas en 320, 390 y 1440 px, en español e inglés. El texto de WhatsApp se ajusta al ancho y las acciones quedan visibles. En móvil se ocultan las pestañas durante el cobro. En escritorio el formulario y la espera quedan en paneles centrados y el recibo al lado de la celebración.
+- [x] **Toque y teclado.** La fila de la etiqueta activa la casilla y mide al menos 44 px. Tab pasa de Celular a la casilla y a Enviar cobro. Espacio cambia la selección y el anillo de foco mide 3 px en Chromium y WebKit. Se revisaron las capturas con movimiento reducido.
+- [x] **Estados y consola.** La suite cubre las variantes del aviso y de la confirmación, los errores 422 en ambos idiomas y los recorridos de T030, incluidos vencimiento y pago tardío. Las 36 capturas salieron sin errores de consola.
+- [x] **Contraste.** El mínimo medido bajo el título del recibo al celular con WhatsApp fue 8.94:1 a 320 px, 10.72:1 a 390 px y 10.12:1 a 1440 px, tomando el menor valor de los dos idiomas.
+- [x] **Textos y documentación.** La casilla, los estados y sus traducciones coinciden con la ficha. Los nombres y estados están documentados en [PANTALLAS](PANTALLAS.md), [GLOSARIO](GLOSARIO.md) y [web/ESTADOS.md](../../web/ESTADOS.md).
+- [ ] **Anuncio inicial con lector de pantalla.** La línea con `role="status"` se incorpora con su texto inicial ya escrito. Las actualizaciones posteriores sí escriben en una región expuesta. La comprobación audible queda registrada en la [guía de F6](../../specs/007-cobro-a-distancia-whatsapp/verification-guide.md#f6-whatsapp-en-la-web).
+
+No aplica en estas capturas la inspección de un QR ni la composición completa del teclado de «Cobrar». La revisión se hizo sobre el formulario al celular, la espera y el recibo.

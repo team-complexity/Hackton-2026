@@ -3,7 +3,7 @@
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-06 (`E-1` a `E-5`, `QA-1` a `QA-7`; `C-19` aplicado)
 - **Plan**: [plan.md](plan.md), estado: Aprobado el 2026-12-06 (`DP-1` a `DP-16`, `QP-1` a `QP-9`)
 - **Fecha**: 2026-12-06
-- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). F4 cerrada el 2026-12-08 sin el pago real de push y enlace (TK-12, TK-14). Pendiente la revisión de Juan de la migración `0007`. F5 terminada el 2026-12-08 (Codex T042 a T050; Claude TK-16 y C-20 con T063; Hugo y Claude T064 y T051, TK-17 y TK-18). El 2026-12-09, al unir `main`, F5 pasó a español e inglés (TK-19).
+- **Estado**: `Aprobado` el 2026-12-06 por Hugo, después de la QA de tasks (`QT-1` a `QT-5`, aplicadas con sus erratas). Lo redactó Claude el 2026-12-06. F1 terminada (Codex, 2026-12-06). F2 terminada (Codex, 2026-12-06). F3 terminada (Codex, 2026-12-07). F4 cerrada el 2026-12-08 sin el pago real de push y enlace (TK-12, TK-14). Pendiente la revisión de Juan de la migración `0007`. F5 terminada el 2026-12-08 (Codex T042 a T050; Claude TK-16 y C-20 con T063; Hugo y Claude T064 y T051, TK-17 y TK-18). El 2026-12-09, al unir `main`, F5 pasó a español e inglés (TK-19). F6 terminada (Codex, 2026-12-09).
 - **Entrada**: los documentos de `specs/007-cobro-a-distancia-whatsapp/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 > **Notas para los comandos de spec-kit.**
@@ -568,7 +568,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 **Prueba independiente**: con el servidor simulado, la casilla viene marcada, el cobro manda `avisar_whatsapp: true` y la vista dice si el mensaje llegó; un pagado sin confirmación dice "Pagado, sin confirmar al cliente".
 
-- [ ] T053 [US3] Pruebas de la web en `web/tests/test_whatsapp_web.py` (nuevo), con `web/tests/servidor_simulado.py` ampliado
+- [X] T053 [US3] Pruebas de la web en `web/tests/test_whatsapp_web.py` (nuevo), con `web/tests/servidor_simulado.py` ampliado
   - El simulado acepta `avisar_whatsapp`, devuelve `whatsapp` en el objeto, emite el evento `whatsapp` y programa el 422 del filtro.
   - `test_la_casilla_viene_marcada_junto_a_enviar_al_celular`; `test_desmarcada_manda_avisar_whatsapp_falso`.
   - `test_la_espera_dice_si_el_aviso_se_envio_o_no_llego` (también al llegar el evento `whatsapp`).
@@ -577,15 +577,18 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-023, RF-025, RF-065, RF-066
   - **Dep.**: T034 (y el contrato de F5)
   - **Hecho cuando**: las pruebas existen y fallan porque la web no tiene la casilla.
-- [ ] T054 [US3] Agregar la casilla y el estado de WhatsApp en `web/js/a_distancia.js`, `web/js/servidor.js`, `web/js/vistas.js` y `web/estilos.css`
+  - **Línea base (2026-12-09)**: `uv run --directory backend pytest ../web/tests/test_whatsapp_web.py -q --tb=short` dio `24 failed, 1 warning in 132.45s` (12 fallos por navegador). Faltan la casilla y los textos en espera y en el recibo. Los dos 422 se muestran en ambos idiomas y el reintento falla al buscar la casilla. El pago abre el recibo y conserva el canal abierto, pero el evento `whatsapp` posterior no actualiza la confirmación. T030 dio `60 passed, 1 warning`.
+- [X] T054 [US3] Agregar la casilla y el estado de WhatsApp en `web/js/a_distancia.js`, `web/js/servidor.js`, `web/js/vistas.js` y `web/estilos.css`
   - **RF**: RF-023, RF-025, RF-065, RF-066
   - **Dep.**: T053
   - **Hecho cuando**: T053 pasa en Chromium y WebKit, y T030 sigue en verde.
-- [ ] T055 Cierre de F6: pruebas en verde (regla 5), sección F6 en `verification-guide.md` y commit sugerido
+  - **Verificación (2026-12-09)**: 24 casos de WhatsApp y 60 de T030 aprobados en Chromium y WebKit. La prueba ajustada de confirmación tardía falló primero en sus ocho casos al esperar el estado pendiente. Pasó después con el evento `whatsapp`, incluidos los casos de confirmación fallida. La revisión de traducciones dio 8 aprobadas y 1 omitida por ser exclusiva de Chromium.
+- [X] T055 Cierre de F6: pruebas en verde (regla 5), sección F6 en `verification-guide.md` y commit sugerido
   - Commit sugerido: `feat(007): casilla y estado del aviso por WhatsApp en la web (F6)`.
   - **RF**: —
   - **Dep.**: T054
   - **Hecho cuando**: la regla 5 se cumple completa.
+  - **Evidencia**: [F6 WhatsApp en la web](verification-guide.md#f6-whatsapp-en-la-web).
 
 ---
 

@@ -518,3 +518,50 @@ Y el de las traducciones de entregas:
 ```text
 fix(007): inglés de los mensajes de entregas para el CI de #195 (TK-20)
 ```
+
+## F6 WhatsApp en la web
+
+Verificación del 2026-12-09 en `feature/48-whatsapp-web`, con el servidor simulado. La [ficha aprobada](ficha-f6.md) reúne los textos de los dos idiomas y el orden de los controles.
+
+- **T053.** Las 24 pruebas de WhatsApp fallaron antes de implementar la casilla, el aviso y la confirmación. En la prueba del orden pago → `whatsapp`, el canal seguía abierto al mostrarse el pago. Los ocho casos de confirmación tardía fallaron al cambiar la prueba para esperar explícitamente la línea pendiente.
+- **T054.** Pasaron las 24 pruebas de WhatsApp y las 60 de T030 en Chromium y WebKit. La casilla envía `true` o `false`. El aviso se actualiza en la espera y la confirmación se actualiza en el recibo, con un solo sonido por pago y sin mover el foco. Los dos 422 del filtro aparecen en el idioma elegido.
+- **T055.** La revisión visual encontró menor contraste en el recibo móvil al agregar la línea de WhatsApp. Cuatro pruebas nuevas fallaron a 320 y 390 px, en ambos navegadores. El ajuste aplica `--cielo` al bloque de celebración y las cuatro pasan. El título queda en al menos 8.94:1 a 320 px, 10.72:1 a 390 px y 10.12:1 a 1440 px, tomando el menor valor medido en los dos idiomas (TK-24).
+- **Aviso visible (TK-25).** Al revisar las capturas, Hugo pidió que los dos «no llegó» destacaran. La prueba `test_los_whatsapp_que_no_llegaron_usan_el_aviso_amarillo` falló primero en Chromium y WebKit (pendiente y enviado ya iban en gris; «no llegó» también). Con `data-estado` y la regla del aviso de «Monto distinto al pedido», pasa: solo los «no llegó» usan `--aviso-fondo` y `--aviso-texto`.
+
+### Puertas
+
+| Puerta | Resultado |
+|---|---|
+| `python3 .claude/skills/frontend-verificar/revisar_diseno.py web` | `diseño: ok` después del ajuste de contraste. |
+| `uv run --directory backend pytest ../web -q` | 751 aprobadas y 119 omitidas en Chromium y WebKit. La corrida final tardó 394.79 s con la escritura de bytecode desactivada. |
+| `uv run --directory backend pytest -q` | 535 aprobadas y 80 omitidas, en una copia sin `.env` ni `PRUEBAS_DATABASE_URL`. |
+| Backend con PostgreSQL 17 desechable | 609 aprobadas y 6 fallas conocidas de `test_migraciones_postgres.py` (#196). |
+| `uv run --directory backend ruff check .` | Aprobado. |
+| `uv run --directory backend ruff format --check .` | 63 archivos ya formateados. |
+| `uv run --directory backend ruff check --config pyproject.toml ../web` | Aprobado. |
+| `uv run --directory backend ruff format --config pyproject.toml --check ../web` | 36 archivos ya formateados. |
+| Capturas con `capturar.py` | 18 de `main` y 18 de F6, revisadas sin errores de consola. |
+| Recorrido con teclado | Aprobado en Chromium y WebKit. Anuncio inicial audible pendiente de comprobación. |
+
+Las seis fallas de #196 corresponden a cinco comparaciones con la lista antigua de migraciones y a un error del separador SQL de la prueba. `test_cupones.py` pasó en la copia aislada. La variante con el `.env` de desarrollo se dejó fuera para evitar usar su base. Ambas corridas del backend emitieron una advertencia de Starlette sobre la deprecación de `httpx` con `TestClient`. La suite web emitió una advertencia de pytest sobre una fixture de sesión del complemento.
+
+Una corrida web intermedia encontró un `.pyc` generado en la carpeta de `frontend-verificar` y falló al comparar las copias de la skill. Tras retirar ese archivo, pasaron las 21 pruebas de skills y la suite completa quedó en verde.
+
+### Capturas
+
+Se capturaron `celular`, `espera-celular` y `recibo-celular` desde `main` (`cd2ff40`) y desde F6, en español e inglés, a 320 × 640, 390 × 844 y 1440 × 900. Se usó `capturar.py` con movimiento reducido y un lanzador temporal que añadió los recorridos de espera y recibo **del cobro al celular**. En F6 ambos se capturaron con resultado `no_llego` para revisar las líneas más largas. Solo se ve el sufijo ficticio del celular.
+
+Los PNG quedaron en `antes/` y `despues/` bajo `/private/tmp/pago-facil-f6.NUHXhi1V/capturas/`. Los tres archivos `comparativa-*.png` reúnen las vistas por ancho. La [lista de revisión](../../docs/frontend/LISTA_DE_REVISION.md#f6-whatsapp-en-la-web-2026-12-09) quedó marcada para F6.
+
+### Recorrido manual
+
+1. En el simulado, escribe un monto y abre «Enviar al celular». Comprueba que el foco está en «Celular». Con Tab pasa a «Avisar también por WhatsApp» y con Espacio desmarca y vuelve a marcar la casilla. Con otro Tab pasa a «Enviar cobro» y activa el botón con Enter. El anillo de foco de la casilla y del botón midió 3 px en ambos navegadores.
+2. En «Cobro en espera», simula el aviso pendiente, enviado y no llegado. Comprueba que el último estado mantiene el cobro vigente. Con la casilla desmarcada, comprueba que la espera omite la línea y que el cobro se envía solo por CoDi.
+3. Simula el pago primero. Comprueba el monto y «Confirmación por WhatsApp pendiente». Después emite `whatsapp` con `confirmacion: "no_llego"`. El recibo debe conservar el foco en el control activo y mostrar «Pagado, sin confirmar al cliente» sin repetir el sonido.
+4. Con lector de pantalla, escucha la primera línea al abrir la espera y al aparecer el recibo. En Chromium y WebKit, la inspección detectó que cada región `status` queda expuesta con su primer texto ya escrito. Las actualizaciones posteriores sí cambian el texto de una región que ya está expuesta. El primer anuncio puede omitirse. La sesión de automatización carecía de permiso de Accesibilidad de macOS para verificarlo con VoiceOver. [Regiones activas de ARIA](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions#live_regions)
+
+### Commit sugerido
+
+```text
+feat(007): casilla y estado del aviso por WhatsApp en la web (F6)
+```

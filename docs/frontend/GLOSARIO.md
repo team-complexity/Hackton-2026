@@ -21,6 +21,9 @@ Términos del sistema de diseño y cómo se llaman en el código.
 | Cielo | Degradado de la portada, del pago recibido y de las páginas aparte | `--cielo` |
 | Cobro activo / detenido | Degradados de fondo con un cobro en curso / vencido o con error | `--cobro-activo`, `--cobro-detenido` |
 | Control | Botón, campo, tecla, selector o casilla | `--r-control`, `--alto-control` |
+| Avisar también por WhatsApp | Casilla marcada al abrir el formulario de un cobro al celular | `.casilla-whatsapp`, `data-prueba="avisar-whatsapp"` |
+| Aviso por WhatsApp | Estado del mensaje del cobro o su enlace en la espera | `data-prueba="aviso-whatsapp"`, `whatsapp.aviso` |
+| Confirmación por WhatsApp | Estado del mensaje de pago al cliente en el recibo | `data-prueba="confirmacion-whatsapp"`, `whatsapp.confirmacion` |
 | `data-prueba` | Atributo que las pruebas usan para encontrar elementos; no se renombra sin cambiar la prueba | `data-prueba="…"` |
 | Demo | Vista o dato de ejemplo, sin efecto real | `vista-demo`, `.etiqueta-demo` |
 | Ficha de sección | Cuadro blanco con el icono de la sección | `.ficha-seccion` |
