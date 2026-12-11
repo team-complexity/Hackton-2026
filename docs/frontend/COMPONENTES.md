@@ -210,6 +210,7 @@ Anillo de 28 px con borde `--linea` y la parte superior en `--tinta`, que gira e
 | Toca para activar el sonido | `--cobalto` | Arriba, centrado | Desaparece al tocarlo |
 | Pagos anteriores | `--tinta` con `--sombra-flotante` | Fijos arriba, apilados | No desplazan la vista |
 | Monto distinto al pedido | `--aviso-fondo` | Dentro del recibo | «Pediste…, recibiste…» |
+| WhatsApp que no llegó | `--aviso-fondo` | Dentro de la espera o del recibo del cobro al celular | Solo con `no_llego`; pendiente y enviado van en `--gris`. `role="status"` |
 
 ### Pastilla de aviso y etiqueta demo
 

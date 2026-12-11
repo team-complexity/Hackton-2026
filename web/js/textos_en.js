@@ -126,6 +126,7 @@ export const INGLES = {
 
   // Cobro al celular
   Celular: "Phone number",
+  "Avisar también por WhatsApp": "Also notify via WhatsApp",
   "Enviar cobro": "Send charge",
   "Crear enlace de pago": "Create payment link",
   "Volver al cobro": "Back to charge",
@@ -133,6 +134,13 @@ export const INGLES = {
   "Enviando…": "Sending…",
   "Cobro en espera": "Waiting for payment",
   "Celular terminado en": "Phone ending in",
+  "Aviso por WhatsApp pendiente": "WhatsApp notice pending",
+  "Aviso enviado por WhatsApp": "Notice sent via WhatsApp",
+  "El aviso de WhatsApp no llegó. Avisa al cliente por otro medio.":
+    "The WhatsApp notice didn't arrive. Let your customer know another way.",
+  "Confirmación por WhatsApp pendiente": "WhatsApp confirmation pending",
+  "Confirmación enviada por WhatsApp": "Confirmation sent via WhatsApp",
+  "Pagado, sin confirmar al cliente": "Paid, not confirmed to the customer",
   "Enlace de pago": "Payment link",
   "Copiar enlace": "Copy link",
   "Compartir enlace": "Share link",

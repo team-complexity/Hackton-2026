@@ -198,6 +198,9 @@ export class Escucha {
     fuente.addEventListener("estado", (evento) => {
       this._aplicar_evento(fuente, evento);
     });
+    fuente.addEventListener("whatsapp", (evento) => {
+      this._aplicar_evento(fuente, evento);
+    });
     fuente.addEventListener("pago", (evento) => {
       if (this._fuente !== fuente || this._terminada) {
         return;
@@ -314,6 +317,7 @@ export class Escucha {
     }
     this._parar_consulta();
     this._consulta_en_curso = true;
+    const whatsapp_antes = this.cobro?.whatsapp;
     console.info(`escucha ${this.id}: consulta`);
     const resultado = await (consulta ?? ver_cobro(this.id));
     this._consulta_en_curso = false;
@@ -321,7 +325,14 @@ export class Escucha {
       return;
     }
     if (resultado.cobro) {
-      const cobro = resultado.cobro;
+      let cobro = resultado.cobro;
+      if (
+        this.cobro?.whatsapp && this.cobro.whatsapp !== whatsapp_antes &&
+        cobro.hora_servidor === this.cobro.hora_servidor
+      ) {
+        // El servidor da la hora en segundos. La consulta pudo salir antes del evento.
+        cobro = { ...cobro, whatsapp: this.cobro.whatsapp };
+      }
       if (
         cobro.hora_servidor != null &&
         cobro.fin_ventana != null &&
@@ -419,6 +430,7 @@ export class Escuchas {
    * @param {{
    *   recuperado: (cobro: object, en_pantalla: boolean) => void,
    *   pagado: (pago: object, cobro: object) => void,
+   *   whatsapp: (cobro: object) => void,
    *   anterior: (pago: object, cobro: object) => void,
    *   cancelado: (cobro: object) => void,
    *   reconectando: (visible: boolean) => void,
@@ -733,6 +745,9 @@ export class Escuchas {
       return;
     }
     const nuevos = this._avisados.nuevos(aviso.cobro);
+    if (en_pantalla && aviso.cobro.whatsapp && nuevos.length === 0) {
+      this._vistas.whatsapp(aviso.cobro);
+    }
     for (const pago of nuevos) {
       if (!this._sin_sonido && !this._vistas.silenciado?.(pago, aviso.cobro)) {
         this._vistas.sonido(pago, aviso.cobro);

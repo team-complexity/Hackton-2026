@@ -1,3 +1,7 @@
+---
+actualizado: 2026-12-09
+---
+
 # Matriz de estados web (#41)
 
 Alcance: `web/` (PWA de cobro). Describe el manejo implementado; la aprobación final del copy y la validación con personas/lectores de pantalla siguen pendientes.
@@ -26,11 +30,24 @@ Alcance: `web/` (PWA de cobro). Describe el manejo implementado; la aprobación 
 | Vencido sin espera | Fin de ventana/condición aplicable | Oculta espera | Nuevo cobro | `ocultar_espera` |
 | Fin escucha QR sin vencimiento | 24h de avisos vivos | QR sigue visible, aviso fin de escucha, sin Cancelar pendiente | Nuevo cobro / descarga | #41/#33 relacionados |
 
+## Flujo de cobro al celular
+
+| Estado | Disparador | Qué se ve | Cómo se sale |
+|---|---|---|---|
+| Formulario vacío | Abrir «Enviar al celular» | Campo vacío con foco y casilla de WhatsApp marcada | Escribir el celular y elegir si avisar por WhatsApp |
+| Envío en curso | Pulsar «Enviar cobro» o «Crear enlace de pago» en el formulario | «Enviando…» o «Creando enlace…». Casilla y botones desactivados | Esperar la respuesta |
+| Error del filtro de direcciones | El concepto o nombre del negocio parece una dirección y se pidió WhatsApp | Mensaje 422 traducido. El formulario conserva la elección de la casilla. | Corregir el concepto en Cobrar o desmarcar y volver a enviar solo por CoDi |
+| Cobro en espera | El servidor acepta el cobro | Monto, últimos cuatro dígitos y cuenta regresiva. Si se pidió WhatsApp, la línea dice si el aviso está pendiente, se envió o no llegó. | Esperar el pago o usar las acciones del cobro. Si el aviso falla, el cobro sigue vigente. |
+| Sin conexión | Se pierde la red | Aviso global. La espera conserva el último estado del aviso. | La escucha recupera el estado al reconectar. Si falló una solicitud, se puede reintentar. |
+| Sin sesión | La sesión no es válida | Acceso de PAGO FÁCIL | Iniciar sesión |
+
 ## Flujo: Pago recibido
 
 | Estado | Disparador | UI actual | Reintento / salida | Notas |
 |---|---|---|---|---|
 | Pago recibido | Evento pago | Región `Pago recibido`, foco y anuncio vivo del monto | Nuevo cobro; Mostrar QR otra vez si vigente | animación + sonido/vibración; respeta movimiento reducido |
+| Confirmación por WhatsApp | Cobro al celular pagado con aviso solicitado | El recibo muestra la confirmación pendiente, enviada o «Pagado, sin confirmar al cliente». | Nuevo cobro | El evento `whatsapp` actualiza la línea del recibo y conserva el foco. |
+| Confirmación sin conexión | Se pierde la red con el recibo abierto | Aviso global y último estado de confirmación conocido | Esperar la reconexión o hacer un nuevo cobro | La confirmación se actualiza cuando la web vuelve a recibir el estado. |
 | Pago distinto al pedido | `monto_distinto` | Mensaje “Pediste…, recibiste…” | Igual | |
 | Pagos acumulados | `numero >= 2` | “Pago n” y total recibido | Igual | |
 | Mostrar QR otra vez | Usuario toca botón y QR vigente | Vuelve a vista QR | Espera más pagos | `puede_reabrir_qr` |

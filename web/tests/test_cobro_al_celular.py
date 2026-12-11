@@ -153,7 +153,7 @@ def test_el_cobro_al_celular_manda_el_dispositivo(pagina: Page, servidor: Servid
     peticiones = [cuerpo for metodo, ruta, cuerpo in servidor.peticiones if ruta == _RUTA]
     assert len(peticiones) == 1 and isinstance(peticiones[0], dict)
     assert dispositivo and peticiones[0]["dispositivo"] == dispositivo
-    assert "avisar_whatsapp" not in peticiones[0]
+    assert peticiones[0]["avisar_whatsapp"] is True
 
 
 def test_pedir_el_enlace_muestra_la_direccion_para_copiar_y_compartir(

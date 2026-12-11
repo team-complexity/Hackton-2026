@@ -2,6 +2,11 @@ import { poner, traducir_pagina } from "./i18n.js";
 import { cobrar_activo } from "./teclado.js";
 
 const buscar = (raiz, nombre) => raiz.querySelector(`[data-prueba="${nombre}"]`);
+const AVISOS_WHATSAPP = {
+  pendiente: "Aviso por WhatsApp pendiente",
+  enviado: "Aviso enviado por WhatsApp",
+  no_llego: "El aviso de WhatsApp no llegó. Avisa al cliente por otro medio.",
+};
 
 /** Desactiva el envío con monto libre o sin vencimiento (spec 007, RF-067, RF-081). */
 export function actualizar_boton_celular(boton, aviso, expresion, duracion) {
@@ -14,7 +19,7 @@ export function actualizar_boton_celular(boton, aviso, expresion, duracion) {
   }
 }
 
-/** Crea la captura del celular dentro de la pantalla de cobro (spec 007, RF-004, RF-057). */
+/** Crea el formulario de cobro al celular (spec 007, RF-004, RF-057, RF-065). */
 export function crear_vista_celular() {
   const vista = document.createElement("section");
   vista.dataset.prueba = "vista-celular";
@@ -30,6 +35,10 @@ export function crear_vista_celular() {
       <input id="celular" data-prueba="celular" type="tel" inputmode="numeric"
         aria-describedby="mensaje-celular">
       <p id="mensaje-celular" role="status" aria-live="polite"></p>
+      <label class="casilla-whatsapp">
+        <span data-i18n>Avisar también por WhatsApp</span>
+        <input type="checkbox" data-prueba="avisar-whatsapp" checked>
+      </label>
       <button type="submit" data-prueba="confirmar-celular" data-i18n>Enviar cobro</button>
       <button type="button" data-prueba="respaldo-celular" data-i18n hidden>Crear enlace de pago</button>
       <button type="button" data-prueba="volver-celular" data-i18n>Volver al cobro</button>
@@ -43,6 +52,7 @@ export function crear_vista_celular() {
 export function conectar_formulario_celular(vista, { solicitar, creado, volver }) {
   const formulario = vista.querySelector("form");
   const campo = buscar(vista, "celular");
+  const casilla = buscar(vista, "avisar-whatsapp");
   const confirmar = buscar(vista, "confirmar-celular");
   const respaldo = buscar(vista, "respaldo-celular");
   const regresar = buscar(vista, "volver-celular");
@@ -59,12 +69,14 @@ export function conectar_formulario_celular(vista, { solicitar, creado, volver }
       return;
     }
     campo.readOnly = true;
+    casilla.disabled = true;
     confirmar.disabled = true;
     regresar.disabled = true;
     respaldo.hidden = true;
     poner(mensaje, con_respaldo ? "Creando enlace…" : "Enviando…");
-    const resultado = await solicitar(campo.value, con_respaldo ? "enlace" : undefined);
+    const resultado = await solicitar(campo.value, con_respaldo ? "enlace" : undefined, casilla.checked);
     campo.readOnly = false;
+    casilla.disabled = false;
     confirmar.disabled = false;
     regresar.disabled = false;
     if (resultado.cobro) {
@@ -108,6 +120,7 @@ export function crear_vista_espera_celular() {
     <p data-prueba="espera-celular-concepto"></p>
     <p data-prueba="espera-celular-destino" hidden><span data-i18n>Celular terminado en</span> <span data-ultimos4></span></p>
     <p class="cuenta-celular" data-prueba="espera-celular-cuenta"></p>
+    <p data-prueba="aviso-whatsapp" role="status" hidden></p>
     <button type="button" data-prueba="pedir-enlace" data-i18n>Crear enlace de pago</button>
     <p data-prueba="mensaje-enlace" role="status" aria-live="polite"></p>
     <div data-prueba="enlace-creado" hidden>
@@ -144,6 +157,12 @@ export function pintar_espera_celular(vista, datos) {
     /^[0-9]{4}$/.test(datos.celular_ultimos4) ? datos.celular_ultimos4 : "";
   fijar_texto(destino.querySelector("[data-ultimos4]"), ultimos4);
   destino.hidden = ultimos4 === "";
+
+  const aviso = buscar(vista, "aviso-whatsapp");
+  const texto_aviso = AVISOS_WHATSAPP[datos.whatsapp?.aviso] ?? "";
+  aviso.hidden = texto_aviso === "";
+  aviso.dataset.estado = texto_aviso === "" ? "" : datos.whatsapp.aviso;
+  poner(aviso, texto_aviso);
 
   const url = datos.enlace_url ?? "";
   const campo = buscar(vista, "enlace-url");

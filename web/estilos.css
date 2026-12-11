@@ -191,8 +191,8 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
 .avisos p { color: var(--gris); }
 .avisos p:not(:empty) { margin-bottom: var(--e-2); }
 .avisos button { min-height: var(--alto-compacto); margin: 0 var(--e-2) var(--e-2) 0; padding: 0 var(--e-4); border-radius: var(--r-control); background: var(--hoja); font-weight: 600; }
-.bocina { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); min-height: var(--alto-compacto); font-weight: 600; }
-.bocina input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--tinta); }
+:is(.bocina, .casilla-whatsapp) { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); min-height: var(--alto-compacto); font-weight: 600; }
+:is(.bocina, .casilla-whatsapp) input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--tinta); }
 
 /* Cobro en curso: el fondo lleva el estado; los datos van en la hoja. */
 #vistas > :is([data-prueba="vista-generando"], [data-prueba="vista-qr"]) { background: var(--cobro-activo); }
@@ -226,6 +226,11 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
 /* Pago recibido */
 [data-prueba="vista-pagado"] { overflow: hidden; background-color: var(--negro); background-image: var(--cielo); color: var(--sobre-oscuro); }
 .celebracion { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: var(--e-2); min-height: 56dvh; padding: var(--e-5) var(--e-5) var(--e-6); text-align: center; }
+@media (max-width: 1023px) {
+  /* La altura del recibo con WhatsApp no debe aclarar el fondo del título ni del monto. */
+  [data-prueba="vista-pagado"]:has([data-prueba="confirmacion-whatsapp"]:not([hidden])) { background-image: var(--grano); }
+  [data-prueba="vista-pagado"]:has([data-prueba="confirmacion-whatsapp"]:not([hidden])) .celebracion { background-image: var(--cielo); }
+}
 .sello-pago { display: grid; place-items: center; width: 104px; height: 104px; margin: auto; border-radius: 50%; background: var(--hoja); box-shadow: var(--sombra-objeto); }
 [data-prueba="palomita-pago"] { width: 56px; height: 56px; fill: none; stroke: var(--tinta); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 [data-prueba="palomita-pago"] path { stroke-dasharray: 24; stroke-dashoffset: 0; }
@@ -234,8 +239,7 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
 .recibo { display: flex; flex-direction: column; gap: var(--e-3); padding: var(--e-5) var(--e-4) var(--e-6); text-align: center; }
 .recibo > p:empty { display: none; }
 [data-prueba="pagado-concepto"] { font-size: var(--t-l); font-weight: 600; }
-:is([data-prueba="pagado-detalles-celular"], [data-prueba="pagado-numero"], [data-prueba="pagado-total"]) { color: var(--gris); }
-[data-prueba="pagado-distinto"] { padding: var(--e-3) var(--e-4); border-radius: var(--r-control); background: var(--aviso-fondo); color: var(--aviso-texto); font-weight: 600; }
+:is([data-prueba="pagado-detalles-celular"], [data-prueba="confirmacion-whatsapp"], [data-prueba="pagado-numero"], [data-prueba="pagado-total"]) { color: var(--gris); }
 @media (prefers-reduced-motion: no-preference) {
   [data-prueba="vista-pagado"].pago-animado { animation: confirmar-pago 600ms ease-out; }
   .pago-animado [data-prueba="palomita-pago"] path { animation: dibujar-palomita 600ms ease-out; }
@@ -266,6 +270,8 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
 .vista-a-distancia :is([role="status"], [role="alert"]) { font-size: var(--t-s); text-align: center; color: var(--gris); }
 .vista-a-distancia :is([role="status"], [role="alert"]):empty { display: none; }
 .vista-a-distancia [role="alert"] { color: var(--alerta); }
+/* Aviso dentro de la hoja: va después del gris de los estados para ganarle (spec 007, F6). */
+:is([data-prueba="pagado-distinto"], :is([data-prueba="aviso-whatsapp"], [data-prueba="confirmacion-whatsapp"])[data-estado="no_llego"]) { padding: var(--e-3) var(--e-4); border-radius: var(--r-control); background: var(--aviso-fondo); color: var(--aviso-texto); font-weight: 600; }
 [data-prueba="enlace-creado"] { display: flex; flex-direction: column; gap: var(--e-2); }
 .monto-celular { font-size: var(--t-monto); font-weight: 600; text-align: center; letter-spacing: -0.035em; }
 .monto-celular ~ p:not([role]) { text-align: center; }
