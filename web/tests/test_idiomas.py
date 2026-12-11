@@ -141,7 +141,10 @@ def test_en_ingles_no_queda_espanol_en_el_cobro_ni_en_las_demos(
     for seccion in ["inicio", "historial", "cuentas", "cupones", "premium", "chatbot"]:
         boton = "panel-inicio" if seccion == "inicio" else f"demo-{seccion}"
         pagina.evaluate(f"""() => document.querySelector('[data-prueba="{boton}"]').click()""")
-        expect(pagina.locator(f'[data-demo="{seccion}"]')).to_be_visible()
+        # El historial ya es real (spec 006, #39): su marca es vista-historial, no data-demo.
+        marca = "vista-historial" if seccion == "historial" else f'data-demo="{seccion}"'
+        selector = f'[data-prueba="{marca}"]' if seccion == "historial" else f"[{marca}]"
+        expect(pagina.locator(selector)).to_be_visible()
         _sin_espanol(pagina)
 
     pagina.evaluate("""() => document.querySelector('[data-prueba="demo-ir-cobro"]').click()""")

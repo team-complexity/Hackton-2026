@@ -5,9 +5,9 @@ description: "Lista de tareas por fase para Spec 006: Cuenta del negocio e histo
 # Tasks: Cuenta del negocio e historial (Spec 006)
 
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-09
-- **Plan**: [plan.md](plan.md), estado: Borrador el 2026-12-09
+- **Plan**: [plan.md](plan.md), aprobado por su dueño (confirmado por el solicitante el 2026-12-09)
 - **Fecha**: 2026-12-09
-- **Estado**: `F1 y F2 terminadas en main (PR #167, #175); F3 (#38) y F4 (#39) pendientes`
+- **Estado**: `F1 y F2 terminadas en main (PR #167, #175); F3 cerrada en backend (T006) y F4 implementada en la web (T007, T008); T009 (validación manual con cobros reales) pendiente de autorización de Hugo`
 - **Entrada**: `specs/006-cuenta-negocio-historial/`: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/` y `quickstart.md`
 
 ---
@@ -34,25 +34,26 @@ description: "Lista de tareas por fase para Spec 006: Cuenta del negocio e histo
 
 ### Pruebas de F3 (primero)
 
-- [ ] T003 [P] [US2] Escribir pruebas de `GET /api/historial` (filtros `fecha` en `America/Mexico_City`, `estado`, `limite` 1–100, errores `422` y aislamiento entre negocios `RF-005`) en `backend/tests/test_historial.py`
+- [X] T003 [P] [US2] Escribir pruebas de `GET /api/historial` (filtros `fecha` en `America/Mexico_City`, `estado`, `limite` 1–100, errores `422` y aislamiento entre negocios `RF-005`) en `backend/tests/test_historial.py`
   - **RF**: RF-005, RF-007, RF-008, RF-009, RF-010, RF-018
   - **Dep.**: T002
   - **Hecho cuando**: pruebas fallan antes de crear `backend/app/historial.py`
-- [ ] T004 [P] [US3] Escribir pruebas de `GET /api/historial/corte` (suma solo pagos confirmados reales, monto distinto y múltiples pagos, medianoche en `America/Mexico_City` con `RelojFalso`, conteo pendientes/vencidos/cancelados, ahorro 3.5 %) y `GET /api/historial/exportar.csv` (protección contra inyección de fórmulas `RF-017`) en `backend/tests/test_historial.py`
+- [X] T004 [P] [US3] Escribir pruebas de `GET /api/historial/corte` (suma solo pagos confirmados reales, monto distinto y múltiples pagos, medianoche en `America/Mexico_City` con `RelojFalso`, conteo pendientes/vencidos/cancelados, ahorro 3.5 %) y `GET /api/historial/exportar.csv` (protección contra inyección de fórmulas `RF-017`) en `backend/tests/test_historial.py`
   - **RF**: RF-011, RF-012, RF-013, RF-017, RF-018
   - **Dep.**: T002
   - **Hecho cuando**: pruebas fallan antes de implementar corte y CSV
 
 ### Implementación de F3
 
-- [ ] T005 [US2] [US3] Implementar `AlmacenHistorialEnMemoria`, `AlmacenHistorialPostgres` (sobre `historial_transacciones` y `pagos`), cálculo de corte en `America/Mexico_City`, sanitización CSV y router `incluir_historial` en `backend/app/historial.py`, registrándolo en `backend/app/main.py`
+- [X] T005 [US2] [US3] Implementar `AlmacenHistorialEnMemoria`, `AlmacenHistorialPostgres` (sobre `historial_transacciones` y `pagos`), cálculo de corte en `America/Mexico_City`, sanitización CSV y router `incluir_historial` en `backend/app/historial.py`, registrándolo en `backend/app/main.py`
   - **RF**: RF-005, RF-007–RF-013, RF-017, RF-018
   - **Dep.**: T003, T004
   - **Hecho cuando**: T003 y T004 pasan en verde
-- [ ] T006 Cierre de F3: `pytest`, `ruff check` y `ruff format --check` en verde + sección F3 en `verification-guide.md`
+- [X] T006 Cierre de F3: `pytest`, `ruff check` y `ruff format --check` en verde + sección F3 en `verification-guide.md`
   - **RF**: —
   - **Dep.**: T005
   - **Hecho cuando**: backend en verde y listo para F4
+  - **Cierre (2026-12-10)**: suite backend completa 546 pasaron y 80 omitidas; `ruff check` y `ruff format --check` en verde en `web`, `backend/app` y los archivos de F3. Pendiente honesto: `PRUEBAS_DATABASE_URL` no estaba configurada, así que el SQL de `AlmacenHistorialPostgres` sigue sin validar contra un PostgreSQL real (las pruebas de base de datos se omiten, como antes).
 
 ---
 
@@ -60,14 +61,14 @@ description: "Lista de tareas por fase para Spec 006: Cuenta del negocio e histo
 
 ### Pruebas de F4 (primero)
 
-- [ ] T007 [P] [US2] [US3] Escribir pruebas Playwright en 320 px de la pantalla de historial (corte del día arriba con ahorro 3.5 %, selector de fecha, filtro por estado, lista ordenada, actualización al recibir pago y estados carga/error/vacío) en `web/tests/test_historial_web.py`
+- [X] T007 [P] [US2] [US3] Escribir pruebas Playwright en 320 px de la pantalla de historial (corte del día arriba con ahorro 3.5 %, selector de fecha, filtro por estado, lista ordenada, actualización al recibir pago y estados carga/error/vacío) en `web/tests/test_historial_web.py`
   - **RF**: RF-014, RF-015, RF-016
   - **Dep.**: T006
   - **Hecho cuando**: pruebas Playwright fallan antes de implementar `web/js/historial.js`
 
 ### Implementación y cierre de F4
 
-- [ ] T008 [US2] [US3] Implementar vista real de historial y corte del día (sin `innerHTML`, 320 px+, botón opcional de descarga CSV) en `web/js/historial.js` y conectarla en `web/js/app.js` reemplazando la vista demo de historial
+- [X] T008 [US2] [US3] Implementar vista real de historial y corte del día (sin `innerHTML`, 320 px+, botón opcional de descarga CSV) en `web/js/historial.js` y conectarla en `web/js/app.js` reemplazando la vista demo de historial
   - **RF**: RF-014, RF-015, RF-016, RF-017
   - **Dep.**: T007
   - **Hecho cuando**: T007 pasa en verde

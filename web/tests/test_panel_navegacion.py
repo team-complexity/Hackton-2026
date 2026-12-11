@@ -24,14 +24,15 @@ def test_navegacion_panel_conserva_cobro_y_vistas_demo(
     )
 
     navegacion.locator('[data-prueba="demo-historial"]').click()
-    expect(pagina.locator('[data-prueba="demo-titulo"]')).to_contain_text("Historial y corte")
-    expect(pagina.locator('[data-prueba="demo-aviso"]')).to_contain_text("Vista demo")
+    # El historial ya es real (spec 006, #39): sin aviso de demo ni datos ficticios.
+    expect(pagina.locator('[data-prueba="historial-titulo"]')).to_contain_text("Historial y corte")
+    expect(pagina.locator('[data-prueba="vista-historial"]')).to_be_visible()
     expect(pagina.locator("#breadcrumb")).to_have_text("Historial")
     expect(navegacion.locator('[aria-current="page"]')).to_have_attribute(
         "data-prueba", "demo-historial"
     )
 
-    pagina.locator('[data-prueba="demo-volver"]').click()
+    pagina.locator('[data-prueba="historial-volver"]').click()
     expect(pagina.locator('[data-prueba="vista-teclado"]')).to_be_visible()
     expect(pagina.locator("#breadcrumb")).to_have_text("Cobrar")
     expect(navegacion.locator('[aria-current="page"]')).to_have_attribute(

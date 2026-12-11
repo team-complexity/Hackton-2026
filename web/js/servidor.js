@@ -269,3 +269,51 @@ async function pedir_aviso(ruta, estado_de_exito, cuerpo) {
     clearTimeout(espera);
   }
 }
+
+/**
+ * Pide el historial de cobros del negocio (spec 006, RF-007, RF-008).
+ *
+ * @param {string} fecha `AAAA-MM-DD`
+ * @param {string | null} estado filtro por estado, o null para todos
+ * @returns {Promise<{ datos?: object, sin_conexion?: boolean, mensaje?: string }>}
+ */
+export function pedir_historial(fecha, estado) {
+  const parametros = new URLSearchParams({ fecha });
+  if (estado) {
+    parametros.set("estado", estado);
+  }
+  return pedir_historial_o_corte(`/api/historial?${parametros}`);
+}
+
+/**
+ * Pide el corte del día del negocio (spec 006, RF-011).
+ *
+ * @param {string} fecha `AAAA-MM-DD`
+ * @returns {Promise<{ datos?: object, sin_conexion?: boolean, mensaje?: string }>}
+ */
+export function pedir_corte(fecha) {
+  const parametros = new URLSearchParams({ fecha });
+  return pedir_historial_o_corte(`/api/historial/corte?${parametros}`);
+}
+
+async function pedir_historial_o_corte(ruta) {
+  try {
+    const respuesta = await fetch(direccion(ruta), {
+      cache: "no-store",
+      credentials: "include",
+    });
+    if (respuesta.status === 401) {
+      avisar_sesion_vencida();
+      return { sin_conexion: true };
+    }
+    const datos = await respuesta.json().catch(() => null);
+    if (respuesta.status === 200 && datos) {
+      return { datos };
+    }
+    return {
+      mensaje: typeof datos?.detail === "string" ? datos.detail : MENSAJE_SIN_CONEXION,
+    };
+  } catch {
+    return { sin_conexion: true };
+  }
+}
