@@ -49,6 +49,7 @@ from app.config import RAIZ_BACKEND, Configuracion, obtener_configuracion
 from app.cupones import incluir_cupones
 from app.entregas import incluir_entregas
 from app.eventos import Difusor, LimiteDeCanales, LimitePorIp
+from app.historial import incluir_historial
 from app.notificaciones import Mensajero, Notificador
 from app.origen import OrigenEnPosts
 from app.pey import ClientePey, ErrorPey
@@ -478,6 +479,8 @@ def crear_app(
             detalle = "La solicitud no es válida"
         elif path.startswith("/api/auth/"):
             detalle = "Los datos de acceso no son válidos."
+        elif path.startswith("/api/historial"):
+            detalle = "Los filtros del historial no son válidos."
         else:
             detalle = "Los datos del cobro no son válidos."
         return JSONResponse(status_code=422, content={"detail": detalle})
@@ -830,6 +833,7 @@ def crear_app(
         reloj_de_la_app,
         autenticar=cuenta_autenticada,
     )
+    incluir_historial(app, almacen_de_la_app, reloj_de_la_app, autenticar=cuenta_autenticada)
 
     if config.carpeta_web:
         # Relativa a backend/, no a la carpeta desde la que arrancó uvicorn (DP-21).

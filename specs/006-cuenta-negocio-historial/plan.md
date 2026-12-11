@@ -3,7 +3,7 @@
 - **Rama**: `feature/134-spec-006-cuenta-negocio-historial`
 - **Fecha**: 2026-12-09
 - **Spec**: [spec.md](spec.md), estado: Aprobada el 2026-12-09 (`E-1`, `E-2`, `P-1`)
-- **Estado del plan**: `Borrador`
+- **Estado del plan**: `Aprobado por su dueño (confirmado por el solicitante, 2026-12-09)`
 - **Entrada**: la spec de `specs/006-cuenta-negocio-historial/spec.md`
 
 ---
@@ -66,6 +66,7 @@ specs/006-cuenta-negocio-historial/
 ├── contracts/
 │   └── historial-y-corte.md
 ├── quickstart.md
+├── verification-guide.md
 ├── checklists/
 │   └── requirements.md
 └── tasks.md
@@ -134,8 +135,8 @@ Detalle en [data-model.md](data-model.md). Sin migraciones nuevas: lee `historia
 |---|---|---|---|---|
 | F1 | #24, #30 | Hugo / Miguel | Registro, login, logout y sesiones | Hecha en `main` (PR #167) |
 | F2 | #169 | Juan | Vista `historial_transacciones` (`0008`) | Hecha en `main` (PR #175) |
-| F3 | #38 | Hugo / Leonel | `backend/app/historial.py` (`GET /api/historial`, `/corte`, `/exportar.csv`) y `test_historial.py` | Pendiente |
-| F4 | #39 | Miguel / Leonel | `web/js/historial.js` (reemplaza demo) y `test_historial_web.py` | Pendiente |
+| F3 | #38 | Hugo / Leonel | `backend/app/historial.py` (`GET /api/historial`, `/corte`, `/exportar.csv`) y `test_historial.py` | Implementada; T006 pendiente de cierre por Ruff y PostgreSQL sin configurar |
+| F4 | #39 | Miguel / Leonel | `web/js/historial.js` (reemplaza demo) y `test_historial_web.py` | Implementada (T007, T008); falta T009, la validación manual con cobros reales |
 
 ---
 
@@ -186,7 +187,7 @@ Sin excepciones a la constitución.
 
 ## 13. Aprobación
 
-- [ ] Plan aprobado por su dueño antes de ejecutar `tasks.md`.
+- [X] Plan aprobado por su dueño antes de ejecutar `tasks.md` (confirmado por el solicitante el 2026-12-09).
 
 ---
 
@@ -195,3 +196,5 @@ Sin excepciones a la constitución.
 | # | Fecha | Qué | Por qué | Afecta |
 |---|---|---|---|---|
 | TK-1 | 2026-12-09 | F1 (#24, #30) y F2 (#169) ya integradas en `main` | Construidas antes de consolidar la spec 006 | `backend/app/autenticacion.py`, `0008_asistente_e_historial.sql` |
+| TK-2 | 2026-12-09 | F3 implementada y suite backend validada; cierre de T006 aún pendiente | Registrar el estado verificable sin declarar como exitosos los chequeos bloqueados | `backend/app/historial.py`, `backend/app/main.py`, `backend/tests/test_historial.py` |
+| TK-3 | 2026-12-10 | F3 cerrada (T006) y F4 implementada (T007, T008): pantalla real de historial y corte en `web/js/historial.js`, conectada en `app.js` y refrescada al llegar un pago; falta T009 (cobros reales, con autorización de Hugo) | Cerrar #39/#38 sin la validación manual, que no depende del código | `web/js/historial.js`, `web/js/app.js`, `web/tests/test_historial_web.py` |
