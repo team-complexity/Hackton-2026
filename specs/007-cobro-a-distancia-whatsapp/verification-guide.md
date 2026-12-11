@@ -542,7 +542,8 @@ Verificación del 2026-12-09 en `feature/48-whatsapp-web`, con el servidor simul
 | `uv run --directory backend ruff check --config pyproject.toml ../web` | Aprobado. |
 | `uv run --directory backend ruff format --config pyproject.toml --check ../web` | 36 archivos ya formateados. |
 | Capturas con `capturar.py` | 18 de `main` y 18 de F6, revisadas sin errores de consola. |
-| Recorrido con teclado | Aprobado en Chromium y WebKit. Anuncio inicial audible pendiente de comprobación. |
+| Recorrido con teclado | Aprobado en Chromium y WebKit. |
+| VoiceOver en Safari (2026-12-10) | Aprobado: se escuchan la primera línea de la espera y del recibo, y cada cambio. |
 
 Las seis fallas de #196 corresponden a cinco comparaciones con la lista antigua de migraciones y a un error del separador SQL de la prueba. `test_cupones.py` pasó en la copia aislada. La variante con el `.env` de desarrollo se dejó fuera para evitar usar su base. Ambas corridas del backend emitieron una advertencia de Starlette sobre la deprecación de `httpx` con `TestClient`. La suite web emitió una advertencia de pytest sobre una fixture de sesión del complemento.
 
@@ -559,7 +560,7 @@ Los PNG quedaron en `antes/` y `despues/` bajo `/private/tmp/pago-facil-f6.NUHXh
 1. En el simulado, escribe un monto y abre «Enviar al celular». Comprueba que el foco está en «Celular». Con Tab pasa a «Avisar también por WhatsApp» y con Espacio desmarca y vuelve a marcar la casilla. Con otro Tab pasa a «Enviar cobro» y activa el botón con Enter. El anillo de foco de la casilla y del botón midió 3 px en ambos navegadores.
 2. En «Cobro en espera», simula el aviso pendiente, enviado y no llegado. Comprueba que el último estado mantiene el cobro vigente. Con la casilla desmarcada, comprueba que la espera omite la línea y que el cobro se envía solo por CoDi.
 3. Simula el pago primero. Comprueba el monto y «Confirmación por WhatsApp pendiente». Después emite `whatsapp` con `confirmacion: "no_llego"`. El recibo debe conservar el foco en el control activo y mostrar «Pagado, sin confirmar al cliente» sin repetir el sonido.
-4. Con lector de pantalla, escucha la primera línea al abrir la espera y al aparecer el recibo. En Chromium y WebKit, la inspección detectó que cada región `status` queda expuesta con su primer texto ya escrito. Las actualizaciones posteriores sí cambian el texto de una región que ya está expuesta. El primer anuncio puede omitirse. La sesión de automatización carecía de permiso de Accesibilidad de macOS para verificarlo con VoiceOver. [Regiones activas de ARIA](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions#live_regions)
+4. Con lector de pantalla, escucha la primera línea al abrir la espera y al aparecer el recibo. En Chromium y WebKit, la inspección detectó que cada región `status` queda expuesta con su primer texto ya escrito. Las actualizaciones posteriores sí cambian el texto de una región que ya está expuesta. El primer anuncio podía omitirse, y la sesión de automatización no tenía permiso de Accesibilidad de macOS para comprobarlo. El 2026-12-10 Hugo lo escuchó con VoiceOver en Safari, con el simulado: «Aviso por WhatsApp pendiente» al abrir la espera, después «enviado» y la línea completa de «no llegó»; en el recibo, «Confirmación por WhatsApp pendiente» y después «Pagado, sin confirmar al cliente». [Regiones activas de ARIA](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions#live_regions)
 
 ### Commit sugerido
 
