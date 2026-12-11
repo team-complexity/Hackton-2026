@@ -60,9 +60,20 @@ Alcance: `web/` (PWA de cobro). Describe el manejo implementado; la aprobación 
 | Error del cobro en pantalla | Canal informa que ya no existe | Región `Error de cobro`, alerta y foco | `Reintentar` consulta el mismo ID; `Nuevo cobro` vuelve al teclado | #41; no crea un cobro nuevo |
 | Sin conexión navegación | Service worker fallback navegación | `sin_conexion.html` | Enlace `Reintentar` | offline shell |
 
+## Flujo: Historial y corte del día (spec 006, #39)
+
+| Estado | Disparador | UI actual | Reintento / salida | Notas |
+|---|---|---|---|---|
+| Cargando | Abrir Historial o cambiar fecha/filtro | `Cargando tu historial…` con `role=status` | Espera respuesta | `historial.js` |
+| Con datos | 200 en corte e historial | Corte destacado (total, pagos, conteos, ahorro), lista, Descargar CSV | Cambiar fecha o filtro; llega un pago y se vuelve a consultar | `historial-corte-total`, `historial-movimiento` |
+| Vacío | Sin cobros en fecha/filtros | `No hay cobros en esta fecha con estos filtros.` con `role=status` | Cambiar fecha o filtro | |
+| Error sin datos | 503/422/red en la primera carga | Mensaje de error `role=alert` y botón Reintentar | Reintentar la consulta | |
+| Sin conexión con datos | Falla la actualización habiendo datos | Conserva la última respuesta y avisa que puede estar desactualizada | Reintentar al volver la red (banner global) | Ficha de #39 |
+| Sin sesión | 401 en la consulta | Recarga a la pantalla de acceso | Iniciar sesión | Evento `sesion-vencida` |
+
 ## Huecos / siguientes AC
 
 - Aprobación de copy final y diseño por producto; los mensajes actuales son consistentes pero no sustituyen esa aprobación.
 - Política de reintento automático vs manual en QR activo tras reconexión fallida prolongada.
-- Estados de carga/skeleton para futuras pantallas (historial, cuentas, cupones, premium, chatbot).
+- Estados de carga/skeleton para futuras pantallas (cuentas, cupones, premium, chatbot).
 - Criterio visual QA para desktop/mobile en cada estado (mockups/AC).

@@ -144,13 +144,13 @@ Cada vista es una `<section>` dentro de `#vistas`, con su `data-prueba` y un tí
 
 ## 3. Secciones de demostración
 
-`vista-demo` con `data-demo` igual a `historial`, `cuentas`, `cupones`, `premium` o `chatbot`. Muestran funciones que aún no tienen datos reales; todo está marcado como ejemplo (FE-14).
+`vista-demo` con `data-demo` igual a `cuentas`, `cupones`, `premium` o `chatbot`. Muestran funciones que aún no tienen datos reales; todo está marcado como ejemplo (FE-14).
 
 **Composición común:** cabecera de sección con su acento → hoja con el cuerpo → «Volver al cobro». En escritorio, cabecera y hoja de hasta 1040 px con las tarjetas en dos columnas.
 
+El historial dejó de ser demostración (spec 006, #39): es la vista real `vista-historial` de `web/js/historial.js`, con el mismo acento `--azul` y la misma composición de sección. Su corte del día va en la tarjeta destacada; abajo van el selector de fecha, el filtro por estado y los movimientos reales del negocio, con estados de carga, error, sin conexión y vacío ([ESTADOS](../../web/ESTADOS.md)).
+
 | Sección | Acento | Tarjeta destacada | Contenido |
-|---|---|---|---|
-| Historial | `--azul` | Corte del día | Filtros segmentados, búsqueda, movimientos (3 columnas en escritorio) |
 | Cuentas | `--cian` | Cuenta principal | Dos cuentas, botones para elegir una, aviso de que no cambia el cobro real |
 | Cupones | `--violeta` | Descuento ilustrativo | «Mostrar enlace ficticio» y su estado |
 | Premium | `--ambar` | Premium (ejemplo) | Plan actual y Premium lado a lado, «Simular interés» |

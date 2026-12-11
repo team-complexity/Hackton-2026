@@ -11,6 +11,7 @@ import {
 } from "./cuenta.js";
 import { anunciar, bocina_encendida, desbloquear_voz, fijar_bocina } from "./bocina.js";
 import { descargar_qr } from "./descarga.js";
+import { mostrar_historial, refrescar_historial_si_abierto } from "./historial.js";
 import { enlazar, montar_selector, poner, t, traducir_pagina } from "./i18n.js";
 import { pintar_iconos } from "./iconos.js";
 import { Escuchas } from "./escucha.js";
@@ -341,6 +342,7 @@ function mostrar_pago_en_pantalla(pago, cobro) {
   estado.qr_reabierto = false;
   const ahora = Date.now() / 1000;
   pintar_pagado(cobro, pago, puede_reabrir_qr(cobro, diferencia_cuenta, ahora));
+  refrescar_historial_si_abierto();
 }
 
 /**
@@ -352,6 +354,7 @@ function mostrar_pago_en_pantalla(pago, cobro) {
  * @returns {void}
  */
 function mostrar_pago_anterior(pago, cobro, reabrir = false) {
+  refrescar_historial_si_abierto();
   const clave = `${cobro.id}:${pago.numero}`;
   const anterior = avisos_anteriores_por_pago.get(clave);
   if (anterior) {
@@ -1107,15 +1110,19 @@ function al_click_demo(evento) {
   if (boton.closest("#navegacion-panel")) {
     abrir_mas(false);
   }
-  if (prueba === "demo-volver" || prueba === "demo-ir-cobro") {
+  if (prueba === "demo-volver" || prueba === "demo-ir-cobro" || prueba === "historial-volver") {
     volver_al_teclado();
     actualizar_panel("cobrar");
     return;
   }
+  if (prueba === "demo-historial" || prueba === "demo-ir-historial") {
+    // El historial ya es real (spec 006, #39); la navegación conserva su nombre.
+    mostrar_historial();
+    actualizar_panel("historial");
+    return;
+  }
   const mapa = {
     "panel-inicio": "inicio",
-    "demo-historial": "historial",
-    "demo-ir-historial": "historial",
     "demo-cuentas": "cuentas",
     "demo-cupones": "cupones",
     "demo-premium": "premium",
@@ -1199,46 +1206,6 @@ function conectar_mas() {
   });
 }
 
-/** Actualiza los filtros sobre los movimientos ficticios ya renderizados. */
-function actualizar_historial_demo(filtro) {
-  const botones = document.querySelectorAll('button[data-prueba^="demo-historial-filtro-"]');
-  if (filtro) {
-    for (const boton of botones) {
-      boton.setAttribute(
-        "aria-pressed",
-        boton.getAttribute("data-prueba") === `demo-historial-filtro-${filtro}` ? "true" : "false",
-      );
-    }
-  }
-  const seleccionado = document.querySelector(
-    'button[data-prueba^="demo-historial-filtro-"][aria-pressed="true"]',
-  );
-  const estado = seleccionado?.getAttribute("data-prueba")?.replace(
-    "demo-historial-filtro-",
-    "",
-  ) ?? "todos";
-  const campo = document.querySelector('[data-prueba="demo-historial-busqueda"]');
-  const consulta = campo instanceof HTMLInputElement ? campo.value.trim().toLocaleLowerCase() : "";
-  let cantidad = 0;
-  for (const movimiento of document.querySelectorAll('[data-prueba="demo-movimiento"]')) {
-    const coincide_estado = estado === "todos" || movimiento.getAttribute("data-estado") === estado;
-    const coincide_texto = !consulta || movimiento.textContent.toLocaleLowerCase().includes(consulta);
-    movimiento.hidden = !(coincide_estado && coincide_texto);
-    cantidad += Number(!movimiento.hidden);
-  }
-  const resultados = document.querySelector('[data-prueba="demo-historial-resultados"]');
-  if (resultados instanceof HTMLElement) {
-    const frase = cantidad === 1
-      ? "Mostrando {cantidad} movimiento de ejemplo."
-      : "Mostrando {cantidad} movimientos de ejemplo.";
-    poner(resultados, frase, { cantidad });
-  }
-  const vacio = document.querySelector('[data-prueba="demo-historial-vacio"]');
-  if (vacio instanceof HTMLElement) {
-    vacio.hidden = cantidad !== 0;
-    poner(vacio, "Sin resultados de ejemplo para estos filtros.");
-  }
-}
 
 /**
  * Interacciones locales para pantallas demo/mock.
@@ -1258,22 +1225,6 @@ function manejar_accion_demo(prueba) {
     for (const boton of document.querySelectorAll('button[data-prueba^="demo-cuenta-"]')) {
       boton.setAttribute("aria-pressed", boton.getAttribute("data-prueba") === prueba ? "true" : "false");
     }
-    return;
-  }
-  if (prueba.startsWith("demo-historial-filtro-")) {
-    actualizar_historial_demo(prueba.replace("demo-historial-filtro-", ""));
-    return;
-  }
-  if (prueba === "demo-historial-buscar") {
-    actualizar_historial_demo("");
-    return;
-  }
-  if (prueba === "demo-historial-limpiar") {
-    const campo = document.querySelector('[data-prueba="demo-historial-busqueda"]');
-    if (campo instanceof HTMLInputElement) {
-      campo.value = "";
-    }
-    actualizar_historial_demo("");
     return;
   }
   if (prueba === "demo-cupon-mostrar") {

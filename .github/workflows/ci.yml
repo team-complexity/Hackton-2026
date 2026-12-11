@@ -89,6 +89,7 @@ jobs:
       - env:
           PRUEBAS_DATABASE_URL: postgresql://postgres:prueba@localhost:5432/postgres
         run: |
+          set -o pipefail
           uv run pytest -q -rs | tee salida-pytest.txt
           if grep -q "Sin PRUEBAS_DATABASE_URL" salida-pytest.txt; then
             exit 1

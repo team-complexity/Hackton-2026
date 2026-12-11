@@ -29,6 +29,7 @@ Términos del sistema de diseño y cómo se llaman en el código.
 | Ficha de sección | Cuadro blanco con el icono de la sección | `.ficha-seccion` |
 | Grano | Ruido fino sobre cada degradado | `--grano` |
 | Hoja | Superficie blanca de datos y controles | `.hoja`, `--hoja` |
+| Historial real | Cobros del negocio y corte del día, con datos del servidor (spec 006, #39) | `vista-historial`, `web/js/historial.js` |
 | Importe | Zona de Cobrar que muestra la expresión y el monto tecleado | `.importe`, `data-prueba="monto"` |
 | Luces | Degradados difusos teñidos por el acento | `--luces` |
 | Más | Pestaña que abre el menú con las demás secciones | `data-prueba="panel-mas"`, `#mas-secciones` |

@@ -34,8 +34,7 @@ MENSAJE_SIN_REGISTRO = (
 )
 MENSAJE_FALLO = "La versión 0002 falló y no se aplicó nada de ella (UndefinedTable)."
 MENSAJE_NADA = "No había nada que aplicar."
-VERSIONES_ANTERIORES_A_0007 = ["0001", "0002", "0003", "0004", "0005", "0006"]
-VERSIONES_ACTUALES = [*VERSIONES_ANTERIORES_A_0007, "0007"]
+VERSIONES_ACTUALES = sorted(archivo.name[:4] for archivo in CARPETA_MIGRACIONES.glob("*.sql"))
 MENSAJE_DATOS = "Los datos de prueba solo se cargan en la base local."
 
 
@@ -166,6 +165,23 @@ def _correr_script(url: str, script: str) -> None:
 
 def _sql_de(nombre: str) -> str:
     return (CARPETA_MIGRACIONES / nombre).read_text(encoding="utf-8")
+
+
+def _aplicar_hasta(url: str, carpeta: Path, ultima: str) -> list[str]:
+    """Aplica en ``url`` las migraciones hasta ``ultima`` (incluida) y devuelve sus versiones.
+
+    Copia esas migraciones a ``carpeta`` para que no corran las más nuevas: así una
+    prueba de una migración vieja no choca con vistas que se crearon después (#196).
+    """
+    versiones = []
+    for archivo in sorted(CARPETA_MIGRACIONES.glob("*.sql")):
+        if archivo.name[:4] <= ultima:
+            (carpeta / archivo.name).write_bytes(archivo.read_bytes())
+            versiones.append(archivo.name[:4])
+    codigo, _texto = _ejecutar(url, "aplicar", carpeta=carpeta, entorno="local")
+    assert codigo == 0
+    assert _versiones(url) == versiones
+    return versiones
 
 
 def _exige_sin_permiso(url: str, rol: str, tabla: str, orden: str) -> None:
@@ -447,11 +463,11 @@ def _rechaza_check(url: str, sentencia: str, nombre: str) -> None:
         conexion.close()
 
 
-def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(base_vacia: str) -> None:
+def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(
+    base_vacia: str, tmp_path: Path
+) -> None:
     """0004 se repite, admite expira_en null y cierra la vista (spec 004, RF-008, RF-009)."""
-    codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
-    assert codigo == 0
-    assert _versiones(base_vacia) == VERSIONES_ACTUALES
+    _aplicar_hasta(base_vacia, tmp_path, "0004")
     sql_0004 = _sql_de("0004_cobros_sin_vencimiento.sql")
     with _conectar(base_vacia) as conexion:
         conexion.execute(sql_0004)
@@ -510,15 +526,13 @@ def test_migracion_0004_es_idempotente_y_admite_cobro_sin_vencimiento(base_vacia
         ) == [(False,)]
 
 
-def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str) -> None:
+def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str, tmp_path: Path) -> None:
     """0005 queda anotada una sola vez y su SQL se puede correr otra vez (spec 005, T005)."""
-    codigo, _texto = _ejecutar(base_vacia, "aplicar", entorno="local")
-    assert codigo == 0
-    assert _versiones(base_vacia) == VERSIONES_ACTUALES
-    codigo, texto = _ejecutar(base_vacia, "aplicar")
+    versiones = _aplicar_hasta(base_vacia, tmp_path, "0005")
+    codigo, texto = _ejecutar(base_vacia, "aplicar", carpeta=tmp_path)
     assert codigo == 0
     assert MENSAJE_NADA in texto
-    assert _versiones(base_vacia) == VERSIONES_ACTUALES
+    assert _versiones(base_vacia) == versiones
     sql_0005 = _sql_de("0005_notificaciones.sql")
     with _conectar(base_vacia) as conexion:
         conexion.execute(sql_0005)
@@ -530,18 +544,14 @@ def test_migracion_0005_corre_una_vez_y_se_puede_repetir(base_vacia: str) -> Non
 
 def test_la_0007_se_lista_y_conserva_los_cobros_existentes(base_vacia: str, tmp_path: Path) -> None:
     """Aplica la 0007 sobre una base que ya tiene QR y pagos (spec 007, RF-005, RF-060)."""
-    for archivo in sorted(CARPETA_MIGRACIONES.glob("*.sql")):
-        if archivo.name[:4] in VERSIONES_ANTERIORES_A_0007:
-            (tmp_path / archivo.name).write_bytes(archivo.read_bytes())
-
-    codigo, _ = _ejecutar(base_vacia, "aplicar", carpeta=tmp_path, entorno="local")
-    assert codigo == 0
-    assert _versiones(base_vacia) == VERSIONES_ANTERIORES_A_0007
-    _correr_script(base_vacia, (CARPETA_MIGRACIONES.parent / "datos_de_prueba.sql").read_text())
+    _aplicar_hasta(base_vacia, tmp_path, "0006")
+    # Solo las secciones A y B: la C usa tablas de la 0008, que aquí todavía no existen (#196).
+    datos = (CARPETA_MIGRACIONES.parent / "datos_de_prueba.sql").read_text(encoding="utf-8")
+    _correr_script(base_vacia, datos.split("-- C.")[0])
 
     codigo, texto = _ejecutar(base_vacia, "estado")
     assert codigo == 0
-    assert "Pendientes: 0007." in texto
+    assert "Pendientes: 0007" in texto
     assert (CARPETA_MIGRACIONES / "0007_cobro_a_distancia.sql").is_file()
     codigo, _ = _ejecutar(base_vacia, "aplicar")
     assert codigo == 0

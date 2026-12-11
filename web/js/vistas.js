@@ -476,7 +476,7 @@ function texto_monto(valor) {
 /**
  * @param {string | null} nombre
  */
-function mostrar_solo(nombre) {
+export function mostrar_solo(nombre) {
   const raiz = document.getElementById("vistas");
   if (!raiz) {
     return;
@@ -1000,10 +1000,6 @@ function contenido_demo(nombre) {
   cuerpo.className = "demo-cuerpo";
 
   const defs = {
-    historial: {
-      t: "Historial y corte del día",
-      c: demo_historial(),
-    },
     cuentas: {
       t: "Varias cuentas",
       c: demo_cuentas(),
@@ -1119,73 +1115,6 @@ function contenedor_demo(clase) {
   const contenedor = document.createElement("div");
   contenedor.className = clase;
   return contenedor;
-}
-
-function movimiento_demo(hora, estado, detalle) {
-  const movimiento = tarjeta_demo(() => `${hora} · ${t(estado)}`, detalle, {
-    simbolo: estado === "Pagado" ? "recibido" : "espera",
-  });
-  movimiento.classList.add("demo-movimiento");
-  movimiento.setAttribute("data-prueba", "demo-movimiento");
-  movimiento.setAttribute("data-estado", estado.toLowerCase());
-  return movimiento;
-}
-
-function demo_historial() {
-  const filtros = contenedor_demo("demo-filtros");
-  for (const [valor, etiqueta] of [
-    ["todos", "Todos"],
-    ["pagado", "Pagados"],
-    ["pendiente", "Pendientes"],
-  ]) {
-    const boton = boton_demo(etiqueta, `demo-historial-filtro-${valor}`);
-    boton.classList.add("demo-filtro");
-    boton.setAttribute("aria-pressed", valor === "todos" ? "true" : "false");
-    filtros.append(boton);
-  }
-
-  const busqueda = contenedor_demo("demo-busqueda");
-  const campo = campo_demo("Buscar movimientos de ejemplo", "search", "", "demo-historial-busqueda");
-  const entrada = campo.querySelector("input");
-  if (entrada instanceof HTMLInputElement) {
-    atributo(entrada, "placeholder", "Hora, concepto o estado");
-    entrada.maxLength = 60;
-  }
-  busqueda.append(
-    campo,
-    boton_demo("Buscar", "demo-historial-buscar"),
-    boton_demo("Limpiar", "demo-historial-limpiar"),
-  );
-
-  const resultados = texto_demo("3 movimientos de ejemplo");
-  resultados.setAttribute("data-prueba", "demo-historial-resultados");
-  resultados.className = "demo-estado";
-  resultados.setAttribute("role", "status");
-  resultados.setAttribute("aria-live", "polite");
-  const movimientos = contenedor_demo("demo-lista-movimientos");
-  movimientos.append(
-    movimiento_demo("10:32", "Pagado", () => `$50.00 · ${t("Tacos")}`),
-    movimiento_demo("10:45", "Pagado", () => `$25.00 · ${t("Agua")}`),
-    movimiento_demo("11:10", "Pendiente", () => `$50.00 · ${t("Sin concepto")}`),
-  );
-  const vacio = texto_demo("No hay movimientos de ejemplo con esos filtros.");
-  vacio.setAttribute("data-prueba", "demo-historial-vacio");
-  vacio.setAttribute("role", "status");
-  vacio.className = "demo-vacio";
-  vacio.hidden = true;
-
-  return [
-    tarjeta_demo("Corte del día (ejemplo)", "$125.00 · 3 cobros · datos ficticios", {
-      simbolo: "historial",
-      destacada: true,
-    }),
-    filtros,
-    busqueda,
-    resultados,
-    movimientos,
-    vacio,
-    texto_demo("El historial real, los filtros, el corte horario y la exportación requieren API."),
-  ];
 }
 
 function demo_cuentas() {
@@ -1337,7 +1266,7 @@ function demo_inicio() {
       caja(
         "mosaicos",
         mosaico("Ir a cobrar", "demo-ir-cobro", "cobrar"),
-        mosaico("Ver historial demo", "demo-ir-historial", "historial"),
+        mosaico("Ver historial", "demo-ir-historial", "historial"),
       ),
     ),
     caja("actividad", encabezado, lista),

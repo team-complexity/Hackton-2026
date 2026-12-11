@@ -181,6 +181,30 @@ export const INGLES = {
   "Vista demo · Datos ficticios; no modifica cobros ni información real.":
     "Demo view · Made-up data; it doesn't change real charges or information.",
   "Historial y corte del día": "History and daily close",
+  // Historial real (spec 006, #39)
+  "Corte del día": "Daily close",
+  "{cantidad} pagos recibidos": "{cantidad} payments received",
+  "{cantidad} pendientes": "{cantidad} pending",
+  "{cantidad} vencidos": "{cantidad} expired",
+  "{cantidad} cancelados": "{cantidad} cancelled",
+  "Ahorro estimado frente a tarjeta: {monto}": "Estimated savings vs. card terminal: {monto}",
+  Fecha: "Date",
+  Vencidos: "Expired",
+  Cancelados: "Cancelled",
+  "Cargando tu historial…": "Loading your history…",
+  "No se pudo cargar el historial. Inténtalo otra vez.": "Couldn't load your history. Please try again.",
+  "Sin conexión. Ves la última consulta que se cargó.":
+    "No connection. You're seeing the last loaded query.",
+  "No hay cobros en esta fecha con estos filtros.":
+    "There are no charges on this date with these filters.",
+  "Descargar CSV": "Download CSV",
+  Vencido: "Expired",
+  Cancelado: "Cancelled",
+  "QR en caja": "QR at the counter",
+  "Cobro al celular": "Charge to phone",
+  WhatsApp: "WhatsApp",
+  "Con cupón": "With coupon",
+  "Ver historial": "See history",
   "Varias cuentas": "Multiple accounts",
   "Cupones por pagar con QR": "Coupons for paying by QR",
   "Plan Premium": "Premium plan",
@@ -193,22 +217,9 @@ export const INGLES = {
   Pendientes: "Pending",
   Pagado: "Paid",
   Pendiente: "Pending",
-  "Buscar movimientos de ejemplo": "Search sample transactions",
-  "Hora, concepto o estado": "Time, description or status",
-  Buscar: "Search",
-  Limpiar: "Clear",
-  "3 movimientos de ejemplo": "3 sample transactions",
-  "Mostrando {cantidad} movimiento de ejemplo.": "Showing {cantidad} sample transaction.",
-  "Mostrando {cantidad} movimientos de ejemplo.": "Showing {cantidad} sample transactions.",
-  "No hay movimientos de ejemplo con esos filtros.": "No sample transactions match those filters.",
-  "Sin resultados de ejemplo para estos filtros.": "No sample results for these filters.",
-  "Corte del día (ejemplo)": "Daily close (sample)",
-  "$125.00 · 3 cobros · datos ficticios": "$125.00 · 3 charges · made-up data",
   Tacos: "Tacos",
   Agua: "Water",
   "Sin concepto": "No description",
-  "El historial real, los filtros, el corte horario y la exportación requieren API.":
-    "Real history, filters, shift close and export need the API.",
   "Cuenta principal": "Main account",
   "Cuenta sucursal": "Branch account",
   "Demo: {cuenta} seleccionada; los cobros reales no cambian.":
@@ -262,7 +273,6 @@ export const INGLES = {
   "3 cobros hoy y $50.00 pendientes (ejemplo)": "3 charges today and $50.00 pending (sample)",
   "Movimientos de ejemplo": "Sample transactions",
   "Ir a cobrar": "Go to charge",
-  "Ver historial demo": "See demo history",
 
   // Mensajes del servidor (backend/app)
   "Inicia sesión para continuar": "Log in to continue",
@@ -271,6 +281,11 @@ export const INGLES = {
   "Ese correo ya tiene una cuenta": "That email already has an account",
   "Los datos de acceso no son válidos.": "The sign-in details aren't valid.",
   "Los datos del cobro no son válidos.": "The charge details aren't valid.",
+  "Los filtros del historial no son válidos.": "Those history filters aren't valid.",
+  "No se pudo consultar el historial. Intenta de nuevo.":
+    "We couldn't load your history. Try again.",
+  "Hiciste muchas consultas seguidas. Espera un minuto e inténtalo de nuevo.":
+    "Too many queries in a row. Wait a minute and try again.",
   "No se pudo crear la cuenta. Intenta de nuevo.": "We couldn't create the account. Try again.",
   "No se pudo validar el acceso. Intenta de nuevo.": "We couldn't check your sign-in. Try again.",
   "No se pudo iniciar la sesión. Intenta de nuevo.": "We couldn't log you in. Try again.",

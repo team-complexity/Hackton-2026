@@ -220,3 +220,33 @@ def test_foco_de_teclado_muestra_un_indicador_visible(
         }"""
     )
     assert resultado == {"visible": True, "ancho": "3px", "estilo": "solid"}
+
+
+@pytest.mark.only_browser("chromium")
+def test_doble_toque_en_el_teclado_no_hace_zoom_y_el_pellizco_sigue(
+    pagina: Page, servidor: ServidorSimulado
+) -> None:
+    """#161: `touch-action: manipulation` en los botones; el viewport permite zoom al 200 %."""
+    _preparar(pagina, servidor)
+
+    resultado = pagina.evaluate(
+        """() => {
+          const tecla = document.querySelector('[data-prueba="tecla-7"]');
+          const boton_sesion = document.getElementById("cerrar-sesion");
+          const viewport = document.querySelector('meta[name="viewport"]');
+          return {
+            tecla: getComputedStyle(tecla).touchAction,
+            sesion: getComputedStyle(boton_sesion).touchAction,
+            contenido: viewport?.getAttribute("content") ?? "",
+          };
+        }"""
+    )
+    # manipulation conserva el pellizco pero apaga el zoom por doble toque (#161, #42).
+    assert resultado["tecla"] == "manipulation"
+    assert resultado["sesion"] == "manipulation"
+    assert "user-scalable=no" not in resultado["contenido"]
+    assert "maximum-scale" not in resultado["contenido"]
+
+    # Y en la práctica: tocar el 7 dos veces seguidas escribe 77 sin zoom.
+    tocar(pagina, "tecla-7", "tecla-7")
+    expect(pagina.locator('[data-prueba="monto"]')).to_have_text("$77")
