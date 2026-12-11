@@ -76,6 +76,7 @@ input[readonly] { color: var(--gris); }
 /* Tarjeta destacada: la cifra o el dato clave de la vista. Luces difusas teñidas por --acento. */
 :root { --acento: var(--azul); }
 [data-demo="historial"] { --acento: var(--azul); }
+[data-prueba="vista-historial"] { --acento: var(--azul); }
 [data-demo="cuentas"] { --acento: var(--cian); }
 [data-demo="cupones"] { --acento: var(--violeta); }
 [data-demo="premium"] { --acento: var(--ambar); }
@@ -316,6 +317,19 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
 .demo-texto:empty { display: none; }
 [data-prueba="demo-volver"] { align-self: stretch; }
 
+/* Historial real (spec 006, #39): mismas piezas que las secciones demo */
+.cabecera-seccion [data-prueba="historial-titulo"] { color: var(--sobre-oscuro); }
+[data-prueba="historial-titulo"] { font-size: var(--t-xl); font-weight: 600; line-height: 1.15; }
+.historial-controles { display: flex; flex-wrap: wrap; align-items: end; gap: var(--e-3); }
+.historial-controles .demo-filtros { flex: 1 1 16rem; }
+.historial-corte-total { margin-top: var(--e-1); font-size: var(--t-xl); font-weight: 600; }
+.historial-corte { align-items: flex-start; }
+[data-prueba="historial-filtros"] .boton-demo { flex: 1 0 auto; white-space: nowrap; }
+.historial-error { display: grid; gap: var(--e-2); justify-items: start; }
+.historial-error[hidden] { display: none; }
+.historial-descargar { display: inline-block; align-self: start; padding: var(--e-2) var(--e-4); border-radius: var(--r-control); background: var(--tecla); color: var(--tinta); text-decoration: none; }
+[data-prueba="historial-volver"] { align-self: stretch; }
+
 /* Inicio de demostración */
 [data-demo="inicio"] .hoja-demo { gap: 0; padding: 0; background: var(--abismo); color: var(--sobre-oscuro); }
 [data-demo="inicio"] [data-prueba="demo-aviso"] { margin: var(--e-4) var(--e-4) 0; background: var(--velo); color: var(--sobre-oscuro); }
@@ -459,6 +473,8 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
 
   /* Secciones: cabecera de color y hoja con rejilla de tarjetas, en una columna ancha. */
   #vistas > [data-prueba="vista-demo"]:not([data-demo="inicio"]) { align-items: center; padding: var(--e-6) var(--e-6) var(--e-7); overflow-y: auto; }
+  #vistas > [data-prueba="vista-historial"] { align-items: center; padding: var(--e-6) var(--e-6) var(--e-7); overflow-y: auto; }
+  .cabecera-seccion [data-prueba="historial-titulo"] { font-size: 2.5rem; letter-spacing: -0.02em; }
   .cabecera-seccion { flex: none; flex-direction: row; width: min(100%, 1040px); align-items: center; gap: var(--e-5); padding: var(--e-7) var(--e-7) calc(var(--r-hoja) + var(--e-7)); border-radius: var(--r-hoja) var(--r-hoja) 0 0; }
   .cabecera-seccion [data-prueba="demo-titulo"] { font-size: 2.5rem; letter-spacing: -0.02em; }
   .ficha-seccion { width: 72px; height: 72px; border-radius: var(--r-tarjeta); }

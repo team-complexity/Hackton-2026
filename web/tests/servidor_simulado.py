@@ -14,9 +14,12 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as hora_minima
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
@@ -266,6 +269,7 @@ class ServidorSimulado:
         self._avisos: dict[str, tuple[int, dict[str, object]]] = {}
         self._sonidos: dict[str, tuple[int, str | bytes]] = {}
         self._demora_cancelar = 0.0
+        self._error_historial: int | None = None
         self._config_js: str | None = None
         self._rechazos: dict[str, int] = {}
         self._canales_mudos: set[str] = set()
@@ -343,6 +347,7 @@ class ServidorSimulado:
             self._avisos.clear()
             self._sonidos.clear()
             self._demora_cancelar = 0.0
+            self._error_historial = None
             self._config_js = None
             self._rechazos.clear()
             self._canales_mudos.clear()
@@ -392,6 +397,11 @@ class ServidorSimulado:
         with self._candado:
             cobro = self._desde_dict(datos)
             return self._publico(cobro, None if hora_servidor is None else int(hora_servidor))
+
+    def responder_historial(self, codigo: int | None) -> None:
+        """Fuerza un error en las rutas de historial hasta el próximo reinicio (spec 006)."""
+        with self._candado:
+            self._error_historial = codigo
 
     def demorar_cancelar(self, segundos: float) -> None:
         """El próximo POST …/cancelar espera antes de responder (spec 002, T050)."""
@@ -619,6 +629,117 @@ class ServidorSimulado:
             respuesta = Response(status_code=204)
             respuesta.delete_cookie("pago_facil_sesion", httponly=True, samesite="lax")
             return respuesta
+
+        def _rango_del_dia(fecha_texto: str | None) -> tuple[date, int, int]:
+            zona = ZoneInfo("America/Mexico_City")
+            if fecha_texto:
+                dia = date.fromisoformat(fecha_texto)
+            else:
+                dia = datetime.fromtimestamp(self._hora, zona).date()
+            desde = int(datetime.combine(dia, hora_minima.min, tzinfo=zona).timestamp())
+            hasta = int(
+                datetime.combine(dia + timedelta(days=1), hora_minima.min, tzinfo=zona).timestamp()
+            )
+            return dia, desde, hasta
+
+        def _filas_historial(desde: int, hasta: int) -> list[dict[str, object]]:
+            with self._candado:
+                cobros = list(self._guardados.values())
+                hora = self._hora
+            filas = []
+            for cobro in cobros:
+                if not desde <= cobro.creado_en < hasta:
+                    continue
+                total = sum(
+                    (Decimal(str(pago["monto_recibido"])) for pago in cobro.pagos), Decimal("0")
+                )
+                monto = total if cobro.pagos else Decimal(str(cobro.monto or 0))
+                fila: dict[str, object] = {
+                    "cobro_id": cobro.id,
+                    "fecha": datetime.fromtimestamp(cobro.creado_en, UTC).isoformat(),
+                    "monto": f"{monto.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP):.2f}",
+                    "estado": _estado(cobro, hora),
+                    "concepto": cobro.concepto,
+                    "canal": cobro.canal,
+                    "uso_cupon": False,
+                    "_orden": cobro.creado_en,
+                }
+                filas.append(fila)
+            filas.sort(key=lambda fila: int(fila["_orden"]), reverse=True)
+            for fila in filas:
+                del fila["_orden"]
+            return filas
+
+        @api.get("/api/historial")
+        async def ver_historial(request: Request) -> JSONResponse:
+            """Historial simulado del negocio (spec 006, contrato de historial)."""
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
+            with self._candado:
+                error = self._error_historial
+            if error is not None:
+                return JSONResponse(
+                    {"detail": "No se pudo consultar el historial. Intenta de nuevo."},
+                    status_code=error,
+                )
+            fecha_texto = request.query_params.get("fecha")
+            estado = request.query_params.get("estado")
+            try:
+                dia, desde, hasta = _rango_del_dia(fecha_texto)
+            except ValueError:
+                return JSONResponse(
+                    {"detail": "Los filtros del historial no son válidos."}, status_code=422
+                )
+            filas = _filas_historial(desde, hasta)
+            if estado:
+                filas = [fila for fila in filas if fila["estado"] == estado]
+            return JSONResponse({"fecha": dia.isoformat(), "cobros": filas})
+
+        @api.get("/api/historial/corte")
+        async def ver_corte(request: Request) -> JSONResponse:
+            """Corte del día simulado desde los pagos guardados (spec 006)."""
+            if not self._sesion_activa():
+                return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
+            with self._candado:
+                error = self._error_historial
+            if error is not None:
+                return JSONResponse(
+                    {"detail": "No se pudo consultar el historial. Intenta de nuevo."},
+                    status_code=error,
+                )
+            try:
+                dia, desde, hasta = _rango_del_dia(request.query_params.get("fecha"))
+            except ValueError:
+                return JSONResponse(
+                    {"detail": "Los filtros del historial no son válidos."}, status_code=422
+                )
+            with self._candado:
+                cobros = list(self._guardados.values())
+            total = Decimal("0")
+            numero = 0
+            for cobro in cobros:
+                for pago in cobro.pagos:
+                    if desde <= int(pago["pagado_en"]) < hasta:
+                        total += Decimal(str(pago["monto_recibido"]))
+                        numero += 1
+            conteos = {"pendientes": 0, "vencidos": 0, "cancelados": 0}
+            for fila in _filas_historial(desde, hasta):
+                clave = {"pendiente": "pendientes", "vencido": "vencidos"}.get(str(fila["estado"]))
+                if clave:
+                    conteos[clave] += 1
+                elif fila["estado"] == "cancelado":
+                    conteos["cancelados"] += 1
+            ahorro = (total * Decimal("0.035")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            return JSONResponse(
+                {
+                    "fecha": dia.isoformat(),
+                    "zona_horaria": "America/Mexico_City",
+                    "total_cobrado": f"{total:.2f}",
+                    "numero_de_pagos": numero,
+                    **conteos,
+                    "ahorro_estimado": f"{ahorro:.2f}",
+                }
+            )
 
         @api.post("/api/cobros")
         async def crear_cobro(request: Request) -> Response:

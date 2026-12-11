@@ -18,32 +18,6 @@ def _abrir_demo(pagina: Page, herramienta: str) -> None:
     destino.click()
 
 
-def test_historial_filtra_busca_y_muestra_estado_vacio(
-    pagina: Page, servidor: ServidorSimulado
-) -> None:
-    abrir(pagina, servidor)
-    _abrir_demo(pagina, "historial")
-    movimientos = pagina.locator('[data-prueba="demo-movimiento"]:visible')
-    expect(movimientos).to_have_count(3)
-
-    pagina.locator('[data-prueba="demo-historial-filtro-pagado"]').click()
-    expect(movimientos).to_have_count(2)
-    pagina.locator('[data-prueba="demo-historial-filtro-pendiente"]').click()
-    expect(movimientos).to_have_count(1)
-
-    pagina.locator('[data-prueba="demo-historial-busqueda"]').fill("sin coincidencias")
-    pagina.locator('[data-prueba="demo-historial-buscar"]').click()
-    expect(movimientos).to_have_count(0)
-    expect(pagina.locator('[data-prueba="demo-historial-vacio"]')).to_be_visible()
-    expect(pagina.locator('[data-prueba="demo-historial-resultados"]')).to_contain_text("0")
-
-    pagina.locator('[data-prueba="demo-historial-limpiar"]').click()
-    expect(movimientos).to_have_count(1)
-    pagina.locator('[data-prueba="demo-historial-filtro-todos"]').click()
-    expect(movimientos).to_have_count(3)
-    assert not servidor.cobros
-
-
 def test_seleccion_de_cuenta_solo_cambia_el_estado_local(
     pagina: Page, servidor: ServidorSimulado
 ) -> None:
@@ -143,7 +117,6 @@ def test_dashboard_demo_navega_a_historial_y_cobrar(
 @pytest.mark.parametrize(
     ("herramienta", "titulo"),
     [
-        ("historial", "Historial y corte"),
         ("cuentas", "Varias cuentas"),
         ("cupones", "Cupones por pagar"),
         ("premium", "Plan Premium"),

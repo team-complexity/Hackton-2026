@@ -31,7 +31,7 @@ sys.path.insert(0, str(_RAIZ / "web" / "tests"))
 from servidor_simulado import ServidorSimulado  # noqa: E402
 
 _TAMANOS = {"320": (320, 640), "390": (390, 844), "1440": (1440, 900)}
-_DEMOS = ["inicio", "historial", "cuentas", "cupones", "premium", "chatbot"]
+_DEMOS = ["inicio", "cuentas", "cupones", "premium", "chatbot"]
 
 
 def _tocar(pagina: Page, *nombres: str) -> None:
@@ -77,6 +77,10 @@ _VISTAS: dict[str, tuple[str, Callable[[Page, ServidorSimulado], None]]] = {
             _tocar(pagina, "tecla-5", "enviar-al-celular"),
             _esperar(pagina, "vista-celular"),
         ),
+    ),
+    "historial": (
+        "/",
+        lambda pagina, _s: (_tocar(pagina, "demo-historial"), _esperar(pagina, "vista-historial")),
     ),
     **{f"demo-{nombre}": ("/", _demo(nombre)) for nombre in _DEMOS},
     "pago-listo": ("/pago-listo.html", lambda pagina, _s: pagina.locator("h1").wait_for()),
