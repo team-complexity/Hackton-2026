@@ -78,7 +78,7 @@ _VISTAS: dict[str, tuple[str, Callable[[Page, ServidorSimulado], None]]] = {
             _esperar(pagina, "vista-celular"),
         ),
     ),
-    "historial": (
+    "demo-historial": (
         "/",
         lambda pagina, _s: (_tocar(pagina, "demo-historial"), _esperar(pagina, "vista-historial")),
     ),
