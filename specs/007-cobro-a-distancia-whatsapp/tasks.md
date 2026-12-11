@@ -61,7 +61,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 |---|---|---|---|---|
 | `#135` | Spec, plan y `tasks.md` | `feature/135-spec-007-cobro-a-distancia-whatsapp` | `Closes #135` | Sale de `main` y se une primero |
 | `#36` | F1, F2 y F3 (C1) | `feature/36-cobro-a-distancia` | `Closes #36` (al cerrar F4) | Sale de `main` tras unir `#135`. Juan revisa la migración `0007` |
-| `#46` | F5 y F6 (C2) | `feature/46-canal-whatsapp` | `Closes #46`, `Refs #48` (al cerrar F7) | Sale de `main` tras unir `#36` |
+| `#46` | F5 y F6 (C2) | `feature/46-canal-whatsapp` | `Refs #46` y `Refs #48` (al cerrar F7; TK-26) | Sale de `main` tras unir `#36` |
 | — | FN | `docs/007-cierre-fn` | — | Tras F7, o tras F4 si C2 no llega |
 
 ---
@@ -613,9 +613,10 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-013, RF-022, RF-023, RF-063, RF-066, CE-005
   - **Dep.**: T056
   - **Hecho cuando**: cada caso da lo esperado o queda como `TK-n`.
-- [ ] T059 Cierre de C2: sección F7 en `verification-guide.md`, commit sugerido y PR de `feature/46-canal-whatsapp` con `Closes #46` y `Refs #48`
+- [ ] T059 Cierre de C2: sección F7 en `verification-guide.md`, commit sugerido y PR de la rama de F7 con `Refs #46` y `Refs #48` (TK-26: el #46 ya lo cerró el PR #195)
   - Agrega a `docs/operacion-demo.md` una sección de WhatsApp (QT-5): la URL del webhook de Meta; qué significa `whatsapp_configurado` en `/salud`; qué hacer si el token vence (error 190 en el registro: token nuevo del usuario del sistema en `backend/.env.demo` y reinicio) o si falta una plantilla aprobada; y cómo quitar el Funnel del 8443. Sin secretos ni celulares completos.
   - Commit sugerido: `docs(007): cierre del corte 2 con cobro real por WhatsApp (F7)`.
+  - Claude deja un comentario en `#46` y otro en `#48` con lo que quedó cubierto y su evidencia; en `#48`, además, lo que queda para el corte 3 (#47, #169). Hugo lo decidió el 2026-12-11 (TK-26); el texto se le muestra antes de publicarlo.
   - **RF**: RF-055
   - **Dep.**: T057, T058
   - **Hecho cuando**: la guía tiene F5 a F7, `docs/operacion-demo.md` tiene la sección de WhatsApp y Hugo abrió el PR.
