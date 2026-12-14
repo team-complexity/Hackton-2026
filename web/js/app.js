@@ -674,6 +674,27 @@ function al_cobrar() {
 }
 
 /**
+ * Bloquea o desbloquea la navegación global mientras se genera el QR.
+ * Los botones de pestañas, Más y el selector de idioma se ponen en gris
+ * y dejan de responder para evitar la falsa impresión de que se pueden tocar
+ * mientras el servidor crea el cobro (spec 002, RF-008, RF-011).
+ *
+ * @param {boolean} bloqueada
+ * @returns {void}
+ */
+function bloquear_navegacion(bloqueada) {
+  const app = document.querySelector(".aplicacion");
+  if (!app) {
+    return;
+  }
+  if (bloqueada) {
+    app.classList.add("generando-qr");
+  } else {
+    app.classList.remove("generando-qr");
+  }
+}
+
+/**
  * Cobrar y Monto libre comparten el bloqueo mientras el servidor crea (spec 002, RF-008, RF-011).
  *
  * @param {number | null} monto
@@ -695,9 +716,15 @@ async function pedir_cobro(monto) {
   }
   estado.accion_en_curso = "creando";
   estado.vista = "generando";
+  bloquear_navegacion(true);
   mostrar_generando(estado);
-  const resultado = await crear_cobro(monto, estado.concepto, estado.duracion_segundos, dispositivo);
-  estado.accion_en_curso = null;
+  let resultado;
+  try {
+    resultado = await crear_cobro(monto, estado.concepto, estado.duracion_segundos, dispositivo);
+  } finally {
+    estado.accion_en_curso = null;
+    bloquear_navegacion(false);
+  }
   if (resultado.cobro) {
     poner_cobro_en_pantalla(resultado.cobro);
     return;

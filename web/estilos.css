@@ -510,3 +510,27 @@ body:has(.vista-acceso) .barra-superior { position: absolute; z-index: 2; top: 0
   .pagina-texto > header, .pagina-texto > article { padding-inline: clamp(48px, 10vw, 160px); }
   .pagina-texto h1 { max-width: 30ch; font-size: 3rem; }
 }
+
+/* Durante la generación del QR: navegación y controles en gris, sin interacción */
+.aplicacion.generando-qr #navegacion-panel .elemento-navegacion,
+.aplicacion.generando-qr [data-prueba="panel-mas"],
+.aplicacion.generando-qr .idiomas button {
+  opacity: 0.45;
+  filter: grayscale(1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.aplicacion.generando-qr #navegacion-panel .elemento-navegacion.activo {
+  opacity: 0.45;
+}
+
+/* En escritorio, el riel lateral también se bloquea */
+@media (min-width: 1024px) {
+  .aplicacion.generando-qr .barra-lateral .elemento-navegacion {
+    opacity: 0.45;
+    filter: grayscale(1);
+    pointer-events: none;
+    user-select: none;
+  }
+}
