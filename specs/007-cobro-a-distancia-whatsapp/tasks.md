@@ -615,7 +615,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **Dep.**: T056
   - **Hecho cuando**: cada caso da lo esperado o queda como `TK-n`.
   - **Cierre**: los seis casos dieron lo esperado entre el 2026-12-11 y el 2026-12-13. Dos variantes quedaron solo con pruebas automáticas (TK-29).
-- [ ] T059 Cierre de C2: sección F7 en `verification-guide.md`, commit sugerido y PR de la rama de F7 con `Refs #46` y `Refs #48` (TK-26: el #46 ya lo cerró el PR #195)
+- [X] T059 Cierre de C2: sección F7 en `verification-guide.md`, commit sugerido y PR de la rama de F7 con `Refs #46` y `Refs #48` (TK-26: el #46 ya lo cerró el PR #195)
   - Agrega a `docs/operacion-demo.md` una sección de WhatsApp (QT-5): la URL del webhook de Meta; qué significa `whatsapp_configurado` en `/salud`; qué hacer si el token vence (error 190 en el registro: token nuevo del usuario del sistema en `backend/.env.demo` y reinicio) o si falta una plantilla aprobada; y cómo quitar el Funnel del 8443. Sin secretos ni celulares completos.
   - Commit sugerido: `docs(007): cierre del corte 2 con cobro real por WhatsApp (F7)`.
   - Claude deja un comentario en `#46` y otro en `#48` con lo que quedó cubierto y su evidencia; en `#48`, además, lo que queda para el corte 3 (#47, #169). Hugo lo decidió el 2026-12-11 (TK-26); el texto se le muestra antes de publicarlo.
@@ -629,7 +629,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 **Propósito**: cerrar la spec con los cortes entregados antes de la entrega del 12 de diciembre a las 23:59. El viernes 11 también es para el video (#54).
 
-- [ ] T060 Revisión de seguridad de C1 y C2 (secretos, firmas de pey y de Meta, entradas, topes, celular completo y filtro de direcciones) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T060 Revisión de seguridad de C1 y C2 (secretos, firmas de pey y de Meta, entradas, topes, celular completo y filtro de direcciones) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - Búsqueda por patrones, sin leer los valores de los secretos (regla 8, QT-2). Solo se listan los archivos (`-l`), así que una coincidencia no imprime el valor; `git grep` solo mira archivos versionados y nunca abre `backend/.env` ni `backend/.env.demo`:
     - `git grep -lE "EAA[A-Za-z0-9]{20,}"` (forma de los tokens de Meta);
     - `git grep -lE "(PEY_API_KEY|PEY_WEBHOOK_SECRET|WHATSAPP_TOKEN|WHATSAPP_APP_SECRET|WHATSAPP_VERIFY_TOKEN)=[^[:space:]]"` (variable secreta con valor en un archivo versionado);
@@ -638,12 +638,12 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-010, RF-053, RF-054, RF-083, CE-005
   - **Dep.**: T041 (y T059 si C2 llegó)
   - **Hecho cuando**: la sección FN de la guía dice qué se revisó y no queda ningún hallazgo abierto.
-- [ ] T061 Comprobar los criterios de finalización de `spec.md §9` y actualizar el estado de la spec
+- [X] T061 Comprobar los criterios de finalización de `spec.md §9` y actualizar el estado de la spec
   - CE-001 a CE-005 y CE-011 con su evidencia; si C2 no llegó, C2 se escribe como limitación; C3 se escribe como limitación aceptada con #47 y #169 (spec §1.2).
   - **RF**: CE-001 a CE-005, CE-011
   - **Dep.**: T060
   - **Hecho cuando**: `spec.md` y `plan.md` dicen qué cortes se entregaron y Hugo lo revisó.
-- [ ] T062 Cierre de FN: pruebas en verde (regla 5, con PostgreSQL desechable), sección FN en `verification-guide.md` y commit sugerido
+- [X] T062 Cierre de FN: pruebas en verde (regla 5, con PostgreSQL desechable), sección FN en `verification-guide.md` y commit sugerido
   - Commit sugerido: `docs(007): cierre de la spec con los cortes 1 y 2 (FN)`.
   - **RF**: —
   - **Dep.**: T061
