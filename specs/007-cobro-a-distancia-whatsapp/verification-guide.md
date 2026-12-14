@@ -659,3 +659,75 @@ Qué revisar:
 ```text
 docs(007): cierre del corte 2 con cobro real por WhatsApp (F7)
 ```
+
+## FN Cierre de la spec
+
+### T060 Revisión de seguridad de C1 y C2
+
+2026-12-13, sobre `main` en `82f47b1`, después de unir el PR #201. Ninguna búsqueda leyó `backend/.env` ni `backend/.env.demo`.
+
+| Búsqueda | Archivos | Revisión |
+|---|---|---|
+| `git grep -lE "EAA[A-Za-z0-9]{20,}"` | `web/tests/servidor_simulado.py` | Falsa alarma: la coincidencia está dentro de una imagen PNG en base64 de la prueba, no es un token de Meta |
+| Variable secreta con valor en un archivo versionado | `specs/003-infraestructura-demo/tasks.md` | Falsa alarma: es el texto de un comando `grep '^PEY_API_KEY=' …` que compara los archivos sin mostrar el valor |
+| `git grep -lE "\b[0-9]{10}\b" -- specs docs` | Ninguno | Sin celulares completos en specs ni en docs |
+
+Además, el registro de la demo del 2026-12-11 al 2026-12-13, con todas las pruebas reales de F7, no tiene ningún número de 10 dígitos: los celulares salen solo con sus últimos 4.
+
+Revisión de `plan.md §10` contra el código:
+
+| Punto | Dónde se cumple | Resultado |
+|---|---|---|
+| Secretos | `backend/app/config.py`: los tres valores de Meta son `SecretStr`; `/salud` solo da `whatsapp_configurado`; `test_ningun_registro_ni_respuesta_trae_los_secretos_de_meta` | Cumple |
+| Firma de Meta | `backend/app/whatsapp.py` `firma_valida`: HMAC-SHA256 del cuerpo crudo con `hmac.compare_digest`; `POST /webhooks/whatsapp` responde 401 antes de leer el JSON. El token de verificación también se compara con `compare_digest`. En la demo, sin firma y con firma falsa: 401 (T058) | Cumple |
+| Firma de pey | `POST /webhooks/pey` con Standard Webhooks, sin cambios | Cumple |
+| Entradas | Celular: se quitan espacios y guiones y se exigen 10 dígitos (`backend/app/a_distancia.py`); texto de los mensajes recortado a 1 000 caracteres y nunca guardado | Cumple |
+| Direcciones en el texto del dueño | `_DIRECCION` en `backend/app/a_distancia.py`, antes de pey y de los topes; en la demo, 422 con su mensaje (T058) | Cumple |
+| Token de Meta | Usuario del sistema, sin vencimiento (F0); el código 190 se registra como «Configuración de WhatsApp rechazada», sin el token | Cumple |
+| Abuso de la demo | Sesión obligatoria en `/api/cobros/celular` y en el enlace; límite por IP; topes diarios (en la demo, 429 al cuarto cobro al mismo celular, T058); 20 mensajes por minuto por teléfono; el número de prueba solo escribe a su lista de destinatarios (131030, T058) | Cumple |
+| Datos personales | Los registros llevan `celular_ultimos4`; el texto de los clientes no se guarda ni se registra | Cumple |
+
+No queda ningún hallazgo abierto.
+
+### T061 Criterios de éxito y cortes entregados
+
+| CE | Corte | Evidencia | Resultado |
+|---|---|---|---|
+| CE-001 | C1 | F4 (T037) y F7 (T057): pey aceptó cada push de $0.01 a celulares del equipo, pero la solicitud no llegó a la app del banco (TK-12, TK-14, TK-28). La reacción de la web al pago está cubierta por pruebas automáticas con pey simulado | Limitación de pey |
+| CE-002 | C1 | F4 (T038): Hugo abrió el enlace de $0.01 y eligió CoDi, pero la solicitud no llegó a la app de BBVA; pey dejó el enlace en `PENDING`, sin transacciones (TK-14) | Limitación de pey |
+| CE-003 | C2 | T056: 16 de 16 «hola» contestados en menos de 5 s | Cumple |
+| CE-004 | C2 | T057: el aviso por WhatsApp de un cobro real de $0.01 llegó; el push no llegó al banco y no hubo pago, así que la confirmación real no se vio (TK-28). La confirmación está cubierta por pruebas automáticas (T057 en esta guía) | Cumple el aviso; el pago es limitación de pey |
+| CE-005 | C1, C2 | pey: `test_webhook_sin_firma_valida_se_rechaza` y `test_un_aviso_sin_firma_valida_se_rechaza_sin_cambiar_nada` (`test_aviso_pey.py`). Meta: `test_un_aviso_de_whatsapp_sin_firma_se_rechaza_sin_leerlo` y, en la demo, 401 sin firma y con firma falsa (T058) | Cumple |
+| CE-011 | C1 | `test_topes.py`: `test_el_sexto_cobro_del_dia_de_una_cuenta_gratuita_se_rechaza`, `test_una_cuenta_premium_pasa_del_quinto`, `test_el_cuarto_cobro_del_dia_al_mismo_celular_se_rechaza_aunque_sea_otra_cuenta`; `test_autenticacion.py`: `test_la_cuarta_cuenta_del_dia_desde_una_ip_se_rechaza`. En la demo, 429 al cuarto cobro al mismo celular (T058) | Cumple |
+
+Cortes:
+
+- **C1. Cobro a distancia**: entregado. El push y el enlace funcionan del lado de PAGO FÁCIL y pey los acepta; el pago real no se pudo ver por pey (CE-001 y CE-002).
+- **C2. Cobro por WhatsApp**: entregado. El canal, la respuesta fija, el aviso, el enlace y las plantillas funcionan con Meta real; el pago real no se pudo ver por la misma razón.
+- **C3. Asistente del giro**: no se entrega. Queda como limitación aceptada con #47 y #169 (spec §1.2), con sus dos dudas abiertas (spec §8.5).
+
+Criterios de `spec.md §9`: cada RF de C1 y C2 tiene tareas en la trazabilidad de `tasks.md`; las únicas marcas `[NECESITA ACLARACIÓN]` son de C3; la revisión de seguridad es T060.
+
+Hugo aprobó este cierre el 2026-12-13. La spec y el plan quedan **Cerrados** con los cortes 1 y 2 entregados (TK-31).
+
+### T062 Pruebas y cierre (2026-12-13)
+
+Las pruebas se corrieron en una copia de la rama sin archivos de entorno, con pey simulado y un PostgreSQL 17 desechable con socket privado (los comandos de T052).
+
+| Qué | Resultado |
+|---|---|
+| Backend sin PostgreSQL | 546 pasan, 80 se omiten |
+| Backend con PostgreSQL 17 desechable | 626 pasan |
+| Web (Chromium Pixel 7 y WebKit iPhone 13) | 755 pasan, 121 se omiten |
+| `ruff check` y `ruff format --check` del backend | Limpios, 65 archivos |
+| `ruff check` y `ruff format --check` de las pruebas de la web | Limpios, 37 archivos |
+
+Cada corrida de pytest dejó un aviso de deprecación, sin fallas. El del backend es el de Starlette sobre `httpx` en `TestClient`, que ya salía en fases anteriores.
+
+La copia sin `.env` evita las fallas locales de `test_entregas.py`, que lee `backend/.env` (#196). En el CI, sin `.env`, pasan.
+
+### Commit sugerido
+
+```
+docs(007): cierre de la spec con los cortes 1 y 2 (FN)
+```
