@@ -567,3 +567,95 @@ Los PNG quedaron en `antes/` y `despues/` bajo `/private/tmp/pago-facil-f6.NUHXh
 ```text
 feat(007): casilla y estado del aviso por WhatsApp en la web (F6)
 ```
+
+## F7 Cierre del corte 2 con $0.01 real
+
+Rama `docs/48-cierre-f7`, que sale de `main` después de unir el #198 (5ed789d, TK-27). F7 solo cambia documentos; la demo corre el código de `main`.
+
+### Preparación de la demo (2026-12-11)
+
+| Paso | Resultado |
+|---|---|
+| Respaldo de `pago-fácil-para-demos` en CSV | Hecho por Hugo antes de encender. |
+| `python -m app.migraciones estado` con `.env.demo` | `0001` a `0010` aplicadas, ninguna pendiente. |
+| Servidor | uvicorn en `127.0.0.1:8000` con `.env.demo` y `--workers 1`, más `caffeinate -is -w <PID>`. |
+| `/salud` por el Funnel | `estado: ok`, `llave_pey: true`, `secreto_aviso_pey: true`, `base_de_datos: responde`, `whatsapp_configurado: true`. |
+| Puerto 8443 | Ya no existía en `tailscale funnel status`; el Funnel solo publica el 8000. |
+| Webhook de Meta | Hugo cambió la URL a `https://pago-facil.tail8d44cb.ts.net/webhooks/whatsapp` en Casos de uso → Conecta con los clientes a través de WhatsApp → Paso 2. Configuración de producción → Configurar Webhooks. La demo respondió la verificación (`GET /webhooks/whatsapp` → 200 desde Meta). El campo `messages` sigue suscrito. |
+
+Un primer servidor se arrancó un segundo antes del `git pull`, con el `main` anterior (`cd2ff40`): la web nueva pedía `/api/historial` y recibía 404. Con el permiso de Hugo se detuvo por su PID y se arrancó otra vez con `5ed789d`; después `/api/historial/corte` responde 401 sin sesión, como debe. Ese primer servidor también registró cuatro fallos seguidos de «Base de datos sin respuesta al latido» antes de tener `caffeinate`; después `/salud` dijo `base_de_datos: responde`. Para encender la demo hay que esperar a que termine el `git pull`.
+
+### T056 Respuesta fija por WhatsApp (CE-003)
+
+2026-12-11, de 19:49:53 a 19:50:46, desde el celular de Hugo terminado en 8304.
+
+| Qué | Resultado |
+|---|---|
+| Mensajes guardados en `avisos_webhook` (`whatsapp.mensaje`) | 16 |
+| Llamadas de Meta a `POST /webhooks/whatsapp` | 77, todas 200 (mensajes y estados de entrega) |
+| Errores o avisos en el registro del servidor | Ninguno |
+| Respuestas fijas recibidas en el teléfono | Todas; ninguna tardó más de 5 s (Hugo) |
+
+CE-003 aprobado: 16 de 16 respuestas en menos de 5 s. El único tiempo que se puede cruzar: el último mensaje salió a las 19:50:44 según Meta y llegó a la demo a las 19:50:46.3. El servidor no guarda la hora de entrega que Meta manda en los estados, así que el tiempo de punta a punta es el que vio Hugo en el teléfono.
+
+### T057 Cobro real de $0.01 con aviso por WhatsApp (CE-004)
+
+2026-12-11, con autorización de Hugo para un solo cobro de $0.01. Celular del equipo terminado en 8304, con CoDi registrado en BBVA. Casilla «Avisar también por WhatsApp» marcada.
+
+| Hora | Qué |
+|---|---|
+| 19:53:07.371 | pey aceptó el push (`Push creado cobro=ZC0FMeHkQ1nC celular_ultimos4=8304`) |
+| 19:53:08.790 | `POST /api/cobros/celular` → 201 |
+| 19:53:10.260 y 19:53:10.784 | Meta avisó dos estados del mensaje del aviso |
+
+| Paso de §4.2 | Resultado |
+|---|---|
+| Llega el mensaje de WhatsApp con negocio, monto y concepto | Aprobado: llegó al teléfono de Hugo |
+| La web dice que el aviso se envió | Aprobado |
+| Llega el push de CoDi | No llegó a la app de BBVA |
+| Al pagar, confirmación por WhatsApp en menos de 10 s y «Pago recibido» | Sin comprobar: sin push no hubo pago |
+
+Lado del fallo: **pey o BBVA**, igual que TK-12. pey aceptó el push; la app del banco donde el celular tiene registrado CoDi nunca lo recibió. El cobro se queda sin pago hasta vencer.
+
+Hugo decidió cerrarla como límite de pey (TK-28) en vez de reintentar con otro banco. La confirmación queda probada sin dinero real:
+
+- `backend/tests/test_cobro_por_whatsapp.py`: `test_al_pagar_sale_una_sola_confirmacion`, `test_un_pago_tardio_tambien_confirma` y `test_si_la_confirmacion_falla_el_cobro_sigue_pagado_y_se_marca`;
+- `backend/tests/test_whatsapp_mensajes.py`: `test_la_confirmacion_lleva_la_palomita`;
+- `web/tests/test_whatsapp_web.py`: `test_la_confirmacion_por_whatsapp_se_actualiza_despues_del_pago` y `test_un_pagado_sin_confirmacion_dice_pagado_sin_confirmar_al_cliente`.
+
+CE-004 queda comprobado en su parte del aviso; la parte del pago pasa a FN como limitación, junto con CE-001 y CE-002 (TK-14).
+
+### T058 Casos de quickstart.md §4.3
+
+Del 2026-12-11 al 2026-12-13, en la demo, con los celulares del equipo terminados en 8304 y 3891. Ningún cobro se pagó. Hugo creó por error un cobro con QR (`k0EALr_Cw-9N`, 21:03:49), que venció sin pago y no forma parte de la prueba.
+
+| Caso | Evidencia | Resultado |
+|---|---|---|
+| Firma falsa | 19:56:59: `POST /webhooks/whatsapp` por el Funnel, sin firma y con un `X-Hub-Signature-256` inventado | Aprobado: 401 en los dos |
+| Casilla desmarcada | 21:03:38: push al 8304 (`QO28Je_XYi8_`), `avisar_whatsapp = false` y sin estado de aviso; Meta no avisó de ningún mensaje | Aprobado: salió solo el push y no llegó WhatsApp |
+| Enlace por WhatsApp | 21:04:04: push con aviso (`L6CU5f6JTn1X`, aviso `enviado`); 21:05:33: enlace creado y `POST /api/cobros/L6CU5f6JTn1X/enlace` → 200; 21:05:37: Meta avisó dos estados | Aprobado: el enlace llegó por WhatsApp como texto, dentro de la ventana de 24 h |
+| Concepto con dirección, con la casilla | 2026-12-12, 08:30:23 y 08:34:03: `POST /api/cobros/celular` → 422, sin push creado ni llamada a pey | Aprobado: la web mostró «Para avisar por WhatsApp, el concepto no puede llevar direcciones de internet» |
+| Concepto con dirección, sin la casilla | No se probó en la demo: el 8304 ya estaba en el tope el 2026-12-11 y repetirlo el 2026-12-12 crearía un cobro real | Cubierto por `test_sin_aviso_por_whatsapp_el_concepto_con_punto_se_acepta` en `backend/tests/test_cobro_por_whatsapp.py` |
+| Teléfono sin WhatsApp o no registrado | 2026-12-12, otro celular del equipo terminado en 3891, que no tiene WhatsApp y por eso tampoco está en la lista de destinatarios del número de prueba de Meta. 08:45:22: pey rechazó el push con un 4xx; la demo descartó el cobro y respondió 502 con la opción de enlace. 08:45:51: enlace creado (`MiY0-NXWhobi`); 08:45:52: Meta rechazó el mensaje con el código 131030 y la demo guardó el aviso como `no_llego`; `POST /api/cobros/celular` → 201 | Aprobado, por la vía del enlace: el cobro siguió adelante y el WhatsApp no llegó. La variante con push aceptado no se probó, porque pey rechazó el push a ese celular |
+| Fuera de la ventana de 24 h | 2026-12-13, con el 8304, cuyo último mensaje al número de prueba fue el 2026-12-11 a las 19:50:44 (T056). 18:14:41: pey aceptó el push con aviso (`aMXwYZsdZJat`); 18:14:49: enlace creado y `POST /api/cobros/aMXwYZsdZJat/enlace` → 200; 18:15:37: Meta avisó cuatro estados, todos con 200. Ningún «Mensaje de WhatsApp fallido» en el registro y el aviso quedó `enviado` | Aprobado: llegaron al 8304 las dos plantillas, `aviso_de_cobro` y `enlace_de_pago`, en `es_MX`. El 3891 no sirvió para este caso porque no tiene WhatsApp |
+
+Antes, a las 08:38:27 y 08:43:11, el mismo intento fue por error de tecleo a un número terminado en 3981 que no es del equipo (`6OU3MbaHZNN2`). pey rechazó el push y Meta rechazó el mensaje con 131030, así que a ese número no le llegó nada. Ese enlace vence sin pago.
+
+Con los cobros de T057, A y B, el 8304 llegó el 2026-12-11 al tope de 3 cobros por celular y día. A las 21:28:55 la demo rechazó un cuarto cobro con 429 y la web mostró «Ese celular ya recibió 3 cobros hoy. Prueba mañana o cobra con QR.»
+
+### T059 Guía de operación y cierre
+
+- [`docs/operacion-demo.md`](../../docs/operacion-demo.md) tiene la sección 11, WhatsApp (QT-5): credenciales y `whatsapp_configurado`, el webhook en el panel nuevo de Meta, la lista de destinatarios del número de prueba, la ventana de 24 horas y qué hacer ante los códigos 190, 131030 y 132001 o un webhook que no llega. También dice cómo quitar el Funnel del 8443, que ya no existe. No lleva secretos ni celulares.
+- [`backend/.env.demo.example`](../../backend/.env.demo.example) lleva las variables de WhatsApp (TK-30).
+- El código 132001 y la ruta de las plantillas en WhatsApp Manager no se vieron en la demo, porque las plantillas llegaron bien. Si una plantilla falla, se confirman con el error real.
+
+Qué revisar:
+
+- Lee la sección 11 de `docs/operacion-demo.md` contra el panel de Meta.
+- Con la demo encendida, `/salud` sigue con `whatsapp_configurado: true`.
+
+### Commit sugerido
+
+```text
+docs(007): cierre del corte 2 con cobro real por WhatsApp (F7)
+```

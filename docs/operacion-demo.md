@@ -152,3 +152,53 @@ La demo solo está encendida cuando Hugo la enciende (sección 1), así que Leon
 3. **Reporta** en el [issue #105](https://github.com/team-complexity/Hackton-2026/issues/105): sistema y navegador de cada celular, los tiempos y lo que falle.
 
 La medición de Hugo del 22 de nov dio entre 3 y 5 segundos (spec 003, guía de verificación, T029), y es lo que llevó a poner la meta en 5 segundos. Esta prueba da un dato de otra red y de otros celulares.
+
+## 11. WhatsApp (spec 007)
+
+La demo contesta los mensajes que llegan al número de prueba de WhatsApp. También manda por WhatsApp el aviso de cobro, el enlace de pago y la confirmación del pago. Usa la API de WhatsApp de Meta con la app `PAGO FÁCIL` del panel de desarrolladores.
+
+### Credenciales
+
+Los cuatro valores obligatorios viven solo en `backend/.env.demo`, igual que las llaves de pey (sección 9): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN` y `WHATSAPP_APP_SECRET`. Nadie los lee en voz alta ni los copia. Los nombres de las plantillas y el idioma tienen valores por defecto. Todas las variables de WhatsApp están en [`backend/.env.demo.example`](../backend/.env.demo.example).
+
+En `/salud` (sección 4), `whatsapp_configurado` es un booleano:
+
+- `true`: los cuatro valores están puestos. No dice que Meta los acepte: un token revocado sigue dando `true`.
+- `false`: falta al menos uno. La demo cobra igual, pero no contesta en WhatsApp ni manda avisos.
+
+### Webhook de Meta
+
+Se configura **una sola vez** en el panel de Meta. Desde el 11 dic apunta a:
+
+`https://pago-facil.tail8d44cb.ts.net/webhooks/whatsapp`
+
+Está en developers.facebook.com, app `PAGO FÁCIL`, **Casos de uso**. En «Conecta con los clientes a través de WhatsApp», pulsa **Personalizar** y luego **«Paso 2. Configuración de producción»** y **«Configurar Webhooks»**. El campo `messages` debe decir «Suscrito».
+
+Al verificar la URL, el panel pide el token de verificación: es `WHATSAPP_VERIFY_TOKEN`, y lo escribe Hugo. Con la demo encendida, el registro del servidor muestra `GET /webhooks/whatsapp` con 200. Igual que el aviso de pey (sección 5), la dirección no cambia al reiniciar.
+
+### Destinatarios del número de prueba
+
+Mientras la app use el número de prueba de Meta, solo puede mandar mensajes a los números de su lista de destinatarios, con un máximo de 5. La lista está en **Personalizar**, **«Paso 1. Probar»**, bloque «Envía un mensaje desde tu número de prueba», lista «Destinatario» y **«Administrar lista de números de teléfono»**. Agregar un número manda un código por WhatsApp a ese celular, así que solo se pueden agregar celulares con WhatsApp.
+
+En esa pantalla no se toca «Enviar mensaje» ni «Generar identificador»: mandan un mensaje o crean un token.
+
+### Ventana de 24 horas
+
+Si el cliente le escribió al número en las últimas 24 horas, la demo manda texto libre. Si no, usa una plantilla aprobada: `aviso_de_cobro`, `enlace_de_pago` o `pago_confirmado`, en `es_MX`. Para probar una plantilla con un celular del equipo, ese celular no debe escribirle al número durante 24 horas.
+
+### Si algo falla
+
+Los fallos salen en el registro del servidor con el código de Meta y solo los últimos 4 dígitos del celular:
+
+- **`Configuración de WhatsApp rechazada … codigo=190`.** Meta no acepta el token: se revocó, se cambió o venció. El token de la demo es de un usuario del sistema y no vence, pero se puede revocar. Hugo genera uno nuevo para ese usuario del sistema en el portafolio empresarial de Meta y lo escribe en `WHATSAPP_TOKEN` de `backend/.env.demo`. Después reinicia el servidor (sección 3) y comprueba `/salud`.
+- **`Mensaje de WhatsApp fallido … codigo=131030`.** El celular no está en la lista de destinatarios del número de prueba. Si es del equipo y tiene WhatsApp, se agrega a la lista.
+- **`Mensaje de WhatsApp fallido … codigo=132001`.** La plantilla no existe o no está aprobada en ese idioma. Revisa en WhatsApp Manager, en las plantillas de mensajes, que esté aprobada con el mismo nombre y en `es_MX`. Mientras no lo esté, los mensajes fuera de la ventana de 24 horas no llegan. El cobro sale igual y la web dice que el mensaje no llegó.
+- **Nadie recibe la respuesta fija.** Revisa en el registro que lleguen `POST /webhooks/whatsapp` con 200. Si no llegan, revisa la URL y la suscripción a `messages` en el panel. Si llegan con 401, la firma no coincide: `WHATSAPP_APP_SECRET` no es el de la app.
+
+### Puerto 8443
+
+Durante F5 el webhook usó un segundo Funnel en el puerto 8443 (TK-1). Desde el 11 dic ya no existe. Si alguna vez vuelve a aparecer en `tailscale funnel status`, se quita así y el webhook sigue en el 443:
+
+```bash
+tailscale funnel --https=8443 off
+```

@@ -598,7 +598,7 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
 
 **Prueba independiente**: CE-003 y CE-004 comprobados.
 
-- [ ] T056 [US2] "hola" 10 veces desde un teléfono registrado (CE-003) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+- [X] T056 [US2] "hola" 10 veces desde un teléfono registrado (CE-003) (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - [quickstart.md](quickstart.md) §4.1, con la rama de C2 desplegada en la demo y `whatsapp_configurado: true` en `/salud`.
   - Antes, Hugo cambia en el panel de Meta la URL del webhook a la de la demo (sin `:8443`), la verifica y quita el Funnel del 8443 con `tailscale funnel --https=8443 off` (QT-3).
   - **RF**: RF-015, CE-003
@@ -609,10 +609,12 @@ El viernes 11 también es para el video (#54) y los ajustes (QP-8). Si C2 no cie
   - **RF**: RF-019, RF-024, CE-004
   - **Dep.**: T003, T056
   - **Hecho cuando**: llegan el push y el mensaje; al pagar, la confirmación llega en menos de 10 s y la web muestra "Pago recibido".
-- [ ] T058 [US3] Revisar en la demo los casos de [quickstart.md](quickstart.md) §4.3 (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
+  - **Cierre**: bloqueada por pey (TK-28). El aviso por WhatsApp real llegó, pero el push no llegó a BBVA (TK-12) y sin pago no hubo confirmación. Hugo eligió cerrarla como límite de pey el 2026-12-11; la confirmación queda probada con las pruebas automáticas.
+- [X] T058 [US3] Revisar en la demo los casos de [quickstart.md](quickstart.md) §4.3 (evidencia en `specs/007-cobro-a-distancia-whatsapp/verification-guide.md`)
   - **RF**: RF-013, RF-022, RF-023, RF-063, RF-066, CE-005
   - **Dep.**: T056
   - **Hecho cuando**: cada caso da lo esperado o queda como `TK-n`.
+  - **Cierre**: los seis casos dieron lo esperado entre el 2026-12-11 y el 2026-12-13. Dos variantes quedaron solo con pruebas automáticas (TK-29).
 - [ ] T059 Cierre de C2: sección F7 en `verification-guide.md`, commit sugerido y PR de la rama de F7 con `Refs #46` y `Refs #48` (TK-26: el #46 ya lo cerró el PR #195)
   - Agrega a `docs/operacion-demo.md` una sección de WhatsApp (QT-5): la URL del webhook de Meta; qué significa `whatsapp_configurado` en `/salud`; qué hacer si el token vence (error 190 en el registro: token nuevo del usuario del sistema en `backend/.env.demo` y reinicio) o si falta una plantilla aprobada; y cómo quitar el Funnel del 8443. Sin secretos ni celulares completos.
   - Commit sugerido: `docs(007): cierre del corte 2 con cobro real por WhatsApp (F7)`.
