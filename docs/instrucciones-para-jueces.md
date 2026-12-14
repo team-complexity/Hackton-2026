@@ -7,7 +7,7 @@ Una web app para que pequeños comercios cobren con **CoDi**: el vendedor teclea
 ## Antes de empezar
 
 - Abre la app en tu computadora o celular: **https://pago-facil.tail8d44cb.ts.net/**
-- Ya entras con la sesión de un comercio de ejemplo ("charritos", arriba a la derecha).
+- Inicia sesión con la cuenta de prueba para jueces. El correo y la contraseña vienen en la entrega del portal del hackatón. Si eres tester voluntario o voluntaria, te los daremos por mensaje privado.
 - Puedes cambiar el idioma con los botones **ES / EN** en la esquina superior derecha.
 - En el menú lateral, las secciones con la etiqueta **"demo"** usan datos de ejemplo y no mueven dinero.
 - **Límite de la demo: $100 por cobro.** Si pones más, la app te avisa.
