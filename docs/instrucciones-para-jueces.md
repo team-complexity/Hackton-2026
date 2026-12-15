@@ -8,8 +8,8 @@ Una web app para que pequeños comercios cobren con **CoDi**: el vendedor teclea
 
 - Abre la app en tu computadora o celular: **https://pago-facil.tail8d44cb.ts.net/**
 - Inicia sesión con la cuenta de prueba para jueces. El correo y la contraseña vienen en la entrega del portal del hackatón. Si eres tester voluntario o voluntaria, te los daremos por mensaje privado.
-- Puedes cambiar el idioma con los botones **ES / EN** en la esquina superior derecha.
-- En el menú lateral, las secciones con la etiqueta **"demo"** usan datos de ejemplo y no mueven dinero.
+- La app abre en el idioma de tu sistema; cámbialo con **ES / EN** arriba a la derecha.
+- En computadora usa el menú lateral; en el celular, la barra de abajo y el botón **Más**. Las secciones con la etiqueta **"demo"** usan datos de ejemplo y no mueven dinero, excepto Historial (paso 7).
 - **Límite de la demo: $100 por cobro.** Si pones más, la app te avisa.
 - No necesitas pagar ningún QR para evaluar la app.
 
@@ -17,10 +17,10 @@ Una web app para que pequeños comercios cobren con **CoDi**: el vendedor teclea
 
 ### 1. Genera un cobro
 
-1. Entra a **Cobrar** (menú lateral; es la pantalla de inicio).
+1. Entra a **Cobrar** (es la pantalla de inicio).
 2. En **Vence en**, elige cuánto dura el cobro: 6 min, 10 min, 30 min, 1 h, 24 h o sin vencimiento.
 3. Escribe un **Concepto** (opcional), por ejemplo "Tacos".
-4. Teclea un monto de $100 o menos con el teclado numérico, por ejemplo **50**.
+4. Teclea un monto de $100 o menos, por ejemplo **50**. En computadora también sirve el teclado: números, `+`, `*` y Enter para cobrar.
 5. Pulsa **Cobrar**.
 
 **Qué deberías ver:** "Generando QR…" durante unos segundos y luego el QR con el monto, el concepto y un contador regresivo.
@@ -41,15 +41,15 @@ Con el monto **vacío**, pulsa **Monto libre**. La app genera un QR donde el cli
 
 ### 5. Envía el cobro al celular
 
-Pulsa **Enviar al celular**, escribe un número y, si quieres, marca **Avisar también por WhatsApp**. Si no quieres enviar nada, pulsa **Volver al cobro**.
+Pulsa **Nuevo cobro**, teclea un monto y pulsa **Enviar al celular**. Usa tu propio número, porque se envía un cobro real. La casilla **Avisar también por WhatsApp** viene marcada, pero el WhatsApp de esta demo solo llega a los celulares del equipo. La cuenta de prueba permite 5 envíos al día en total, y máximo 3 al mismo número. Si no quieres enviar nada, pulsa **Volver al cobro**.
 
 ### 6. Revisa los avisos
 
-En la tarjeta **Avisos** (debajo del monto) puedes activar las notificaciones de pago recibido.
+En la tarjeta **Avisos** puedes activar las notificaciones de pago recibido. El sonido y la voz salen cuando entra un pago; **Probar aviso** solo muestra la notificación. En iPhone, los avisos solo funcionan si agregas la web a la pantalla de inicio (Compartir → Agregar a pantalla de inicio, iOS 16.4 o posterior).
 
 ### 7. Revisa el historial
 
-En **Historial** ves los cobros reales del comercio: corte del día, filtros por fecha y estado (pagados, pendientes, vencidos, cancelados) y **Descargar CSV**. Los cobros que generaste en los pasos anteriores aparecen aquí.
+En **Historial** ves los cobros reales del comercio: corte del día, filtros por fecha y estado (pagados, pendientes, vencidos, cancelados) y **Descargar CSV**. Aunque en el menú tenga la etiqueta **demo**, aquí aparecen los cobros que generaste en los pasos anteriores.
 
 ### 8. Explora las secciones demo (versión Premium)
 
